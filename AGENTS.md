@@ -6,7 +6,8 @@ Index for coding agents working in this repository (soc-software-factory).
 
 - Work on a branch; changes reach `main` through a pull request only. Never approve or merge.
 - Do not invent decisions on behalf of the maintainers: ask when in doubt.
-- Every commit made with agent help ends with the factory trailers (see `platform/github/README.md`):
+- Every commit carries the factory trailers, in its last paragraph (see `platform/github/README.md`);
+  `Factory-Assisted: none` when no agent helped:
   `Factory-Assisted: <tool>/<D0..D4>`, `Change-Class: C1|C2|C3`, optional `Ticket: ABC-123`.
 - Repository language: English.
 
@@ -15,7 +16,8 @@ Index for coding agents working in this repository (soc-software-factory).
 ```bash
 python3 -m unittest discover -s tests -v      # unit tests of scripts/
 python3 scripts/check_unicode.py              # invisible / bidi Unicode in tracked files
-python3 scripts/factory.py --help             # install, init, update, verify, doctor, github-setup
+python3 scripts/factory.py --help             # setup, init, install, update, verify, doctor, github-setup
+ruff check . && ruff format --check .         # ruff 0.17.7, as in CI
 ```
 
 ## Layout

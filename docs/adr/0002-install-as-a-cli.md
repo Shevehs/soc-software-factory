@@ -68,7 +68,7 @@ To be built **before** the first release, because it is written into target repo
 |---|---|---|
 | The factory's source, with `git+https://` | GitHub, with the user's git credentials | No |
 | Its build dependencies | the configured package index (`UV_DEFAULT_INDEX`, `uv` config) | Yes, if configured |
-| A Python interpreter, if `uv` needs one | GitHub releases by default, or a configured mirror | No, unless mirrored |
+| A Python interpreter, if `uv` needs one | Astral's mirror (`releases.astral.sh`) or GitHub releases by default, or a configured mirror | No, unless mirrored |
 | `uv` itself | the organisation's software distribution | Depends |
 | The factory as a built wheel, if an organisation publishes it to its internal index | that index | Yes |
 | `ruff`, gitleaks, CI actions | index, container registry, GitHub | Depends on each (ADR 0001) |
@@ -80,8 +80,8 @@ installs without a build step, offline.
 ## To decide before coding
 
 1. **Where this repository lives.** Private on a free account, neither its branch nor its tags can be
-   protected by a ruleset. Options: public (with a license, there is none today), an organisation or a
-   paid plan.
+   protected by a ruleset. Options: public (with a license, there is none today) or a paid plan
+   (personal Pro, or organisation Team; a free organisation is not enough).
 2. **One agent per repository, or several** (for example Claude Code and Codex in one team). The lock
    file holds one today.
 
@@ -92,7 +92,7 @@ installs without a build step, offline.
 | Clone and script (today) | Too long: the friction this ADR answers |
 | `curl \| sh` installer, as AI-DLC | Runs a downloaded script on security workstations |
 | `pipx` | `uv` chosen by the maintainer; a wheel does not exclude `pipx` |
-| `uvx` without installing | Every call resolves the source again; the version is easy to lose |
+| `uvx` without installing | The commit must be repeated on every call, so the version is easy to lose |
 | Single-file zipapp | No index or upgrade path |
 | Organisation-level required workflow | Stronger than copied checks, but needs an organisation and plan; to revisit |
 

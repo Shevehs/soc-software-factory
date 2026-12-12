@@ -1,7 +1,8 @@
 # assets/skills
 
 Skills follow the open `SKILL.md` format (folder with `SKILL.md`, a `name` matching the folder, a one-line `description`).
-The installer copies them to each agent's skill folder: `.claude/skills/`, `.agents/skills/` (Codex), `.github/skills/` (Copilot).
+The installer copies `factory` into the skill folder of the chosen agent (`.claude/skills/`, `.agents/skills/` for Codex,
+`.github/skills/`); `factory.py setup` does the same for `factory-setup` in a clone of this repository.
 
 | Skill | Used where | Purpose |
 | --- | --- | --- |

@@ -25,12 +25,21 @@ Report each `FAIL` and `WARN` line with its hint. `verify` lists installed files
 
 ## Update
 
+First bring the clone up to date, otherwise nothing new arrives:
+
+```bash
+git -C "$FACTORY_HOME" pull --ff-only
+```
+
+Then preview:
+
 ```bash
 python3 "$FACTORY_HOME/scripts/factory.py" update --target . --dry-run
 ```
 
-Show the preview. After a yes, run it without `--dry-run` (add `--sha <new commit>` unless the CI was installed
-with `--vendor`), and tell the user to open a pull request with the result. Files the user modified get a
+Show the preview. After a yes, run it without `--dry-run` (add `--sha <the clone's HEAD>` unless the CI was installed
+with `--vendor` or `--no-ci`). Commit on a branch with these two lines together in the last paragraph of the
+message, `Factory-Assisted: <tool>/D2` and `Change-Class: C3`, and tell the user to open a pull request. Files the user modified get a
 `<file>.factory-new` copy to merge by hand.
 
 ## Ruleset
