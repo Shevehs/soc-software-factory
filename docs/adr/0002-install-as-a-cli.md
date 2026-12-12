@@ -1,6 +1,6 @@
 # 0002. Install the factory as a command line tool
 
-Status: proposed
+Status: accepted (2026-12-12)
 
 ## Context
 
