@@ -65,6 +65,7 @@ Reaching this repository from the code repositories:
 ## Not yet verified
 
 - None of the workflows has run on GitHub yet; only the scripts are tested (`python3 -m unittest discover -s tests`).
+- `actions/checkout` must be v6.0.3 or later in SHA-256 repositories (v4 fails to fetch the pull request commit).
 - Third-party actions use version tags (`@v3`, `@v4`) and the gitleaks tag in `secrets` is unverified:
   pin them by SHA before any real use.
 - The required status check name in `rulesets/default-branch.json` (`guardrails`) must match the job name.

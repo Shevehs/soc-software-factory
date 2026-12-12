@@ -13,9 +13,8 @@ jobs:
       matrix:
         python-version: ["3.9", "3.13"]   # 3.9 is the supported floor
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
-          ref: ${{ github.ref }}   # by name: fetching a SHA-256 commit id fails in this repository
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -26,9 +25,8 @@ jobs:
   guardrails:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
-          ref: ${{ github.ref }}   # by name: fetching a SHA-256 commit id fails in this repository
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/secrets
