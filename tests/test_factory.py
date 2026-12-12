@@ -374,3 +374,100 @@ class FactoryTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FakeGitHub:
+    """Stands in for `gh api`: one repository holding at most one ruleset."""
+
+    def __init__(self, stored=None, drop=()):
+        self.ruleset = None if stored is None else dict(stored, id=7)
+        self.drop = drop  # parameters the "server" silently ignores when written
+        self.writes = []
+
+    def __call__(self, args, body=None):
+        args = list(args)
+        if args[0] == "-X":
+            method, path = args[1], args[2]
+            self.writes.append((method, path))
+            stored = json.loads(json.dumps(body))
+            for rule in stored["rules"]:
+                for key in self.drop:
+                    (rule.get("parameters") or {}).pop(key, None)
+            self.ruleset = dict(stored, id=7)
+            return self.ruleset
+        if args[0].endswith("/rulesets"):
+            return [] if self.ruleset is None else [{"id": 7, "name": self.ruleset["name"]}]
+        return self.ruleset
+
+
+class GithubSetupTests(unittest.TestCase):
+    def setUp(self):
+        self.wanted = json.loads((factory.ROOT / factory.RULESET_PATH).read_text())
+        self.orig = factory.gh_api
+        self.addCleanup(setattr, factory, "gh_api", self.orig)
+
+    def setup(self, fake, *extra):
+        factory.gh_api = fake
+        lines = []
+        args = factory.build_parser().parse_args(["github-setup", "--repo", "acme/code", *extra])
+        return factory.cmd_github_setup(args, lines.append), lines
+
+    def test_check_without_ruleset_writes_nothing(self):
+        fake = FakeGitHub()
+        rc, lines = self.setup(fake)
+        self.assertEqual(rc, 1)
+        self.assertEqual(fake.writes, [])
+        self.assertTrue(any(line.startswith("missing") for line in lines))
+
+    def test_apply_creates_then_reads_back(self):
+        fake = FakeGitHub()
+        rc, lines = self.setup(fake, "--apply")
+        self.assertEqual(rc, 0)
+        self.assertEqual(fake.writes, [("POST", "repos/acme/code/rulesets")])
+        self.assertTrue(lines[-1].startswith("applied"))
+
+    def test_matching_ruleset_is_left_alone_and_extra_settings_are_fine(self):
+        stored = json.loads(json.dumps(self.wanted))
+        stored["rules"][2]["parameters"]["require_extra_approval_for_unattributed_changes"] = True
+        stored["rules"][3]["parameters"]["required_status_checks"][0]["integration_id"] = 15368
+        fake = FakeGitHub(stored)
+        rc, _ = self.setup(fake, "--apply")
+        self.assertEqual(rc, 0)
+        self.assertEqual(fake.writes, [])
+
+    def test_code_owner_review_switched_off_is_reported_and_fixed(self):
+        stored = json.loads(json.dumps(self.wanted))
+        stored["rules"][2]["parameters"]["require_code_owner_review"] = False
+        fake = FakeGitHub(stored)
+        rc, lines = self.setup(fake)
+        self.assertEqual(rc, 1)
+        self.assertTrue(any("require_code_owner_review" in line for line in lines))
+        self.assertEqual(fake.writes, [])
+        rc, _ = self.setup(fake, "--apply")
+        self.assertEqual(rc, 0)
+        self.assertEqual(fake.writes, [("PUT", "repos/acme/code/rulesets/7")])
+
+    def test_a_bypass_actor_is_drift(self):
+        stored = json.loads(json.dumps(self.wanted))
+        stored["bypass_actors"] = [{"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always"}]
+        rc, lines = self.setup(FakeGitHub(stored))
+        self.assertEqual(rc, 1)
+        self.assertTrue(any(line.startswith("differs  bypass_actors") for line in lines))
+
+    def test_apply_fails_when_github_drops_a_setting(self):
+        fake = FakeGitHub(drop=("require_code_owner_review",))
+        rc, lines = self.setup(fake, "--apply")
+        self.assertEqual(rc, 1)
+        self.assertTrue(any("require_code_owner_review" in line for line in lines))
+        self.assertTrue(any("did not keep" in line for line in lines))
+
+    def test_bad_repository_name_and_missing_gh(self):
+        factory.gh_api = FakeGitHub()
+        for repo in ("acme", "acme/code\n", "a b/c"):
+            rc = quiet_main(["github-setup", "--repo", repo])
+            self.assertEqual(rc, 1, repo)
+        factory.gh_api = self.orig
+        import unittest.mock as mock
+
+        with mock.patch("subprocess.run", side_effect=FileNotFoundError):
+            self.assertEqual(quiet_main(["github-setup", "--repo", "acme/code"]), 1)

@@ -5,6 +5,7 @@
         --factory-repo my-org/soc-software-factory --sha <40-hex commit>
     factory.py verify  --target ../repo
     factory.py update  --target ../repo [--sha <new commit>]
+    factory.py github-setup --repo OWNER/NAME [--apply]
 
 Design: no telemetry, no hidden network access (docs/adr/0001). Files are copied or
 rendered into the target so the change is reviewable as a normal diff. Existing files
@@ -35,6 +36,7 @@ PACKAGE_RE = re.compile(r"^[a-z_][a-z0-9_]*$")
 TARGET_RE = re.compile(r"^py3\d{1,2}$")
 PROFILES = {"python": {"dir": "assets/profiles/python", "protect": "ruff.toml Makefile"}}
 RUFF_VERSION = "0.17.7"  # pinned; bump with a reviewed change
+RULESET_PATH = "platform/github/rulesets/default-branch.json"
 
 
 class FactoryError(Exception):
@@ -444,6 +446,92 @@ def cmd_verify(args, log=print):
     return 1 if drift else 0
 
 
+def gh_api(args, body=None):
+    """Run `gh api` (JSON body on stdin when given) and return the parsed answer."""
+    cmd = ["gh", "api"] + list(args) + (["--input", "-"] if body is not None else [])
+    try:
+        proc = subprocess.run(
+            cmd, input=json.dumps(body) if body is not None else None, capture_output=True, text=True
+        )
+    except FileNotFoundError:
+        raise FactoryError("the GitHub CLI `gh` is not installed or not on PATH") from None
+    if proc.returncode != 0:
+        raise FactoryError("gh api %s failed: %s" % (" ".join(args), (proc.stderr or proc.stdout).strip()))
+    return json.loads(proc.stdout) if proc.stdout.strip() else None
+
+
+def covers(wanted, found):
+    """True when `found` contains everything in `wanted` (extra keys and list items are fine)."""
+    if isinstance(wanted, dict):
+        return isinstance(found, dict) and all(k in found and covers(v, found[k]) for k, v in wanted.items())
+    if isinstance(wanted, list):
+        return isinstance(found, list) and all(any(covers(w, f) for f in found) for w in wanted)
+    return wanted == found
+
+
+def ruleset_drift(wanted, actual):
+    """Differences between the wanted ruleset and the one on GitHub, as readable lines."""
+    problems = []
+    for key in ("name", "target", "enforcement", "conditions", "bypass_actors"):
+        if not covers(wanted[key], actual.get(key)) or (
+            key == "bypass_actors" and actual.get(key) != wanted[key]
+        ):
+            problems.append("%s: wanted %r, found %r" % (key, wanted[key], actual.get(key)))
+    found = {rule["type"]: rule.get("parameters") or {} for rule in actual.get("rules", [])}
+    for rule in wanted["rules"]:
+        kind = rule["type"]
+        if kind not in found:
+            problems.append("rule %s is missing" % kind)
+            continue
+        for key, value in (rule.get("parameters") or {}).items():
+            if not covers(value, found[kind].get(key)):
+                problems.append("%s.%s: wanted %r, found %r" % (kind, key, value, found[kind].get(key)))
+    return problems
+
+
+def cmd_github_setup(args, log=print):
+    """Check the repository ruleset against the factory's; --apply creates or fixes it and reads it back."""
+    repo = args.repo
+    if not REPO_RE.fullmatch(repo):
+        raise FactoryError("--repo must look like OWNER/NAME")
+    wanted = json.loads(read_source(RULESET_PATH))
+    base = "repos/%s/rulesets" % repo
+
+    def current():
+        for item in gh_api([base]) or []:
+            if item.get("name") == wanted["name"]:
+                return gh_api(["%s/%s" % (base, item["id"])])
+        return None
+
+    actual = current()
+    if actual is None:
+        log("missing  ruleset %s" % wanted["name"])
+        if not args.apply:
+            log("run again with --apply to create it")
+            return 1
+        gh_api(["-X", "POST", base], wanted)
+    else:
+        problems = ruleset_drift(wanted, actual)
+        for line in problems:
+            log("differs  %s" % line)
+        if not problems:
+            log("ok       ruleset %s matches" % wanted["name"])
+            return 0
+        if not args.apply:
+            log("run again with --apply to fix it")
+            return 1
+        gh_api(["-X", "PUT", "%s/%s" % (base, actual["id"])], wanted)
+    # Read back: GitHub may accept a body and still drop a field (seen with the web import).
+    problems = ruleset_drift(wanted, current() or {})
+    for line in problems:
+        log("differs  %s" % line)
+    if problems:
+        log("GitHub did not keep the wanted settings: fix them by hand in the repository rules")
+        return 1
+    log("applied  ruleset %s (read back and matching)" % wanted["name"])
+    return 0
+
+
 def build_parser():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -487,6 +575,11 @@ def build_parser():
     verify = sub.add_parser("verify", help="report missing or locally modified files")
     verify.add_argument("--target", required=True)
     verify.set_defaults(func=cmd_verify)
+
+    setup = sub.add_parser("github-setup", help="check or apply the GitHub ruleset of a repository")
+    setup.add_argument("--repo", required=True, help="OWNER/NAME of the code repository")
+    setup.add_argument("--apply", action="store_true", help="create or fix the ruleset (default: check only)")
+    setup.set_defaults(func=cmd_github_setup)
     return parser
 
 
