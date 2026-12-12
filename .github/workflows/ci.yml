@@ -15,6 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.ref }}   # by name: fetching a SHA-256 commit id fails in this repository
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -27,6 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.ref }}   # by name: fetching a SHA-256 commit id fails in this repository
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/secrets
