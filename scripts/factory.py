@@ -20,6 +20,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -78,12 +79,12 @@ def validate(params):
     if params["tool"] not in TOOLS:
         raise FactoryError("unknown tool %r (choose from %s)" % (params["tool"], ", ".join(TOOLS)))
     if not params.get("no_ci"):
-        if (not params.get("factory_repo") or not REPO_RE.match(params["factory_repo"])
+        if (not params.get("factory_repo") or not REPO_RE.fullmatch(params["factory_repo"])
                 or ".." in params["factory_repo"].split("/")):
             raise FactoryError("--factory-repo OWNER/NAME is required (or pass --no-ci)")
-        if not params.get("sha") or not SHA_RE.match(params["sha"]):
+        if not params.get("sha") or not SHA_RE.fullmatch(params["sha"]):
             raise FactoryError("--sha must be a full commit SHA (40 or 64 hex), never a branch or tag")
-    if params.get("codeowners_org") and not ORG_RE.match(params["codeowners_org"]):
+    if params.get("codeowners_org") and not ORG_RE.fullmatch(params["codeowners_org"]):
         raise FactoryError("invalid --with-codeowners organisation name")
 
 
@@ -120,7 +121,7 @@ def load_lock(target):
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         files, params = data["files"], data["params"]
-        data["factory_version"], data["source_ref"]
+        data["factory_version"], data["source_ref"], params["tool"]
     except (ValueError, KeyError, TypeError, OSError) as exc:
         raise FactoryError("malformed lock file %s (%s)" % (LOCK_PATH, exc))
     if not isinstance(files, dict) or not isinstance(params, dict):
@@ -151,7 +152,17 @@ def write(target, rel, content, dry_run):
     check_dest(target, rel)
     path = target / rel
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(content.encode("utf-8"))
+    mode = os.stat(path).st_mode & 0o777 if os.path.lexists(path) else 0o644
+    fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=".factory-tmp-")
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(content.encode("utf-8"))
+        os.chmod(tmp, mode)
+        os.replace(tmp, str(path))  # replaces the directory entry: never writes through a hard link
+    except BaseException:
+        if os.path.lexists(tmp):
+            os.unlink(tmp)
+        raise
 
 
 def sync(target, files, locked, dry_run, log, restore=False):
@@ -171,9 +182,11 @@ def sync(target, files, locked, dry_run, log, restore=False):
     """
     conflicts = 0
     new_locked = dict(locked)
-    for rel, content in sorted(files.items()):
+    for rel in files:  # validate every destination before the first write: no half installs
         check_dest(target, rel)
         check_dest(target, rel + ".factory-new")
+    check_dest(target, LOCK_PATH)
+    for rel, content in sorted(files.items()):
         path = target / rel
         wanted = digest(content)
         if not os.path.lexists(path):

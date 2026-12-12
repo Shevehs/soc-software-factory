@@ -18,12 +18,20 @@ SUSPECT |= set(range(0x2060, 0x2065))     # word joiner, invisible operators
 SUSPECT |= set(range(0x2066, 0x206A))     # bidi isolates
 SUSPECT |= set(range(0x206A, 0x2070))     # deprecated format controls
 SUSPECT |= set(range(0xFFF9, 0xFFFC))     # interlinear annotation controls
-SUSPECT |= {0x2028, 0x2029}               # line / paragraph separators
+SUSPECT |= {0x2028, 0x2029, 0x2065, 0xFFFC}   # separators, reserved, object replacement
+SUSPECT |= set(range(0xFE00, 0xFE10))     # variation selectors VS1-VS16 (text smuggling)
+SUSPECT |= set(range(0x180B, 0x180E))     # Mongolian free variation selectors
+SUSPECT |= set(range(0x1D173, 0x1D17B))   # musical format controls
 SUSPECT |= {0x00AD, 0x034F, 0x061C, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x180E, 0x2800,
             0x3164, 0xFEFF, 0xFE0E, 0xFE0F, 0xFFA0}
 SUSPECT |= set(range(0xE0000, 0xE0080))   # tag characters
 SUSPECT |= set(range(0xE0100, 0xE01F0))   # variation selectors supplement
 TEXT_TOLERATED = {0x200D, 0xFE0F}
+BINARY_SUFFIXES = (
+    ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".bmp", ".pdf", ".zip", ".gz", ".tgz", ".tar",
+    ".bz2", ".xz", ".7z", ".jar", ".class", ".pyc", ".woff", ".woff2", ".ttf", ".otf", ".eot",
+    ".so", ".dll", ".dylib", ".exe", ".bin", ".wasm", ".mp3", ".mp4", ".mov", ".sqlite",
+)
 TEXT_SUFFIXES = (".md", ".txt")
 
 
@@ -45,15 +53,21 @@ def scan_text(text, path):
 def scan_file(path):
     """Return findings for one file.
 
-    Bytes that are not valid UTF-8 are decoded with replacement, so a stray invalid byte
-    cannot exempt the rest of the file. Only files containing NUL bytes (binary) are skipped.
-    An unreadable file raises OSError: the caller reports it as an error, never as clean.
+    Bytes that are not valid UTF-8 are decoded with replacement, and a NUL byte does not make
+    a file "binary": neither can exempt the rest of the file. Files with a UTF-16 BOM are
+    decoded as UTF-16. Only a fixed list of binary extensions is skipped. An unreadable file
+    raises OSError: the caller reports it as an error, never as clean.
+    Limit: UTF-16 without a BOM is not decoded.
     """
+    if path.lower().endswith(BINARY_SUFFIXES):
+        return []
     with open(path, "rb") as handle:
         raw = handle.read()
-    if b"\0" in raw:
-        return []
-    return scan_text(raw.decode("utf-8", errors="replace"), path)
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        text = raw.decode("utf-16", errors="replace")
+    else:
+        text = raw.decode("utf-8", errors="replace")
+    return scan_text(text, path)
 
 
 def tracked_files():
@@ -69,7 +83,7 @@ def main(argv=None):
 
     failed = False
     for path in args.files or tracked_files():
-        if os.path.isdir(path):  # submodule entries
+        if os.path.isdir(path) or os.path.islink(path):  # submodule entries, symlinks
             continue
         try:
             findings = scan_file(path)

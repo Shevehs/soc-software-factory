@@ -1,0 +1,8 @@
+# Owners of this repository. Rule 4: existing tests change only with their owners' agreement.
+# Replace with teams when the repository moves to an organisation.
+*             @Shevehs
+tests/        @Shevehs
+/scripts/     @Shevehs
+/.github/     @Shevehs
+/AGENTS.md    @Shevehs
+/CLAUDE.md    @Shevehs

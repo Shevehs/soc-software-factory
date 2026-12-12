@@ -25,6 +25,10 @@ Ticket: SEC-123                      optional, key format checked when present
 
 Rule 6 is enforced here: D3 allows C1–C2 only, D4 allows C1 only.
 
+Matching is case-insensitive and looks at every body line, not only the last paragraph, so a
+following `Co-Authored-By` paragraph cannot hide the trailers. The price: a prose line that starts
+with `Factory-Assisted:`, `Change-Class:` or `Ticket:` is always read as a trailer. Indented lines are not.
+
 ## Adopting it in a code repository
 
 1. Copy `templates/guardrails.yml` to `.github/workflows/`, replace `OWNER`, pin `<SHA>`.
@@ -56,7 +60,7 @@ Reaching this repository from the code repositories:
 - Squash-merge drops intermediate commit trailers: keep them in the squash message or the PR body.
 - Rule 4 is only enforced through the ruleset's code-owner review; the script checks that the
   review can happen.
-- Homoglyphs are not detected by `unicode`.
+- Homoglyphs are not detected by `unicode`, nor is UTF-16 without a BOM; ZWJ and VS16 are tolerated in `.md`/`.txt`.
 
 ## Not yet verified
 

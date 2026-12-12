@@ -22,7 +22,7 @@ DEFAULT_TEST_PATTERNS = [
     "*Test.java", "*Tests.java", "*_spec.rb",
 ]
 CODEOWNERS_PATHS = (".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS")
-CATCH_ALL = ("*", "/*", "**", "/**")
+CATCH_ALL = ("*", "/*", "**", "/**", "**/*", "/**/*")
 
 
 def pattern_to_regex(pattern):
@@ -67,13 +67,18 @@ def parse_codeowners(text):
 
 
 def owners_for(path, rules, ignore_catch_all=True):
-    """Owners of a path: the last matching rule wins, as in GitHub."""
+    """Owners of a path: the last matching rule wins, as in GitHub.
+
+    With ignore_catch_all, a path whose last matching rule is a catch-all (`*`) has no
+    specific owner and returns []: a catch-all that comes after `tests/` really owns the tests.
+    """
     owners = []
+    last_raw = None
     for regex, rule_owners, raw in rules:
-        if ignore_catch_all and raw in CATCH_ALL:
-            continue
         if regex.match(path):
-            owners = rule_owners
+            owners, last_raw = rule_owners, raw
+    if ignore_catch_all and last_raw in CATCH_ALL:
+        return []
     return owners
 
 
@@ -88,10 +93,14 @@ def changed_existing_files(base, head):
     Uses the merge base (three-dot) so changes made on the base branch since the fork are
     not attributed to the PR, and NUL-separated output so non-ASCII names are not quoted.
     """
-    out = subprocess.run(
+    result = subprocess.run(
         ["git", "diff", "--name-status", "-z", "-M", "--diff-filter=MDRT", "%s...%s" % (base, head), "--"],
-        check=True, capture_output=True,
-    ).stdout.decode("utf-8", "surrogateescape")
+        capture_output=True,
+    )
+    if result.returncode != 0:
+        raise SystemExit("error: cannot diff %s...%s (shallow checkout or no merge base? use fetch-depth: 0): %s"
+                         % (base, head, result.stderr.decode("utf-8", "replace").strip()))
+    out = result.stdout.decode("utf-8", "surrogateescape")
     fields = [f for f in out.split("\0") if f != ""]
     paths = []
     i = 0

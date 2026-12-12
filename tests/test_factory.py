@@ -193,6 +193,41 @@ class FactoryTests(unittest.TestCase):
         path.write_bytes(b"@AGENTS.md\r\n")
         self.assertEqual(run("verify", "--target", str(self.target))[0], 1)  # bytes differ: reported
 
+    def test_hard_link_is_not_written_through(self):
+        outside = self.target / "victim"
+        outside.write_text("precious\n")
+        repo = self.target / "repo"
+        repo.mkdir()
+        (repo / "AGENTS.md").write_text("mine\n")
+        os.link(str(outside), str(repo / "AGENTS.md.factory-new"))
+        run("install", "--tool", "codex", "--target", str(repo), "--no-ci")
+        self.assertEqual(outside.read_text(), "precious\n")
+        self.assertIn("codex", (repo / "AGENTS.md.factory-new").read_text())
+
+    def test_no_half_install_when_a_later_destination_is_refused(self):
+        repo = self.target / "repo"
+        repo.mkdir()
+        os.symlink(str(self.target / "x"), str(repo / "CLAUDE.md"))
+        with self.assertRaises(factory.FactoryError):
+            run("install", "--tool", "claude-code", "--target", str(repo), "--no-ci")
+        self.assertFalse((repo / "AGENTS.md").exists())
+        self.assertFalse((repo / ".factory").exists())
+
+    def test_trailing_newline_in_parameters_is_rejected(self):
+        for argv in (["--sha", "a" * 40 + "\n", "--factory-repo", "acme/f"],
+                     ["--sha", SHA1, "--factory-repo", "acme/f\n"],
+                     ["--no-ci", "--with-codeowners", "x\n"]):
+            rc = quiet_main(["install", "--tool", "codex", "--target", str(self.target)] + argv)
+            self.assertEqual(rc, 1, argv)
+
+    def test_lock_without_tool_is_a_clean_error(self):
+        self.install()
+        lock = self.target / ".factory/lock.json"
+        data = json.loads(lock.read_text())
+        del data["params"]["tool"]
+        lock.write_text(json.dumps(data))
+        self.assertEqual(quiet_main(["update", "--target", str(self.target)]), 1)
+
     def test_factory_repo_cannot_traverse(self):
         rc = quiet_main(["install", "--tool", "codex", "--target", str(self.target),
                          "--factory-repo", "../..", "--sha", SHA1])

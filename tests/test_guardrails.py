@@ -108,6 +108,15 @@ class ProtectedTestsTests(unittest.TestCase):
         self.assertEqual(pt.owners_for("docs/a.md", self.RULES), ["@org/docs"])
         self.assertEqual(pt.owners_for("docs/sub/a.md", self.RULES, **self.ALL), ["@org/devs"])
 
+    def test_catch_all_after_tests_rule_owns_the_tests(self):
+        rules = pt.parse_codeowners("tests/ @o/qa\n* @o/all\n")
+        self.assertEqual(pt.owners_for("tests/a.py", rules), [])
+        self.assertEqual(pt.owners_for("tests/a.py", rules, ignore_catch_all=False), ["@o/all"])
+
+    def test_glob_star_slash_star_is_a_catch_all(self):
+        rules = pt.parse_codeowners("**/* @o/all\n")
+        self.assertEqual(pt.owners_for("tests/a.py", rules), [])
+
     def test_unowned_when_no_rule(self):
         self.assertEqual(pt.owners_for("tests/a.py", []), [])
 
@@ -123,8 +132,17 @@ class UnicodeFileTests(unittest.TestCase):
     def test_invalid_utf8_does_not_exempt_the_file(self):
         self.assertTrue(self.scan(b"x\xff\xe2\x80\xae y\n"))
 
-    def test_binary_files_are_skipped(self):
-        self.assertEqual(self.scan(b"\0\xe2\x80\xae"), [])
+    def test_nul_byte_does_not_exempt_the_file(self):
+        self.assertTrue(self.scan(b"\0 \xe2\x80\xab x\n"))
+
+    def test_utf16_with_bom_is_scanned(self):
+        self.assertTrue(self.scan("a\u200fb\n".encode("utf-16"), "a.md"))
+
+    def test_known_binary_extension_is_skipped(self):
+        self.assertEqual(self.scan(b"\0\xe2\x80\xae", "logo.png"), [])
+
+    def test_variation_selector_one_is_flagged(self):
+        self.assertTrue(uc.scan_text("a\ufe00b", "a.py"))
 
     def test_line_separator_and_hangul_filler(self):
         self.assertTrue(uc.scan_text("a\u2028b", "a.js"))
