@@ -25,7 +25,10 @@ jobs:
       - uses: OWNER/soc-software-factory/.github/actions/protected-tests@<SHA>
         # {{PROTECT}}
       # {{PROFILE_STEPS}}
-      - uses: OWNER/soc-software-factory/.github/actions/deps@<SHA>
+      # deps: disabled by default. dependency-review needs the dependency graph and, on a private repository,
+      # GitHub Advanced Security; without them the whole guardrails job fails. Uncomment where available,
+      # or swap the tool (see platform/github/README.md).
+      # - uses: OWNER/soc-software-factory/.github/actions/deps@<SHA>
       # sast: pull requests from forks and Dependabot get a read-only token, so the CodeQL upload fails there.
       # Guard with: if: github.event.pull_request.head.repo.fork == false  (and no build step: interpreted languages only)
       - uses: OWNER/soc-software-factory/.github/actions/sast@<SHA>

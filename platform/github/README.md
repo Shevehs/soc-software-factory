@@ -6,7 +6,7 @@ calls from one `guardrails` job. Scripts live in `scripts/`, with tests in `test
 | Action | Socle rule | Default tool | Swappable |
 |---|---|---|---|
 | `secrets` | 3 (full Git history) | gitleaks | yes |
-| `deps` | 3 | dependency-review | yes |
+| `deps` | 3 | dependency-review (**commented out in the template**, see limits) | yes |
 | `sast` | 3 | CodeQL | yes |
 | `unicode` | 3 (invisible / bidi Unicode) | `scripts/check_unicode.py` | — |
 | `protected-tests` | 4 (precondition: a specific CODEOWNERS rule, read at the base revision, covers every touched existing test) | `scripts/check_protected_tests.py` | — |
@@ -71,4 +71,11 @@ Reaching this repository from the code repositories:
   pin them by SHA before any real use.
 - The required status check name in `rulesets/default-branch.json` (`guardrails`) must match the job name.
   It is a plain status context without an `integration_id`; the JSON was not validated against the GitHub API.
-- `deps` needs the dependency graph, and on private repositories GitHub Advanced Security; `sast` likewise.
+- `deps` is commented out in the installed workflow. Seen on a private test repository (2026-12-12): the step fails with
+  "Dependency review is not supported on this repository. Please ensure that Dependency graph is enabled along with
+  GitHub Advanced Security", which turns the whole `guardrails` check red. Uncomment it where GHAS is available, or
+  replace it with another tool (open-source options such as pip-audit or OSV-Scanner, not written yet). Rule 3 is
+  therefore not covered for dependencies by default.
+- `sast` (CodeQL) has the same requirement. Seen on the same private test repository: the analysis runs, then the
+  upload fails with "Code scanning is not enabled for this repository" (GHAS). It also warns that CodeQL Action v3
+  is deprecated in December 2026 (move to v4) and that an `on.push` trigger is needed to see alerts on the default branch.
