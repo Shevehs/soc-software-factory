@@ -15,14 +15,14 @@ Index for coding agents working in this repository (soc-software-factory).
 ```bash
 python3 -m unittest discover -s tests -v      # unit tests of scripts/
 python3 scripts/check_unicode.py              # invisible / bidi Unicode in tracked files
-python3 scripts/factory.py --help             # install guardrails into another repository
+python3 scripts/factory.py --help             # install, init, update, verify, doctor, github-setup
 ```
 
 ## Layout
 
 - `scripts/` guardrail checks and the installer; `tests/` their tests
 - `.github/actions/` composite actions called by code repositories; `.github/workflows/ci.yml` this repository's CI
-- `platform/` per-tool and GitHub configuration (`github/` done, others planned)
+- `platform/github/` GitHub configuration (CI guardrails, ruleset); `harnesses/` per coding agent configuration (planned)
 - `assets/` skills, sub-agents, templates, language profiles (`profiles/python`), registry (`STATUS.md`)
 - `docs/` reference and research notes; `docs/adr/` decisions; `bench/`, `factory/` planned
 

@@ -9,3 +9,8 @@ docs/HANDOFF.md
 __pycache__/
 *.pyc
 .factory-src/
+
+# factory-setup skill written by `factory.py setup` for the agent you use
+/.claude/skills/factory-setup/
+/.agents/skills/factory-setup/
+/.github/skills/factory-setup/

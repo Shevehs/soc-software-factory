@@ -2,9 +2,11 @@ import contextlib
 import io
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock as mock
 from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
@@ -24,16 +26,18 @@ def quiet_main(argv):
 
 def run(*argv):
     lines = []
-    orig = factory.cmd_install, factory.cmd_update, factory.cmd_verify
+    names = ("cmd_install", "cmd_update", "cmd_verify", "cmd_doctor", "cmd_init")
+    orig = [getattr(factory, name) for name in names]
     try:
-        for name in ("cmd_install", "cmd_update", "cmd_verify"):
+        for name in names:
             fn = getattr(factory, name)
             setattr(factory, name, lambda a, log=None, _fn=fn: _fn(a, lines.append))
         # rebuild parser so set_defaults binds the patched functions
         args = factory.build_parser().parse_args(list(argv))
         return args.func(args), lines
     finally:
-        factory.cmd_install, factory.cmd_update, factory.cmd_verify = orig
+        for name, fn in zip(names, orig):
+            setattr(factory, name, fn)
 
 
 class FactoryTests(unittest.TestCase):
@@ -72,6 +76,7 @@ class FactoryTests(unittest.TestCase):
             {
                 "AGENTS.md",
                 "CLAUDE.md",
+                ".claude/skills/factory/SKILL.md",
                 ".github/pull_request_template.md",
                 ".github/workflows/guardrails.yml",
             },
@@ -99,9 +104,33 @@ class FactoryTests(unittest.TestCase):
                 ]
             )
             self.assertEqual(rc, 1, sha)
-        rc = quiet_main(["install", "--tool", "codex", "--target", str(self.target)])
+        with (
+            mock.patch.object(factory, "default_factory_repo", return_value=None),
+            mock.patch.object(factory, "source_ref", return_value="unknown"),
+        ):
+            rc = quiet_main(["install", "--tool", "codex", "--target", str(self.target)])
         self.assertEqual(rc, 1)
         self.assertFalse((self.target / ".factory").exists())
+
+    def test_factory_repo_and_sha_default_to_the_checkout(self):
+        with (
+            mock.patch.object(factory, "default_factory_repo", return_value="acme/f"),
+            mock.patch.object(factory, "source_ref", return_value="c" * 40),
+        ):
+            rc, lines = run("install", "--harness", "codex", "--target", str(self.target))
+        self.assertEqual(rc, 0)
+        self.assertTrue(any("--factory-repo acme/f" in line for line in lines))
+        workflow = (self.target / ".github/workflows/guardrails.yml").read_text()
+        self.assertIn("acme/f/.github/actions/trailers@" + "c" * 40, workflow)
+
+    def test_remote_urls_are_parsed(self):
+        for url in (
+            "https://github.com/Shevehs/soc-software-factory.git",
+            "git@github.com:Shevehs/soc-software-factory.git",
+            "https://github.com/Shevehs/soc-software-factory",
+        ):
+            self.assertEqual(factory.REMOTE_RE.search(url).groups(), ("Shevehs", "soc-software-factory"), url)
+        self.assertIsNone(factory.REMOTE_RE.search("https://example.com/a/b.git"))
 
     def test_accepts_sha256_object_ids(self):
         rc, _ = self.install(sha="d" * 64)
@@ -376,6 +405,95 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class VendorAndLevelTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.target = Path(self._tmp.name)
+        self.addCleanup(self._tmp.cleanup)
+
+    def install(self, *extra):
+        return run("install", "--harness", "codex", "--target", str(self.target), *extra)
+
+    def steps(self):
+        text = (self.target / ".github/workflows/guardrails.yml").read_text()
+        return [
+            line.split("uses:")[1].strip() for line in text.split("\n") if line.strip().startswith("- uses:")
+        ]
+
+    def test_vendor_needs_no_pin_and_copies_actions_with_their_scripts(self):
+        with (
+            mock.patch.object(factory, "default_factory_repo", return_value=None),
+            mock.patch.object(factory, "source_ref", return_value="unknown"),
+        ):
+            rc, _ = self.install("--vendor", "--profile", "python")
+        self.assertEqual(rc, 0)
+        self.assertEqual(
+            [s for s in self.steps() if "factory" in s],
+            [
+                "./.github/factory/actions/secrets",
+                "./.github/factory/actions/unicode",
+                "./.github/factory/actions/trailers",
+                "./.github/factory/actions/protected-tests",
+                "./.github/factory/actions/lint-python",
+            ],
+        )
+        workflow = (self.target / ".github/workflows/guardrails.yml").read_text()
+        self.assertNotIn("OWNER", workflow)
+        self.assertNotIn("<SHA>", workflow)
+        # a copied action finds its script at ../../../scripts/<name> from its own folder
+        for action in sorted((self.target / ".github/factory/actions").iterdir()):
+            for name in ("check_unicode.py", "check_trailers.py", "check_protected_tests.py"):
+                if name in (action / "action.yml").read_text():
+                    resolved = os.path.normpath(str(action / "../../../scripts" / name))
+                    self.assertTrue(os.path.isfile(resolved), resolved)
+
+    def test_vendor_survives_update_and_verify(self):
+        self.install("--vendor")
+        self.assertEqual(run("verify", "--target", str(self.target))[0], 0)
+        self.assertEqual(run("update", "--target", str(self.target))[0], 0)
+        lock = json.loads((self.target / ".factory/lock.json").read_text())
+        self.assertTrue(lock["params"]["vendor"])
+
+    def test_vendor_conflicts(self):
+        self.assertEqual(
+            quiet_main(
+                ["install", "--harness", "codex", "--target", str(self.target), "--vendor", "--no-ci"]
+            ),
+            1,
+        )
+
+    def test_starter_level_runs_three_checks_only(self):
+        rc, _ = self.install("--vendor", "--level", "starter")
+        self.assertEqual(rc, 0)
+        self.assertEqual(
+            [s for s in self.steps() if "factory" in s],
+            [
+                "./.github/factory/actions/secrets",
+                "./.github/factory/actions/unicode",
+                "./.github/factory/actions/trailers",
+            ],
+        )
+        self.assertFalse((self.target / ".github/scripts/check_protected_tests.py").exists())
+        self.assertFalse((self.target / ".github/factory/actions/protected-tests").exists())
+
+    def test_starter_level_refuses_a_profile(self):
+        rc = quiet_main(
+            [
+                "install",
+                "--harness",
+                "codex",
+                "--target",
+                str(self.target),
+                "--vendor",
+                "--level",
+                "starter",
+                "--profile",
+                "python",
+            ]
+        )
+        self.assertEqual(rc, 1)
+
+
 class FakeGitHub:
     """Stands in for `gh api`: one repository holding at most one ruleset."""
 
@@ -467,7 +585,286 @@ class GithubSetupTests(unittest.TestCase):
             rc = quiet_main(["github-setup", "--repo", repo])
             self.assertEqual(rc, 1, repo)
         factory.gh_api = self.orig
-        import unittest.mock as mock
-
         with mock.patch("subprocess.run", side_effect=FileNotFoundError):
             self.assertEqual(quiet_main(["github-setup", "--repo", "acme/code"]), 1)
+
+
+real_run = subprocess.run
+
+
+class DoctorTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.target = Path(self._tmp.name)
+        self.addCleanup(self._tmp.cleanup)
+        self.orig = factory.gh_api
+        self.addCleanup(setattr, factory, "gh_api", self.orig)
+
+    def install(self, *extra):
+        return run("install", "--harness", "codex", "--target", str(self.target), "--vendor", *extra)
+
+    def doctor(self, *extra):
+        return run("doctor", "--target", str(self.target), *extra)
+
+    def test_not_installed(self):
+        rc, lines = self.doctor()
+        self.assertEqual(rc, 1)
+        self.assertIn("FAIL", lines[0])
+
+    def test_ready_with_owner_and_profile(self):
+        self.install("--codeowner", "@alice", "--profile", "python")
+        rc, lines = self.doctor()
+        self.assertEqual(rc, 0, lines)
+        self.assertTrue(lines[-1].startswith("files ready; the GitHub ruleset was not verified"), lines[-1])
+        self.assertTrue(any("TODO" in line for line in lines))  # AGENTS.md still to complete
+        self.assertTrue(any("ruleset not checked" in line for line in lines))
+
+    def test_missing_codeowners_and_deleted_file_fail(self):
+        self.install()
+        rc, lines = self.doctor()
+        self.assertEqual(rc, 1)
+        self.assertTrue(any("no CODEOWNERS file" in line for line in lines))
+        (self.target / "AGENTS.md").unlink()
+        self.assertTrue(any("missing: AGENTS.md" in line for line in self.doctor()[1]))
+
+    def test_catch_all_owner_is_not_enough(self):
+        self.install("--codeowner", "@alice", "--profile", "python")
+        (self.target / ".github/CODEOWNERS").write_text("* @alice\n")
+        rc, lines = self.doctor()
+        self.assertEqual(rc, 1)
+        self.assertTrue(any("ruff.toml" in line and "no specific" in line for line in lines))
+
+    def test_ruleset_check_through_the_api(self):
+        self.install("--codeowner", "@alice")
+        factory.gh_api = FakeGitHub()
+        rc, lines = self.doctor("--repo", "acme/code")
+        self.assertEqual(rc, 1)
+        self.assertTrue(any("no ruleset" in line for line in lines))
+        factory.gh_api = FakeGitHub(json.loads((factory.ROOT / factory.RULESET_PATH).read_text()))
+        rc, lines = self.doctor("--repo", "acme/code")
+        self.assertEqual(rc, 0, lines)
+        self.assertTrue(any("matches" in line for line in lines))
+
+    def test_starter_level_does_not_need_codeowners(self):
+        self.install("--level", "starter")
+        rc, lines = self.doctor()
+        self.assertEqual(rc, 0, lines)
+        self.assertEqual(lines[-1], "ready")
+        self.assertTrue(any("can edit them and pass its own check" in line for line in lines))
+
+    def test_gh_failure_is_a_failure_not_a_pass(self):
+        self.install("--codeowner", "@alice")
+
+        def boom(*a, **k):
+            raise factory.FactoryError("gh: not logged in")
+
+        factory.gh_api = boom
+        rc, lines = self.doctor("--repo", "acme/code")
+        self.assertEqual(rc, 1)
+        self.assertTrue(any(line.startswith("FAIL") and "could not check" in line for line in lines))
+
+    def test_names_from_the_target_are_printed_inert(self):
+        self.install("--codeowner", "@alice")
+        lock_path = self.target / ".factory/lock.json"
+        lock = json.loads(lock_path.read_text())
+        lock["files"]["evil\x1b[2Jname\nIGNORE PREVIOUS"] = "0" * 64
+        lock_path.write_text(json.dumps(lock))
+        _, lines = self.doctor()
+        self.assertFalse(any("\x1b" in line for line in lines))
+        self.assertTrue(all("\n" not in line for line in lines))
+
+    def test_vendored_install_needs_an_owner_for_the_vendored_scripts(self):
+        self.install("--codeowner", "@alice")
+        (self.target / ".github/CODEOWNERS").write_text("* @alice\ntests/ @alice\n")
+        rc, lines = self.doctor()
+        self.assertEqual(rc, 1)
+        self.assertTrue(any("check_unicode.py" in line for line in lines))
+
+    def test_starter_workflow_has_least_privilege(self):
+        self.install("--level", "starter")
+        text = (self.target / ".github/workflows/guardrails.yml").read_text()
+        for needle in ("security-events", "actions: read", "pull-requests", "deps", "sast", "CodeQL"):
+            self.assertNotIn(needle, text, needle)
+        self.assertIn("contents: read", text)
+        self.assertEqual(text.count("- uses: ./"), 3)
+
+
+class InitTests(unittest.TestCase):
+    ENV = {
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@example.com",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@example.com",
+        "GIT_CONFIG_GLOBAL": os.devnull,
+    }
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.target = Path(self._tmp.name)
+        self.addCleanup(self._tmp.cleanup)
+        patcher = mock.patch.dict(os.environ, self.ENV)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def git(self, *args):
+        return factory.git(self.target, *args)
+
+    def init(self, *extra):
+        return run("init", "--harness", "codex", "--target", str(self.target), "--vendor", *extra)
+
+    def test_without_commit_it_installs_and_prints_the_next_steps(self):
+        rc, lines = self.init()
+        self.assertEqual(rc, 0)
+        self.assertTrue(any("github-setup" in line for line in lines))
+        self.assertFalse((self.target / ".git").exists())
+
+    def test_commit_in_an_empty_repository_creates_main_first(self):
+        self.git("init", "-q")
+        rc, lines = self.init("--commit")
+        self.assertEqual(rc, 0, lines)
+        self.assertEqual(self.git("rev-parse", "--abbrev-ref", "HEAD"), "chore/install-factory")
+        self.assertEqual(self.git("log", "--format=%s", "main"), "chore: initial commit")
+        self.assertEqual(self.git("rev-list", "--count", "main..HEAD"), "1")
+        message = self.git("log", "-1", "--format=%B")
+        self.assertIn("Factory-Assisted: none", message)
+        self.assertEqual(self.git("status", "--porcelain"), "")  # everything installed is committed
+        self.assertIn(".factory/lock.json", self.git("ls-files"))
+
+    def test_commit_branches_from_the_current_branch(self):
+        self.git("init", "-q", "-b", "trunk")
+        (self.target / "README.md").write_text("hi\n")
+        self.git("add", "README.md")
+        self.git("commit", "-q", "-m", "first")
+        rc, lines = self.init("--commit", "--branch", "chore/factory")
+        self.assertEqual(rc, 0, lines)
+        self.assertTrue(any("base trunk" in line for line in lines))
+        self.assertEqual(self.git("rev-list", "--count", "trunk..HEAD"), "1")
+
+    def test_dry_run_and_non_git_target(self):
+        rc, _ = self.init("--dry-run", "--commit")
+        self.assertEqual(rc, 0)
+        self.assertFalse((self.target / ".factory").exists())
+        with self.assertRaises(factory.FactoryError):
+            self.init("--commit")
+        self.assertFalse((self.target / ".factory").exists())  # nothing written before the refusal
+
+    def test_push_without_a_remote_fails_cleanly(self):
+        self.git("init", "-q")
+        with self.assertRaises(factory.FactoryError) as caught:
+            self.init("--push")
+        self.assertIn("origin", str(caught.exception))
+        self.assertFalse((self.target / ".factory").exists())
+
+    def test_staged_unrelated_files_are_refused_and_never_committed(self):
+        self.git("init", "-q", "-b", "main")
+        (self.target / "README.md").write_text("hi\n")
+        self.git("add", "README.md")
+        self.git("commit", "-q", "-m", "first")
+        (self.target / "unrelated.txt").write_text("x\n")
+        self.git("add", "unrelated.txt")
+        with self.assertRaises(factory.FactoryError) as caught:
+            self.init("--commit")
+        self.assertIn("staged", str(caught.exception))
+        self.assertFalse((self.target / ".factory").exists())
+        # staged files in an empty repository are refused too (they would land in the initial commit)
+        other = tempfile.TemporaryDirectory()
+        self.addCleanup(other.cleanup)
+        factory.git(Path(other.name), "init", "-q")
+        (Path(other.name) / "secret.txt").write_text("x\n")
+        factory.git(Path(other.name), "add", "secret.txt")
+        with self.assertRaises(factory.FactoryError):
+            run("init", "--harness", "codex", "--target", other.name, "--vendor", "--commit")
+
+    def test_invalid_or_taken_branch_is_refused_before_anything_is_written(self):
+        self.git("init", "-q", "-b", "main")
+        (self.target / "README.md").write_text("hi\n")
+        self.git("add", "README.md")
+        self.git("commit", "-q", "-m", "first")
+        self.git("branch", "taken")
+        for name in ("bad name", "--orphan", "taken", "a..b"):
+            with self.assertRaises(factory.FactoryError, msg=name):
+                self.init("--commit", "--branch=" + name)
+            self.assertFalse((self.target / ".factory").exists(), name)
+        self.assertEqual(self.git("rev-list", "--count", "HEAD"), "1")
+
+    def test_assisted_trailers(self):
+        self.git("init", "-q", "-b", "main")
+        (self.target / "README.md").write_text("hi\n")
+        self.git("add", "README.md")
+        self.git("commit", "-q", "-m", "first")
+        rc, lines = self.init("--commit", "--assisted", "codex/D2")
+        self.assertEqual(rc, 0, lines)
+        message = self.git("log", "-1", "--format=%B")
+        self.assertIn("Factory-Assisted: codex/D2", message)
+        self.assertIn("Change-Class: C3", message)
+        for bad in ("codex/D3", "x y", "codex"):
+            with self.assertRaises(factory.FactoryError, msg=bad):
+                run("init", "--harness", "codex", "--target", self.target.as_posix(), "--assisted", bad)
+
+    def test_gh_failure_is_an_error_after_the_push(self):
+        remote = tempfile.TemporaryDirectory()
+        self.addCleanup(remote.cleanup)
+        factory.git(Path(remote.name), "init", "-q", "--bare")
+        self.git("init", "-q", "-b", "main")
+        self.git("remote", "add", "origin", remote.name)
+        failed = mock.Mock(returncode=1, stdout="", stderr="not logged in")
+        with mock.patch.object(
+            factory.subprocess,
+            "run",
+            side_effect=lambda cmd, **kw: failed if cmd[0] == "gh" else real_run(cmd, **kw),
+        ):
+            with self.assertRaises(factory.FactoryError) as caught:
+                self.init("--push")
+        self.assertIn("gh pr create failed", str(caught.exception))
+        heads = factory.git(Path(remote.name), "for-each-ref", "--format=%(refname:short)", "refs/heads")
+        self.assertEqual(
+            sorted(heads.split()), ["chore/install-factory", "main"]
+        )  # empty repo: main pushed too
+
+
+class SkillTests(unittest.TestCase):
+    def test_setup_writes_the_skill_for_one_agent_only(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(factory, "ROOT", Path(tmp)),
+            mock.patch.object(factory, "read_source", return_value="skill text"),
+        ):
+            for harness, folder in factory.SKILL_DIRS.items():
+                rc = factory.cmd_setup(mock.Mock(harness=harness), log=lambda line: None)
+                self.assertEqual(rc, 0)
+                self.assertEqual((Path(tmp) / folder / "factory-setup/SKILL.md").read_text(), "skill text")
+            self.assertEqual(len(list(Path(tmp).rglob("SKILL.md"))), 3)
+
+    def test_setup_is_a_command_and_its_output_is_ignored_by_git(self):
+        self.assertEqual(
+            factory.build_parser().parse_args(["setup", "--harness", "codex"]).func, factory.cmd_setup
+        )
+        ignore = (factory.ROOT / ".gitignore").read_text()
+        for folder in factory.SKILL_DIRS.values():
+            self.assertIn("/%s/factory-setup/" % folder, ignore)
+
+    def test_skills_have_a_name_matching_their_folder(self):
+        for folder in ("factory-setup", "factory"):
+            text = (factory.ROOT / "assets/skills" / folder / "SKILL.md").read_text()
+            head = text.split("---")[1]
+            self.assertIn("name: %s\n" % folder, head)
+            self.assertIn("description: ", head)
+
+    def test_install_writes_the_factory_skill_where_each_harness_reads_it(self):
+        paths = {
+            "claude-code": ".claude/skills/factory/SKILL.md",
+            "codex": ".agents/skills/factory/SKILL.md",
+            "copilot": ".github/skills/factory/SKILL.md",
+        }
+        for tool, path in paths.items():
+            with tempfile.TemporaryDirectory() as tmp:
+                rc, _ = run("install", "--harness", tool, "--target", tmp, "--no-ci")
+                self.assertEqual(rc, 0, tool)
+                self.assertIn("FACTORY_HOME", (Path(tmp) / path).read_text(), tool)
+                lock = json.loads((Path(tmp) / ".factory/lock.json").read_text())
+                self.assertIn(path, lock["files"])
+
+    def test_codeowners_cover_the_skill_folders(self):
+        for tool, folder in (("claude-code", "/.claude/"), ("codex", "/.agents/")):
+            text = factory.codeowners_text({"codeowner": "@alice"}, tool)
+            self.assertIn(folder, text)
