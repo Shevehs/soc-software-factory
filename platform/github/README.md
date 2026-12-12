@@ -57,9 +57,10 @@ Reaching this repository from the code repositories:
   GitHub web editor carry no factory trailers: set `require: "false"` in the workflow unless those are exempted.
 - **Importing `rulesets/default-branch.json` through the web interface is not reliable.** On a private test repository
   (2026-12-12) the import was accepted but left `require_code_owner_review` at `false` although the file says `true`,
-  which disables rule 4. A `PUT` through the API with `true` kept the value. Apply the file with
-  `gh api -X POST repos/OWNER/REPO/rulesets --input platform/github/rulesets/default-branch.json` (not yet exercised)
-  and always read it back: `gh api repos/OWNER/REPO/rules/branches/main`.
+  which disables rule 4. A `PUT` through the API with `true` kept the value. Use
+  `python3 scripts/factory.py github-setup --repo OWNER/REPO [--apply]`: it compares the repository's ruleset with
+  `rulesets/default-branch.json` (name, target, enforcement, conditions, empty bypass list, every rule parameter)
+  and, with `--apply`, creates or fixes it through the API and reads it back.
 - The default test patterns of `protected-tests` are a heuristic (`--pattern` overrides them); a
   catch-all CODEOWNERS rule (`*`) deliberately does not count as ownership of a test.
 

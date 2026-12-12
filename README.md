@@ -87,23 +87,18 @@ The ruleset (`platform/github/rulesets/default-branch.json`) is what actually **
 review by a code owner, approval by someone other than the last pusher, `guardrails` required, no bypass actor.
 Without it the CI only reports.
 
-Apply it through the API, **not** through *Import a ruleset* in the web interface: on a test repository the
-import silently left "Require review from Code Owners" off, which disables rule 4.
+Let the script do it, **not** *Import a ruleset* in the web interface: on a test repository the import silently
+left "Require review from Code Owners" off, which disables rule 4.
 
 ```bash
-gh api -X POST repos/OWNER/REPO/rulesets --input platform/github/rulesets/default-branch.json
+python3 scripts/factory.py github-setup --repo OWNER/REPO            # check only: lists what differs, changes nothing
+python3 scripts/factory.py github-setup --repo OWNER/REPO --apply    # create or fix the ruleset, then read it back
 ```
 
-Always read it back and check `require_code_owner_review` is `true` and `bypass_actors` is empty:
-
-```bash
-gh api repos/OWNER/REPO/rulesets
-gh api repos/OWNER/REPO/rules/branches/main
-```
-
-(The `POST` above is not yet exercised: the read-back is how you know it worked. A `PUT` with the full body
-was checked and keeps the value.) Plans differ: rulesets on private repositories need a paid GitHub plan.
-A script that applies and verifies this is planned.
+It needs `gh` logged in with admin rights on the repository. `--apply` reads the ruleset back and fails if GitHub
+did not keep a setting (`require_code_owner_review`, no bypass actor, required check). Run the check again
+whenever you want to know whether someone changed the rules. Plans differ: rulesets on private repositories need a
+paid GitHub plan.
 
 ### What stays manual
 
@@ -117,7 +112,7 @@ A script that applies and verifies this is planned.
 
 | Socle rule | Mechanism | State |
 | --- | --- | --- |
-| Agent never approves or merges | Ruleset (above) | checked on a test repository: merge blocked without a second approver. A bot that is itself a code owner could still approve: keep agent identities out of CODEOWNERS |
+| Agent never approves or merges | Ruleset applied by `github-setup` | checked on a test repository: merge blocked without a second approver. A bot that is itself a code owner could still approve: keep agent identities out of CODEOWNERS |
 | Secrets and invisible Unicode on every PR | `secrets`, `unicode` actions | run on GitHub, failing cases checked |
 | Dependencies and SAST on every PR | `deps`, `sast` actions | need GHAS on private repositories, commented out by default |
 | Existing tests change only with their owners | CODEOWNERS plus the ruleset's code-owner review; `protected-tests` checks a specific owner exists at the base revision | run on GitHub, failing case checked |
