@@ -115,6 +115,49 @@ class FactoryTests(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertFalse((self.target / ".factory").exists())
 
+    def test_target_defaults_to_the_repository_you_are_in(self):
+        subprocess.run(["git", "init", "-q", str(self.target)], check=True)
+        nested = self.target / "src"
+        nested.mkdir()
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(nested)
+        rc, lines = run("install", "--harness", "codex")
+        self.assertEqual(rc, 0)
+        self.assertTrue((self.target / ".factory/lock.json").is_file())
+        self.assertFalse((nested / ".factory").exists())
+        self.assertIn("target: %s" % self.target.resolve(), lines)
+        for command in ("update", "verify"):
+            self.assertEqual(quiet_main([command]), 0, command)
+
+    def test_target_is_required_outside_a_repository_and_in_the_factory(self):
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.target)
+        self.assertEqual(quiet_main(["install", "--harness", "codex"]), 1)
+        self.assertFalse((self.target / ".factory").exists())
+        os.chdir(factory.ROOT)
+        self.assertEqual(quiet_main(["install", "--harness", "codex", "--dry-run"]), 1)
+
+    def test_init_prints_commands_with_the_defaulted_target(self):
+        subprocess.run(["git", "init", "-q", str(self.target)], check=True)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.target)
+        rc, lines = run("init", "--harness", "codex")
+        self.assertEqual(rc, 0)
+        root = str(self.target.resolve())
+        self.assertTrue(any("git -C %s add" % shlex.quote(root) in line for line in lines), lines)
+
+    def test_defaulted_target_is_never_a_factory_copy_or_the_home_folder(self):
+        subprocess.run(["git", "init", "-q", str(self.target)], check=True)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.target)
+        with mock.patch.object(factory.Path, "home", return_value=self.target):
+            self.assertEqual(quiet_main(["install", "--harness", "codex"]), 1)
+        (self.target / "scripts").mkdir()
+        (self.target / "scripts/factory.py").write_text("")
+        (self.target / "assets/templates").mkdir(parents=True)
+        self.assertEqual(quiet_main(["install", "--harness", "codex"]), 1)
+        self.assertFalse((self.target / ".factory").exists())
+
     def test_checks_are_copied_by_default(self):
         rc, _ = run("install", "--harness", "codex", "--target", str(self.target))
         self.assertEqual(rc, 0)

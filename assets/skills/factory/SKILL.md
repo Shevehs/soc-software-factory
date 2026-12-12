@@ -17,8 +17,8 @@ Rules:
 ## Check
 
 ```bash
-soc-factory doctor --target . --repo OWNER/NAME
-soc-factory verify --target .
+soc-factory doctor --repo OWNER/NAME
+soc-factory verify
 ```
 
 Report each `FAIL` and `WARN` line with its hint. `verify` lists installed files that are missing or modified.
@@ -32,7 +32,7 @@ Report each `FAIL` and `WARN` line with its hint. `verify` lists installed files
 Preview:
 
 ```bash
-soc-factory update --target . --dry-run
+soc-factory update --dry-run
 ```
 
 Show the preview. After a yes, run it without `--dry-run`. If the workflow calls the factory's actions pinned to a

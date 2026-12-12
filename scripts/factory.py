@@ -46,6 +46,7 @@ PROFILES = {"python": {"dir": "assets/profiles/python", "protect": "ruff.toml Ma
 RUFF_VERSION = "0.17.7"  # pinned; bump with a reviewed change
 RULESET_PATH = "guardrails/github/rulesets/default-branch.json"
 LEVELS = ("standard", "starter")
+TARGET_HELP = "repository to work on (default: the git repository you are in)"
 SKILL_DIRS = {"claude-code": ".claude/skills", "codex": ".agents/skills", "copilot": ".github/skills"}
 STARTER_ACTIONS = ("secrets", "unicode", "trailers")  # what the starter level runs
 VENDOR_ACTIONS = "./.github/factory/actions"  # actions copied into the target with --vendor
@@ -523,7 +524,23 @@ def checkout_warnings(params):
     return warnings
 
 
+def current_repository():
+    """Root of the git repository the command is run in, the default --target."""
+    try:
+        root = Path(git(".", "rev-parse", "--show-toplevel")).resolve()
+    except FactoryError as exc:
+        raise FactoryError("no repository to work on: run it in one, or pass --target (%s)" % exc) from None
+    # never guessed: the factory (any clone or worktree of it), or a home folder kept under git
+    if (root / "scripts/factory.py").is_file() and (root / "assets/templates").is_dir():
+        raise FactoryError("this is the factory itself: pass --target <repository>")
+    if root == Path.home().resolve():
+        raise FactoryError("your home folder is a git repository: pass --target <repository>")
+    return root
+
+
 def target_dir(arg):
+    if arg is None:
+        return current_repository()
     target = Path(arg).resolve()
     if not target.is_dir():
         raise FactoryError("target %s is not a directory" % target)
@@ -558,6 +575,8 @@ def params_from_args(args, log=print):
 def cmd_install(args, log=print):
     """Install the assets into --target; exit 2 when some files conflict, 1 on error."""
     target = target_dir(args.target)
+    if args.target is None:
+        log("target: %s" % clean(target))
     if load_lock(target) is not None:
         raise FactoryError("already installed here: use `update`")
     params = params_from_args(args, log)
@@ -576,6 +595,8 @@ def cmd_update(args, log=print):
     lock = load_lock(target)
     if lock is None:
         raise FactoryError("no lock file: run `install` first")
+    if args.target is None:
+        log("target: %s" % clean(target))
     current = read_source("VERSION").strip()
     if version_key(lock["factory_version"]) > version_key(current) and not args.allow_downgrade:
         raise FactoryError(
@@ -829,6 +850,9 @@ def cmd_init(args, log=print):
     """
     trailers = init_trailers(args.assisted)
     target = target_dir(args.target)
+    if args.target is None:
+        log("target: %s" % clean(target))
+        args.target = str(target)  # the printed commands must work from any folder
     commit = (args.commit or args.push) and not args.dry_run
     if commit:
         init_preflight(args, target)
@@ -1113,7 +1137,7 @@ def add_install_arguments(install):
         choices=TOOLS,
         help="coding agent to write the adapter for",
     )
-    install.add_argument("--target", required=True)
+    install.add_argument("--target", help=TARGET_HELP)
     install.add_argument(
         "--factory-repo",
         help="OWNER/NAME of the repository holding the CI actions (default: origin of this checkout)",
@@ -1176,7 +1200,7 @@ def build_parser():
     install.set_defaults(func=cmd_install)
 
     update = sub.add_parser("update", help="re-render with the locked parameters")
-    update.add_argument("--target", required=True)
+    update.add_argument("--target", help=TARGET_HELP)
     update.add_argument("--factory-repo")
     update.add_argument("--sha", help="new full commit SHA to pin")
     update.add_argument("--dry-run", action="store_true")
@@ -1192,7 +1216,7 @@ def build_parser():
     upgrade.set_defaults(func=cmd_upgrade)
 
     verify = sub.add_parser("verify", help="report missing or locally modified files")
-    verify.add_argument("--target", required=True)
+    verify.add_argument("--target", help=TARGET_HELP)
     verify.set_defaults(func=cmd_verify)
 
     setup_skill = sub.add_parser("setup", help="install the factory-setup skill for your agent in this clone")
@@ -1217,7 +1241,7 @@ def build_parser():
     init.set_defaults(func=cmd_init)
 
     doctor = sub.add_parser("doctor", help="say what is missing in an installed repository")
-    doctor.add_argument("--target", required=True)
+    doctor.add_argument("--target", help=TARGET_HELP)
     doctor.add_argument("--repo", help="OWNER/NAME on GitHub: also check the ruleset")
     doctor.set_defaults(func=cmd_doctor)
 

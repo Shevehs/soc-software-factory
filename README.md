@@ -48,14 +48,16 @@ then run `soc-factory upgrade --to <commit>` with the commit you reviewed. `soc-
 
 ### Install the guardrails
 
-The target must be a git repository (`git init` for a new one). Preview, then install and commit on a branch:
+Run the commands inside the target repository (`git init` for a new one), or name it with `--target <path>`
+(required to install into a copy of the factory, or into a home folder kept under git).
+Preview, then install and commit on a branch:
 
 ```bash
-soc-factory init --target ../my-repo --harness codex --codeowner @you --commit --dry-run
+soc-factory init --harness codex --codeowner @you --commit --dry-run
 ```
 
 ```bash
-soc-factory init --target ../my-repo --harness codex --codeowner @you --commit
+soc-factory init --harness codex --codeowner @you --commit
 ```
 
 `--commit` stops at a local commit. Push the branch and open the pull request yourself
@@ -75,7 +77,7 @@ soc-factory github-setup --repo OWNER/REPO --apply
 ```
 
 ```bash
-soc-factory doctor --target ../my-repo --repo OWNER/REPO
+soc-factory doctor --repo OWNER/REPO
 ```
 
 With `--level starter`, skip `github-setup` and run `doctor` without `--repo`.
@@ -98,7 +100,7 @@ version is written next to them as `<file>.factory-new` and the command exits wi
 records the installed version and a hash of every file: `verify` lists missing or modified files, and `update`
 rewrites only the files you did not modify.
 
-After `soc-factory upgrade`, `soc-factory update --target ../my-repo` brings the target up to date, in a pull
+After `soc-factory upgrade`, `soc-factory update` brings the target up to date, in a pull
 request (add `--sha <commit>` with `--pinned-actions`). It refuses a repository installed by a newer version unless
 you pass `--allow-downgrade`; until the first release all builds are `0.1.0-dev` and cannot be told apart this way.
 
