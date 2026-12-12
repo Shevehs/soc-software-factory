@@ -44,7 +44,8 @@ The level and the profile come from `.factory/lock.json`, the options of each ch
 extra protected files) from the installed workflow. The repository can edit both, so they are not trusted to hide
 anything: every check of the table is listed in the result, including those left out and why. When the workflow does
 not enable a check, the result says "not enabled", not that CI will run it. Without a workflow (`--no-ci`), the lock
-file alone selects the checks.
+file alone selects the checks. `check --staged` is the exception: it always runs the secret scan and the Unicode check,
+whatever the lock and the workflow say, so that a branch cannot switch them off.
 
 ### Rules
 
@@ -55,16 +56,37 @@ file alone selects the checks.
 - **The repository being checked does not choose the code that runs.** The command uses the scripts shipped with it, not
   the copies in the repository (when they differ, it says so and points to `doctor`). It refuses a `gitleaks` or `ruff`
   found inside the repository, and runs `git` without the programs the repository's configuration can name.
-- **It changes no file**, makes no commit and installs no hook. `ruff` runs without fixes or cache, whatever the
+- **`check` changes no file**, makes no commit and installs no hook. `ruff` runs without fixes or cache, whatever the
   repository's configuration says.
 - **No network access**: it downloads no tool and no image, and does not fetch. This is stricter than
   [ADR 0001](0001-dependencies-and-package-index.md), which allows access the user configured.
 - It does not run the project's tests.
 
+### An optional pre-commit hook
+
+`soc-factory hook install` adds a git pre-commit hook to the clone, so that `check --staged` runs without anyone
+thinking of it on `git commit`. **It is an aid, not the enforcement of rule 3:** `git commit --no-verify` skips it, an agent can do the
+same, a commit made in the GitHub web editor never meets it, and git creates commits without it in other cases
+(`cherry-pick`, `revert`, `rebase`, a `merge` without conflict). A bypassable hook is still worth having, since most
+secrets are committed by mistake.
+
+- Installed only when asked, never by `init`. It is a file of the clone, not of the repository: no tracked hook and no
+  `core.hooksPath` pointing into the repository, which would let a pull request run code on workstations. Each clone
+  installs its own.
+- It calls the installed command by its full path, never a script of the repository. It blocks the commit on any
+  non-zero exit, and checks the index git gives it (`GIT_INDEX_FILE`, a temporary one for `git commit <path>`).
+- **`gitleaks` is installed separately** (a package manager, or the organisation's internal packages). The factory does
+  not download it. `hook install` checks for it and, when it is missing, says how to get it and installs nothing. If it
+  disappears later, or the command itself is uninstalled, the hook blocks the commit and says why.
+  `soc-factory hook uninstall` removes it.
+- It never overwrites an existing hook. It refuses when `core.hooksPath` is set to anything but the clone's own hooks
+  directory: elsewhere, git would ignore the hook, and installing there would reach other repositories.
+- `doctor` warns, without failing, when git would not run the factory's hook in this clone.
+
 ## Consequences
 
-- Failures show up before the push, and `--staged` gives rule 3 a first tool. The rule stays partly unmet: running it
-  is voluntary.
+- Failures show up before the push, and `--staged`, with or without the hook, gives rule 3 a first tool. The rule
+  stays partly unmet, and the security baseline must keep saying so: running it is voluntary.
 - The local result can differ from CI: another `gitleaks` version, a default branch not fetched recently, `deps` and
   `sast` absent. The output names the version used and the base commit.
 - A pass can rest on suppressions the repository itself contains (`.gitleaksignore`, `.gitleaks.toml`,
@@ -78,7 +100,6 @@ file alone selects the checks.
 
 ## Open questions
 
-- **A git pre-commit hook.** It would run `check --staged` without anyone thinking of it, but a hook is local, can be
-  skipped (`--no-verify`) and writes outside the files a pull request reviews. Not in this decision.
+- **A `commit-msg` hook** that checks the factory trailers as the commit is written.
 - **A repository without the factory installed:** refuse, or run the checks that need no option.
 - **Order** relative to the remaining steps of ADR 0002.
