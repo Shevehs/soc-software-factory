@@ -301,14 +301,14 @@ def render(params):
         )
         where = (
             "The factory actions are copied under .github/factory/ and .github/scripts/;\n"
+            "# the third-party actions they call are pinned to commits too.\n"
             if params.get("vendor")
             else "The factory actions are pinned to a commit SHA;\n"
+            "# the third-party actions they call are those the factory had at that commit.\n"
         )
-        workflow = (
-            "# Installed by soc-software-factory (scripts/factory.py). "
-            + where
-            + "# the third-party actions they call still use version tags until the factory pins them.\n"
-        ) + workflow.lstrip("\n")
+        workflow = ("# Installed by soc-software-factory (scripts/factory.py). " + where) + workflow.lstrip(
+            "\n"
+        )
         workflow = re.sub(
             r"OWNER/soc-software-factory/\.github/actions/([a-z-]+)@<SHA>",
             lambda m: action_ref(params, m.group(1)),
