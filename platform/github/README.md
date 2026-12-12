@@ -51,8 +51,9 @@ Reaching this repository from the code repositories:
 - The guardrails workflow can itself be edited by a PR. Protection relies on CODEOWNERS entries for
   `/.github/` (and `scripts/` in this repository) and on the owning team existing; an organisation-level
   required workflow is stronger.
-- Commits from bots or the GitHub web editor carry no factory trailers; use `require: "false"` (default)
-  unless those are exempted.
+- The installed workflow sets `require: "true"` (the action's own default is `false`, which only validates trailers
+  that are present: found on a test repository, where a commit without trailer passed). Commits from bots or the
+  GitHub web editor carry no factory trailers: set `require: "false"` in the workflow unless those are exempted.
 - The default test patterns of `protected-tests` are a heuristic (`--pattern` overrides them); a
   catch-all CODEOWNERS rule (`*`) deliberately does not count as ownership of a test.
 

@@ -22,6 +22,8 @@ jobs:
       - uses: OWNER/soc-software-factory/.github/actions/secrets@<SHA>
       - uses: OWNER/soc-software-factory/.github/actions/unicode@<SHA>
       - uses: OWNER/soc-software-factory/.github/actions/trailers@<SHA>
+        with:
+          require: "true"   # rule 8: every commit carries Factory-Assisted ("none" is valid); "false" only validates present trailers
       - uses: OWNER/soc-software-factory/.github/actions/protected-tests@<SHA>
         # {{PROTECT}}
       # {{PROFILE_STEPS}}

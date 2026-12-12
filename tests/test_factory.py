@@ -63,6 +63,7 @@ class FactoryTests(unittest.TestCase):
         self.assertIn("acme/soc-software-factory/.github/actions/trailers@" + SHA1, workflow)
         self.assertNotIn("<SHA>", workflow)
         self.assertNotIn("OWNER/", workflow)
+        self.assertRegex(workflow, r'trailers@\w+\n\s+with:\n\s+require: "true"')
         lock = json.loads((self.target / ".factory/lock.json").read_text())
         self.assertEqual(
             set(lock["files"]),
