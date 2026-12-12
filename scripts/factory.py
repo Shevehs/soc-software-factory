@@ -5,6 +5,7 @@
         --factory-repo my-org/soc-software-factory --sha <40-hex commit>
     factory.py verify  --target ../repo
     factory.py update  --target ../repo [--sha <new commit>]
+    factory.py setup   --harness codex
     factory.py init    --target ../repo --harness codex [--commit] [--push]
     factory.py doctor  --target ../repo [--repo OWNER/NAME]
     factory.py github-setup --repo OWNER/NAME [--apply]
@@ -22,6 +23,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -192,6 +194,10 @@ def finish_workflow(text, params):
     out = []
     for line in text.split("\n"):
         marker = line.strip()
+        if starter and marker.startswith("# deps: disabled"):
+            break  # starter level: nothing after the three checks (deps and sast notes included)
+        if starter and re.match(r"(security-events|actions|pull-requests): ", marker):
+            continue  # permissions only the deps and sast steps need
         if starter and marker.startswith("- uses:"):
             match = re.search(r"/actions/([a-z-]+)(?:@|$)", line)
             if match and match.group(1) not in STARTER_ACTIONS and match.group(1) != "checkout":
@@ -647,16 +653,62 @@ def git(target, *args):
     return proc.stdout.strip()
 
 
-def cmd_init(args, log=print):
-    """Install, then (optionally) commit on a branch and open the pull request; print what comes next."""
-    if (args.commit or args.push) and not args.dry_run and not (target_dir(args.target) / ".git").exists():
+ASSISTED_RE = re.compile(r"(none|[a-z][a-z0-9-]*/D[0-2])")
+
+
+def clean(text):
+    """Printable ASCII only: names read from a target repository may carry control characters."""
+    return re.sub(r"[^\x20-\x7e]", "?", str(text))
+
+
+def init_trailers(assisted):
+    """Trailer paragraphs of the commits made by init: unassisted, or the agent and its level."""
+    if not ASSISTED_RE.fullmatch(assisted):
+        raise FactoryError("--assisted must be `none` or <tool>/D0..D2 (installing guardrails is C3)")
+    if assisted == "none":
+        return ["Factory-Assisted: none"]
+    return ["Factory-Assisted: %s" % assisted, "Change-Class: C3"]
+
+
+def init_preflight(args, target):
+    """Refuse before any file is written when the commit or push cannot succeed."""
+    if not (target / ".git").exists():
         raise FactoryError("--commit needs a git repository in the target (run `git init`)")
+    if args.branch.startswith("-"):
+        raise FactoryError("invalid branch name %r" % args.branch)
+    git(target, "check-ref-format", "--branch", args.branch)
+    if git(target, "diff", "--cached", "--name-only"):
+        raise FactoryError("the index holds staged changes: commit or unstage them first")
+    try:
+        git(target, "rev-parse", "--verify", "refs/heads/%s" % args.branch)
+    except FactoryError:
+        pass
+    else:
+        raise FactoryError("branch %s already exists" % args.branch)
+    if args.push:
+        try:
+            git(target, "remote", "get-url", "origin")
+        except FactoryError:
+            raise FactoryError("--push needs a remote named origin") from None
+
+
+def cmd_init(args, log=print):
+    """Install, then optionally commit on a branch (--commit) and push it with a pull request (--push).
+
+    Raises FactoryError, before writing anything, when the target is not a clean git repository, the branch
+    name is invalid or taken, or --push has no origin. In an empty repository, an initial commit creates
+    `main` first, and --push publishes that `main` too (else the first branch pushed becomes the default).
+    """
+    trailers = init_trailers(args.assisted)
+    target = target_dir(args.target)
+    commit = (args.commit or args.push) and not args.dry_run
+    if commit:
+        init_preflight(args, target)
     rc = cmd_install(args, log)
     if args.dry_run or rc != 0:
         if rc == 2:
             log("conflicts: merge the .factory-new files by hand, then commit")
         return rc
-    target = target_dir(args.target)
     remote = None
     if (target / ".git").exists():
         try:
@@ -665,12 +717,12 @@ def cmd_init(args, log=print):
         except FactoryError:
             pass
     repo = remote or "OWNER/NAME"
-    if args.commit or args.push:
+    message = ["-m", "chore: install factory guardrails"] + [x for t in trailers for x in ("-m", t)]
+    if commit:
         created_base = False
         try:
             git(target, "rev-parse", "--verify", "HEAD")
         except FactoryError:
-            # An empty repository: the first branch pushed would become its default branch.
             git(target, "symbolic-ref", "HEAD", "refs/heads/main")
             git(
                 target,
@@ -686,19 +738,13 @@ def cmd_init(args, log=print):
         base = git(target, "rev-parse", "--abbrev-ref", "HEAD")
         git(target, "checkout", "-q", "-b", args.branch)
         lock = load_lock(target)
-        git(target, "add", "--", LOCK_PATH, *sorted(lock["files"]))
-        git(
-            target,
-            "commit",
-            "-q",
-            "-m",
-            "chore: install factory guardrails",
-            "-m",
-            "Factory-Assisted: none",
-        )
+        paths = [LOCK_PATH, *sorted(lock["files"])]
+        git(target, "add", "--", *paths)
+        git(target, "commit", "-q", *message, "--", *paths)
         log("committed on branch %s (base %s)" % (args.branch, base))
         if args.push:
             if created_base:
+                log("pushing the new %s branch too: the repository was empty" % base)
                 git(target, "push", "-q", "origin", base)
             git(target, "push", "-q", "-u", "origin", args.branch)
             try:
@@ -708,15 +754,38 @@ def cmd_init(args, log=print):
                     capture_output=True,
                     text=True,
                 )
-                log(proc.stdout.strip() or proc.stderr.strip())
             except FileNotFoundError:
-                log("gh not found: open the pull request from the branch %s on GitHub" % args.branch)
+                raise FactoryError(
+                    "branch pushed, but gh is not installed: open the pull request on GitHub"
+                ) from None
+            if proc.returncode != 0:
+                raise FactoryError("branch pushed, but gh pr create failed: %s" % clean(proc.stderr.strip()))
+            log(proc.stdout.strip())
     else:
         log("review the files, then commit them on a branch (or re-run with --commit)")
     log("next:")
     log("  1. get the pull request reviewed and merged (the guardrails check must be green)")
-    log("  2. factory.py github-setup --repo %s --apply     # the ruleset that blocks merging" % repo)
-    log("  3. factory.py doctor --target %s --repo %s     # what is still missing" % (args.target, repo))
+    if args.level == "starter":
+        log("  2. the starter level needs no ruleset; to enforce the checks, reinstall at the standard level")
+    else:
+        log("  2. factory.py github-setup --repo %s --apply     # the ruleset that blocks merging" % repo)
+    log(
+        "  3. factory.py doctor --target %s --repo %s     # what is still missing"
+        % (shlex.quote(args.target), repo)
+    )
+    return 0
+
+
+def cmd_setup(args, log=print):
+    """Put the factory-setup skill where the chosen agent reads it, in this clone of the factory."""
+    rel = SKILL_DIRS[args.harness] + "/factory-setup/SKILL.md"
+    write(ROOT, rel, read_source("assets/skills/factory-setup/SKILL.md"), False)
+    start = {"codex": "$factory-setup"}.get(args.harness, "/factory-setup")
+    log("wrote %s (git ignores it)" % rel)
+    log(
+        "now open %s in this folder and run %s (restart the session if it was already open)"
+        % (args.harness, start)
+    )
     return 0
 
 
@@ -726,12 +795,13 @@ def cmd_doctor(args, log=print):
 
     target = target_dir(args.target)
     failures = 0
+    ruleset_checked = False
 
     def report(level, text, hint=None):
         nonlocal failures
-        log("%-4s  %s" % (level, text))
+        log("%-4s  %s" % (level, clean(text)))  # names come from the target: print them inert
         if hint:
-            log("      -> %s" % hint)
+            log("      -> %s" % clean(hint))
         failures += level == "FAIL"
 
     lock = load_lock(target)
@@ -739,11 +809,11 @@ def cmd_doctor(args, log=print):
         report(
             "FAIL",
             "factory not installed here",
-            "run: factory.py install --harness <tool> --target %s" % target,
+            "run: factory.py install --harness <tool> --target %s" % shlex.quote(str(target)),
         )
         return 1
     params = lock["params"]
-    drift = [rel for rel, digest_ in sorted(lock["files"].items()) if not (target / rel).is_file()]
+    drift = [rel for rel in sorted(lock["files"]) if not (target / rel).is_file()]
     changed = [
         rel
         for rel, digest_ in sorted(lock["files"].items())
@@ -774,6 +844,12 @@ def cmd_doctor(args, log=print):
             "AGENTS.md still has TODO sections",
             "complete them (build, test and lint commands, architecture)",
         )
+    if params.get("vendor") and params.get("level") == "starter":
+        report(
+            "WARN",
+            "vendored checks live in .github/: a pull request can edit them and pass its own check",
+            "use the standard level with CODEOWNERS on /.github/, or pin a commit instead of --vendor",
+        )
     if params.get("level") != "starter" and not params.get("no_ci"):
         owners_file = next(
             (
@@ -794,6 +870,8 @@ def cmd_doctor(args, log=print):
             paths = ["tests/test_example.py"] + [
                 "/" + n for n in PROFILES.get(params.get("profile"), {}).get("protect", "").split()
             ]
+            if params.get("vendor"):
+                paths.append("/.github/scripts/check_unicode.py")
             missing = [p.lstrip("/") for p in paths if not owners_for(p.lstrip("/"), rules)]
             if missing:
                 report(
@@ -832,13 +910,23 @@ def cmd_doctor(args, log=print):
                     )
                 else:
                     report("ok", "ruleset %s matches" % wanted["name"])
+            ruleset_checked = True
         except FactoryError as exc:
-            report("WARN", "could not check the ruleset (%s)" % exc)
-    else:
+            report(
+                "FAIL",
+                "could not check the ruleset (%s)" % exc,
+                "is gh installed and logged in (gh auth login)?",
+            )
+    elif params.get("level") != "starter":
         report(
             "WARN", "GitHub ruleset not checked", "add --repo OWNER/NAME (the ruleset is what blocks merging)"
         )
-    log("%s" % ("not ready: fix the FAIL lines above" if failures else "ready"))
+    if failures:
+        log("not ready: fix the FAIL lines above")
+    elif params.get("level") == "starter" or ruleset_checked:
+        log("ready")
+    else:
+        log("files ready; the GitHub ruleset was not verified, so nothing blocks merging yet")
     return 1 if failures else 0
 
 
@@ -914,6 +1002,10 @@ def build_parser():
     verify.add_argument("--target", required=True)
     verify.set_defaults(func=cmd_verify)
 
+    setup_skill = sub.add_parser("setup", help="install the factory-setup skill for your agent in this clone")
+    setup_skill.add_argument("--harness", required=True, choices=sorted(SKILL_DIRS))
+    setup_skill.set_defaults(func=cmd_setup)
+
     init = sub.add_parser(
         "init", help="install, optionally commit and open the pull request, say what is next"
     )
@@ -921,6 +1013,12 @@ def build_parser():
     init.add_argument("--commit", action="store_true", help="commit the installed files on a new branch")
     init.add_argument(
         "--push", action="store_true", help="push the branch and open a pull request (implies --commit)"
+    )
+    init.add_argument(
+        "--assisted",
+        default="none",
+        metavar="TOOL/Dn",
+        help="Factory-Assisted trailer of the commits (default: none; an agent passes e.g. codex/D2)",
     )
     init.add_argument("--branch", default="chore/install-factory", help="branch name (default: %(default)s)")
     init.set_defaults(func=cmd_init)

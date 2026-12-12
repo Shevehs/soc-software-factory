@@ -36,12 +36,14 @@ Show the list of files it would create. Ask whether to continue.
 
 ## 3. Install and commit
 
-Run the same command without `--dry-run` and with `--commit`. If the exit code is 2, files already existed:
+Run the same command without `--dry-run` and with `--commit --assisted <harness>/D2` (the commit trailer records
+that an agent made it, with change class C3). If the exit code is 2, files already existed:
 explain that the new versions are in `<file>.factory-new` and must be merged by hand. Show the result.
 
 ## 4. Publish
 
-Ask before adding `--push` (it pushes the branch and opens a pull request). Then tell the user to review and
+Ask before adding `--push`: it pushes the branch and opens a pull request, and in an empty repository it also
+pushes the new `main` branch. Say so when you ask. Then tell the user to review and
 merge that pull request themselves, and wait.
 
 ## 5. After the merge

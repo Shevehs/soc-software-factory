@@ -5,7 +5,7 @@ The installer copies them to each agent's skill folder: `.claude/skills/`, `.age
 
 | Skill | Used where | Purpose |
 | --- | --- | --- |
-| `factory-setup` | in a clone of this repository (copies in `.claude/`, `.agents/`, `.github/skills/`) | install and check the guardrails in another repository |
+| `factory-setup` | in a clone of this repository (`factory.py setup --harness X` writes it for your agent) | install and check the guardrails in another repository |
 | `factory` | installed in every target repository | check or update the setup (`doctor`, `verify`, `update`) |
 
 Planned minimal library: `classer-changement`, `rediger-spec`, `verifier-dependance`. Not written yet.

@@ -21,11 +21,12 @@ sub-agents, per-tool settings and the test bench are planned and their folders a
 
 ### Quick start: ask your coding agent
 
-Clone this repository, open your coding agent in the clone, and run the setup skill:
+Clone this repository, write the setup skill for the agent you use, and run it in that agent:
 
 ```bash
 git clone <this repository> && cd soc-software-factory
 export FACTORY_HOME=$PWD      # the installed /factory skill finds the tool here
+python3 scripts/factory.py setup --harness codex     # or claude-code, copilot
 ```
 
 | Agent | Command to run in the clone |
@@ -39,8 +40,8 @@ them on a branch, waits for you to merge the pull request, then checks and appli
 merges or approves, and asks before every step that publishes or changes repository rules. The installed repository
 gets a `/factory` skill to check or update the setup later.
 
-The skills use each agent's documented skill folder (`.claude/skills`, `.agents/skills`, `.github/skills`); they
-have not yet been run in every agent. The same steps by hand are below. Requirements: Python 3.9+, `git`, and for GitHub steps the CLI `gh` logged in
+`setup` writes the skill into your agent's own skill folder (`.claude/skills`, `.agents/skills` for Codex,
+`.github/skills`), which git ignores; the source is `assets/skills/`. The skills have not yet been run in every agent. The same steps by hand are below. Requirements: Python 3.9+, `git`, and for GitHub steps the CLI `gh` logged in
 (`gh auth login`) with admin rights on the repository.
 
 ### The same by command line
@@ -51,7 +52,9 @@ python3 scripts/factory.py init --target ../my-repo --harness codex --vendor --c
 ```
 
 `init` installs, optionally commits on a branch (`--commit`) or pushes it and opens the pull request (`--push`),
-and prints what comes next. In an empty repository it first creates `main`, because otherwise the first branch you
+and prints what comes next. It refuses before writing anything if the index holds staged files, the branch name is
+invalid or taken, or `--push` has no `origin`. Commits carry `Factory-Assisted: none`; an agent passes
+`--assisted codex/D2` (or its own tool and level). In an empty repository it first creates `main`, because otherwise the first branch you
 push becomes the default branch and no pull request can be opened. It makes no network access unless you pass `--push`.
 
 After the pull request is merged:
@@ -64,8 +67,8 @@ python3 scripts/factory.py doctor --target ../my-repo --repo OWNER/REPO   # what
 | Option of `install` / `init` | Effect |
 | --- | --- |
 | `--harness claude-code\|codex\|copilot` | Coding agent to write for: adapter file (`CLAUDE.md`, none for Codex, `.github/copilot-instructions.md`) and the `/factory` skill. |
-| `--vendor` | Copy the CI actions and their scripts into `.github/` of the target. No commit pin, and the target does not need access to this repository. Without it the workflow calls this repository at a pinned commit (`--sha` and `--factory-repo` default to this checkout; the repository must be reachable from the target's Actions). |
-| `--level starter` | Only secrets, Unicode and trailer checks: a first try, no CODEOWNERS or ruleset needed. Default `standard`. |
+| `--vendor` | Copy the CI actions and their scripts into `.github/` of the target. No commit pin, and the target does not need access to this repository. Because the checks then live in the repository they check, a pull request could edit them: keep CODEOWNERS on `/.github/` (standard level; `doctor` checks it). Without it the workflow calls this repository at a pinned commit (`--sha` and `--factory-repo` default to this checkout; the repository must be reachable from the target's Actions). |
+| `--level starter` | Only secrets, Unicode and trailer checks, read-only permissions: a first try, no CODEOWNERS or ruleset needed. Default `standard`. |
 | `--with-codeowners <org>` | `.github/CODEOWNERS` with teams `code-owners`, `test-owners`, `security-owners` under that org (they must exist). |
 | `--codeowner @user` (or `@org/team`) | `.github/CODEOWNERS` with that single owner on every rule. Fine for a test repository, not for real use. |
 | `--profile python` | Uniform `ruff.toml` and `Makefile` (`make check`), a lint step in the CI, both files protected like tests. |
