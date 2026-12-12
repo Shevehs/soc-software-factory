@@ -41,7 +41,7 @@ Reaching this repository from the code repositories:
 
 - **Public repository**: works as is, unless the organisation restricts which actions may run
   (Settings > Actions > General).
-- **No access possible**: install with `--vendor`; the actions and scripts are copied into the repository.
+- **No access possible**: keep the default, which copies the actions and scripts into the repository.
 - **Private or internal copy inside the org**: enable "Accessible from repositories in the
   organization" in the repository's Actions settings. No second checkout is needed, as the scripts
   travel with the composite action.
@@ -60,7 +60,7 @@ Reaching this repository from the code repositories:
 - **Importing `rulesets/default-branch.json` through the web interface is not reliable.** On a private test repository
   (2026-12-12) the import was accepted but left `require_code_owner_review` at `false` although the file says `true`,
   which disables rule 4. A `PUT` through the API with `true` kept the value. Use
-  `python3 scripts/factory.py github-setup --repo OWNER/REPO [--apply]`: it compares the repository's ruleset with
+  `soc-factory github-setup --repo OWNER/REPO [--apply]`: it compares the repository's ruleset with
   `rulesets/default-branch.json` (name, target, enforcement, conditions, empty bypass list, every rule parameter)
   and, with `--apply`, creates or fixes it through the API and reads it back.
 - The default test patterns of `protected-tests` are a heuristic (`--pattern` overrides them); a

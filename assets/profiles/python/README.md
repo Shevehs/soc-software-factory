@@ -8,7 +8,7 @@ Uniform lint configuration, commands and (optionally) directory layout for Pytho
 | `Makefile.tmpl` | `Makefile` | always; `make check` = lint + format check + tests |
 | `scaffold/**/*.tmpl` | `pyproject.toml`, `src/<package>/`, `tests/`, `.gitignore` | only with `--scaffold <package>` (new repositories) |
 
-Install: `python3 scripts/factory.py install --profile python [--scaffold mypkg] [--python-target py311] ...`
+Install: `soc-factory init --profile python [--scaffold mypkg] [--python-target py311] ...`
 
 - **Existing repository**: the CI lints only the files changed by the pull request (`scope: changed`), so
   legacy code does not block every PR. Folders are never moved.
@@ -18,7 +18,7 @@ Install: `python3 scripts/factory.py install --profile python [--scaffold mypkg]
   written as `.factory-new`.
 - `ruff.toml` and `Makefile` are listed as protected files: a PR that changes them needs a specific CODEOWNERS owner.
 - Tool: ruff (lint and format), pinned in the workflow. Replace it with the organisation's tool by editing
-  `lint-python/action.yml` (in `.github/factory/actions/` of the target with `--vendor`, otherwise in the factory)
+  `lint-python/action.yml` (in `.github/factory/actions/` of the target, or in the factory with `--pinned-actions`)
   and the Makefile; the interface (`make check`) stays the same.
 
 Source files end in `.tmpl` so tools do not parse unrendered templates; `__PACKAGE__` in a path is replaced by the package name.

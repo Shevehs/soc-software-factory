@@ -21,14 +21,14 @@ Ask, in one message, for what you cannot infer:
 - the coding agent harness: `claude-code`, `codex` or `copilot`;
 - a language profile: `python` or none; for a new repository also a package name (`--scaffold`);
 - the GitHub repository (`OWNER/NAME`) and the code owner (`@user`, or `@org/team`);
-- how the CI reaches the factory: copy it into the repository (`--vendor`, the simplest) or pin a commit of this
-  repository (default, needs this repository reachable from the target's Actions);
+- how the CI reaches the factory: copy it into the repository (the default, the simplest) or pin a commit of this
+  repository (`--pinned-actions`, needs this repository reachable from the target's Actions);
 - whether this is a first try: `--level starter` runs only secrets, Unicode and trailers (no `--profile` with it).
 
 ## 2. Preview
 
 ```bash
-python3 scripts/factory.py init --target <path> --harness <h> [--vendor] [--level starter] \
+python3 scripts/factory.py init --target <path> --harness <h> [--pinned-actions] [--level starter] \
     [--profile python [--scaffold <pkg>]] [--codeowner <owner>] --dry-run
 ```
 

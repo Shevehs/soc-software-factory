@@ -22,6 +22,33 @@ jobs:
       - run: pip install ruff==0.17.7   # lets the tests lint a freshly installed repository
       - run: python -m unittest discover -s tests -v
 
+  # The command as users get it: installed from the sources, run outside the checkout.
+  package:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        python-version: ["3.9", "3.13"]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install the package
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet .
+      - name: Use it on an empty repository
+        run: |
+          soc="$RUNNER_TEMP/venv/bin/soc-factory"
+          git init -q "$RUNNER_TEMP/target"
+          cd "$RUNNER_TEMP"
+          test "$("$soc" --version | grep -c "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)")" = 1
+          "$soc" install --harness claude-code --profile python --codeowner @example --target target
+          "$soc" verify --target target
+          "$soc" doctor --target target
+
   # This repository applies its own guardrails (dogfooding).
   guardrails:
     runs-on: ubuntu-latest

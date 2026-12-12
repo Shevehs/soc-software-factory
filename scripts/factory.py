@@ -29,8 +29,12 @@ import sys
 import tempfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+HERE = Path(__file__).resolve().parent
+PACKAGED = (HERE / "data" / "VERSION").is_file()  # installed as `soc-factory`, not run from a clone
+ROOT = HERE / "data" if PACKAGED else HERE.parent
 LOCK_PATH = ".factory/lock.json"
+LOCK_SCHEMA = 1  # raise when a lock file can no longer be understood by older commands
+VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)(-dev)?$")
 TOOLS = ("claude-code", "codex", "copilot")
 SHA_RE = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")  # SHA-1 or SHA-256 object ids
 REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
@@ -42,6 +46,7 @@ PROFILES = {"python": {"dir": "assets/profiles/python", "protect": "ruff.toml Ma
 RUFF_VERSION = "0.17.7"  # pinned; bump with a reviewed change
 RULESET_PATH = "guardrails/github/rulesets/default-branch.json"
 LEVELS = ("standard", "starter")
+TARGET_HELP = "repository to work on (default: the git repository you are in)"
 SKILL_DIRS = {"claude-code": ".claude/skills", "codex": ".agents/skills", "copilot": ".github/skills"}
 STARTER_ACTIONS = ("secrets", "unicode", "trailers")  # what the starter level runs
 VENDOR_ACTIONS = "./.github/factory/actions"  # actions copied into the target with --vendor
@@ -85,7 +90,16 @@ def read_source(relative):
 
 
 def source_ref():
-    """Commit of the factory checkout, or 'unknown' (e.g. an unpacked archive)."""
+    """Commit the factory files come from, or 'unknown' (e.g. an unpacked archive).
+
+    A packaged command reads the commit recorded at build time: it never asks git about the
+    directory it happens to be installed in.
+    """
+    if PACKAGED:
+        recorded = ROOT / "COMMIT"
+        if recorded.is_file():
+            return recorded.read_text(encoding="utf-8").strip()
+        return install_record()[1] or "unknown"  # a git install: the installer recorded the commit
     try:
         out = subprocess.run(
             ["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True, check=True
@@ -100,17 +114,35 @@ REMOTE_RE = re.compile(
 )
 
 
-def default_factory_repo():
-    """OWNER/NAME from the factory checkout's `origin` remote, or None."""
+def install_record():
+    """(URL, commit) the installer recorded for the packaged command (PEP 610); ("", "") when unknown.
+
+    The commit is only recorded for an install from git, not for one from a directory or a wheel.
+    """
+    from importlib import metadata
+
     try:
-        url = subprocess.run(
-            ["git", "-C", str(ROOT), "remote", "get-url", "origin"],
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout.strip()
-    except (OSError, subprocess.CalledProcessError):
-        return None
+        raw = metadata.distribution("soc-software-factory").read_text("direct_url.json")
+        data = json.loads(raw)
+        return str(data["url"]), str(data.get("vcs_info", {}).get("commit_id", ""))
+    except (metadata.PackageNotFoundError, AttributeError, TypeError, ValueError, KeyError):
+        return "", ""
+
+
+def default_factory_repo():
+    """OWNER/NAME of the factory: the checkout's `origin`, or where the command was installed from."""
+    if PACKAGED:
+        url = install_record()[0]
+    else:
+        try:
+            url = subprocess.run(
+                ["git", "-C", str(ROOT), "remote", "get-url", "origin"],
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout.strip()
+        except (OSError, subprocess.CalledProcessError):
+            return None
     match = REMOTE_RE.search(url)
     return "%s/%s" % match.groups() if match else None
 
@@ -340,8 +372,13 @@ def load_lock(target):
         data = json.loads(path.read_text(encoding="utf-8"))
         files, params = data["files"], data["params"]
         data["factory_version"], data["source_ref"], params["tool"]
+        schema = int(data.get("schema", LOCK_SCHEMA))
     except (ValueError, KeyError, TypeError, OSError) as exc:
         raise FactoryError("malformed lock file %s (%s)" % (LOCK_PATH, exc)) from exc
+    if schema > LOCK_SCHEMA:
+        raise FactoryError(
+            "this repository was installed by a newer factory (lock schema %d): upgrade the command" % schema
+        )
     if not isinstance(files, dict) or not isinstance(params, dict):
         raise FactoryError("malformed lock file %s" % LOCK_PATH)
     for rel in files:
@@ -351,11 +388,20 @@ def load_lock(target):
     return data
 
 
+def version_key(text):
+    """Sortable form of a factory version; a -dev version comes before its release."""
+    match = VERSION_RE.fullmatch(str(text))
+    if not match:
+        raise FactoryError("unreadable factory version %r" % clean(text))
+    return tuple(int(part) for part in match.groups()[:3]) + (0 if match.group(4) else 1,)
+
+
 def save_lock(target, params, locked):
     check_dest(target, LOCK_PATH)
     path = target / LOCK_PATH
     path.parent.mkdir(parents=True, exist_ok=True)
     data = {
+        "schema": LOCK_SCHEMA,
         "factory_version": read_source("VERSION").strip(),
         "source_ref": source_ref(),
         "params": params,
@@ -450,6 +496,8 @@ def checkout_warnings(params):
             "warning: --sha differs from this checkout (%s): the files come from the "
             "checkout, the workflow pins your SHA" % ref
         )
+    if PACKAGED:
+        return warnings
     if params.get("sha") and params["sha"] == ref:
         try:
             remote = subprocess.run(
@@ -476,7 +524,23 @@ def checkout_warnings(params):
     return warnings
 
 
+def current_repository():
+    """Root of the git repository the command is run in, the default --target."""
+    try:
+        root = Path(git(".", "rev-parse", "--show-toplevel")).resolve()
+    except FactoryError as exc:
+        raise FactoryError("no repository to work on: run it in one, or pass --target (%s)" % exc) from None
+    # never guessed: the factory (any clone or worktree of it), or a home folder kept under git
+    if (root / "scripts/factory.py").is_file() and (root / "assets/templates").is_dir():
+        raise FactoryError("this is the factory itself: pass --target <repository>")
+    if root == Path.home().resolve():
+        raise FactoryError("your home folder is a git repository: pass --target <repository>")
+    return root
+
+
 def target_dir(arg):
+    if arg is None:
+        return current_repository()
     target = Path(arg).resolve()
     if not target.is_dir():
         raise FactoryError("target %s is not a directory" % target)
@@ -484,13 +548,15 @@ def target_dir(arg):
 
 
 def params_from_args(args, log=print):
+    """Parameters of an install. The checks are copied unless pinning (or no CI) is asked for."""
     factory_repo, sha = args.factory_repo, args.sha
-    if not args.no_ci and not args.vendor:
+    vendor = args.vendor or not (args.no_ci or args.pinned_actions or sha or factory_repo)
+    if not args.no_ci and not vendor:
         if not factory_repo and (factory_repo := default_factory_repo()):
-            log("using --factory-repo %s (origin of this checkout)" % factory_repo)
+            log("using --factory-repo %s (where the factory comes from)" % factory_repo)
         if not sha and SHA_RE.fullmatch(source_ref()):
             sha = source_ref()
-            log("using --sha %s (HEAD of this checkout)" % sha)
+            log("using --sha %s (the commit of this factory)" % sha)
     return {
         "tool": args.tool,
         "factory_repo": factory_repo,
@@ -501,7 +567,7 @@ def params_from_args(args, log=print):
         "profile": args.profile,
         "scaffold": args.scaffold,
         "python_target": args.python_target,
-        "vendor": args.vendor,
+        "vendor": vendor,
         "level": args.level,
     }
 
@@ -509,6 +575,8 @@ def params_from_args(args, log=print):
 def cmd_install(args, log=print):
     """Install the assets into --target; exit 2 when some files conflict, 1 on error."""
     target = target_dir(args.target)
+    if args.target is None:
+        log("target: %s" % clean(target))
     if load_lock(target) is not None:
         raise FactoryError("already installed here: use `update`")
     params = params_from_args(args, log)
@@ -527,6 +595,14 @@ def cmd_update(args, log=print):
     lock = load_lock(target)
     if lock is None:
         raise FactoryError("no lock file: run `install` first")
+    if args.target is None:
+        log("target: %s" % clean(target))
+    current = read_source("VERSION").strip()
+    if version_key(lock["factory_version"]) > version_key(current) and not args.allow_downgrade:
+        raise FactoryError(
+            "installed by factory %s, this command is %s: upgrade it, or pass --allow-downgrade"
+            % (clean(lock["factory_version"]), current)
+        )
     params = dict(lock["params"])
     for key, value in (("sha", args.sha), ("factory_repo", args.factory_repo)):
         if value:
@@ -559,6 +635,38 @@ def cmd_verify(args, log=print):
             log("ok       %s" % rel)
     log("factory %s (source %s)" % (lock["factory_version"], lock["source_ref"]))
     return 1 if drift else 0
+
+
+def cmd_upgrade(args, log=print):
+    """Reinstall the command with uv, at a commit of the repository it was installed from."""
+    url, commit = install_record() if PACKAGED else ("", "")
+    if not commit:
+        raise FactoryError(
+            "`upgrade` works for a command installed from git (uv tool install git+URL@commit); "
+            "otherwise update your copy of the factory and reinstall it"
+        )
+    wanted = args.to
+    if not wanted:
+        # run beside the package, not under the config of the repository the caller is in
+        heads = git(HERE, "ls-remote", "--", url, "HEAD").split()
+        wanted = heads[0] if heads else ""
+    if not SHA_RE.fullmatch(wanted):
+        raise FactoryError("--to must be a full commit SHA, never a branch or tag")
+    if wanted == commit:
+        log("already at %s" % commit)
+        return 0
+    shown = re.sub(r"//[^/@]*@", "//***@", url)  # never print credentials held in the URL
+    log("%s -> %s: uv tool install --force git+%s@%s" % (commit, wanted, shown, wanted))
+    if args.dry_run:
+        return 0
+    try:
+        proc = subprocess.run(["uv", "tool", "install", "--force", "git+%s@%s" % (url, wanted)])
+    except FileNotFoundError:
+        raise FactoryError("uv is not installed or not on PATH") from None
+    if proc.returncode != 0:
+        raise FactoryError("uv tool install failed")
+    log("upgraded; run `soc-factory update --target <repository>` to bring a repository up to date")
+    return 0
 
 
 def gh_api(args, body=None):
@@ -703,6 +811,8 @@ def init_preflight(args, target):
 
 def cli():
     """How to run this tool again, as a command that can be pasted."""
+    if PACKAGED:
+        return "soc-factory"
     return "python3 %s" % shlex.quote(str(ROOT / "scripts" / "factory.py"))
 
 
@@ -740,6 +850,9 @@ def cmd_init(args, log=print):
     """
     trailers = init_trailers(args.assisted)
     target = target_dir(args.target)
+    if args.target is None:
+        log("target: %s" % clean(target))
+        args.target = str(target)  # the printed commands must work from any folder
     commit = (args.commit or args.push) and not args.dry_run
     if commit:
         init_preflight(args, target)
@@ -824,6 +937,11 @@ def cmd_init(args, log=print):
             % (quoted, shlex.quote(base), shlex.quote(args.branch))
         )
     log("  1. get the pull request reviewed and merged (the guardrails check must be green)")
+    lock_params = load_lock(target)["params"]
+    owned = lock_params.get("codeowner") or lock_params.get("codeowners_org")
+    if lock_params.get("vendor") and not owned:
+        log("     the checks are copied under .github/: without CODEOWNERS and the ruleset, a pull request")
+        log("     can edit them and pass (add --codeowner @you-or-team when installing)")
     if args.level == "starter":
         log(
             "  2. the starter level needs no ruleset. To enforce the checks later, delete .factory/lock.json,"
@@ -841,6 +959,8 @@ def cmd_init(args, log=print):
 
 def cmd_setup(args, log=print):
     """Put the factory-setup skill where the chosen agent reads it, in this clone of the factory."""
+    if PACKAGED:
+        raise FactoryError("`setup` works in a clone of the factory: python3 scripts/factory.py setup")
     rel = SKILL_DIRS[args.harness] + "/factory-setup/SKILL.md"
     write(ROOT, rel, read_source("assets/skills/factory-setup/SKILL.md"), False)
     start = {"codex": "$factory-setup"}.get(args.harness, "/factory-setup")
@@ -854,6 +974,8 @@ def cmd_setup(args, log=print):
 
 def cmd_doctor(args, log=print):
     """Say what is missing or wrong in an installed repository; exit 1 when something must be fixed."""
+    if PACKAGED:
+        sys.path.insert(0, str(ROOT / "scripts"))
     from check_protected_tests import owners_for, parse_codeowners
 
     target = target_dir(args.target)
@@ -917,7 +1039,7 @@ def cmd_doctor(args, log=print):
         report(
             "WARN",
             "vendored checks live in .github/: a pull request can edit them and pass its own check",
-            "use the standard level with CODEOWNERS on /.github/, or pin a commit instead of --vendor",
+            "use the standard level with CODEOWNERS on /.github/, or install with --pinned-actions",
         )
     if params.get("level") != "starter" and not params.get("no_ci"):
         owners_file = next(
@@ -1015,7 +1137,7 @@ def add_install_arguments(install):
         choices=TOOLS,
         help="coding agent to write the adapter for",
     )
-    install.add_argument("--target", required=True)
+    install.add_argument("--target", help=TARGET_HELP)
     install.add_argument(
         "--factory-repo",
         help="OWNER/NAME of the repository holding the CI actions (default: origin of this checkout)",
@@ -1043,10 +1165,16 @@ def add_install_arguments(install):
         help="with --profile: also create the directory layout (new repositories)",
     )
     install.add_argument("--python-target", default="py311", help="Python target for the python profile")
-    install.add_argument(
+    actions = install.add_mutually_exclusive_group()
+    actions.add_argument(
         "--vendor",
         action="store_true",
-        help="copy the CI actions and scripts into the target (no SHA pin, no access to this repository)",
+        help="copy the CI actions and scripts into the target (the default)",
+    )
+    actions.add_argument(
+        "--pinned-actions",
+        action="store_true",
+        help="call the factory's actions pinned to a commit instead of copying them",
     )
     install.add_argument(
         "--level",
@@ -1057,8 +1185,14 @@ def add_install_arguments(install):
     install.add_argument("--dry-run", action="store_true")
 
 
+def version_line():
+    """What `--version` prints: the version and the commit the files come from."""
+    return "soc-factory %s (source %s)" % (read_source("VERSION").strip(), source_ref())
+
+
 def build_parser():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--version", action="version", version=version_line())
     sub = parser.add_subparsers(dest="command", required=True)
 
     install = sub.add_parser("install", help="install assets into a target repository")
@@ -1066,15 +1200,23 @@ def build_parser():
     install.set_defaults(func=cmd_install)
 
     update = sub.add_parser("update", help="re-render with the locked parameters")
-    update.add_argument("--target", required=True)
+    update.add_argument("--target", help=TARGET_HELP)
     update.add_argument("--factory-repo")
     update.add_argument("--sha", help="new full commit SHA to pin")
     update.add_argument("--dry-run", action="store_true")
+    update.add_argument(
+        "--allow-downgrade", action="store_true", help="write over files installed by a newer factory"
+    )
     update.add_argument("--restore", action="store_true", help="recreate installed files that were deleted")
     update.set_defaults(func=cmd_update)
 
+    upgrade = sub.add_parser("upgrade", help="reinstall this command at a newer commit of the factory")
+    upgrade.add_argument("--to", help="full commit SHA (default: head of the factory's default branch)")
+    upgrade.add_argument("--dry-run", action="store_true")
+    upgrade.set_defaults(func=cmd_upgrade)
+
     verify = sub.add_parser("verify", help="report missing or locally modified files")
-    verify.add_argument("--target", required=True)
+    verify.add_argument("--target", help=TARGET_HELP)
     verify.set_defaults(func=cmd_verify)
 
     setup_skill = sub.add_parser("setup", help="install the factory-setup skill for your agent in this clone")
@@ -1099,7 +1241,7 @@ def build_parser():
     init.set_defaults(func=cmd_init)
 
     doctor = sub.add_parser("doctor", help="say what is missing in an installed repository")
-    doctor.add_argument("--target", required=True)
+    doctor.add_argument("--target", help=TARGET_HELP)
     doctor.add_argument("--repo", help="OWNER/NAME on GitHub: also check the ruleset")
     doctor.set_defaults(func=cmd_doctor)
 

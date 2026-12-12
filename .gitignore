@@ -14,3 +14,7 @@ __pycache__/
 /.claude/skills/factory-setup/
 /.agents/skills/factory-setup/
 /.github/skills/factory-setup/
+
+# build output
+/dist/
+/COMMIT
