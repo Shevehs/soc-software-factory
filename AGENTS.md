@@ -23,7 +23,7 @@ python3 scripts/factory.py --help             # install guardrails into another 
 - `scripts/` guardrail checks and the installer; `tests/` their tests
 - `.github/actions/` composite actions called by code repositories; `.github/workflows/ci.yml` this repository's CI
 - `platform/` per-tool and GitHub configuration (`github/` done, others planned)
-- `assets/` skills, sub-agents, templates, registry (`STATUS.md`); mostly empty yet
+- `assets/` skills, sub-agents, templates, language profiles (`profiles/python`), registry (`STATUS.md`)
 - `docs/` reference and research notes; `docs/adr/` decisions; `bench/`, `factory/` planned
 
 Some documents live only in local working copies (excluded from Git): do not link to them from tracked files.

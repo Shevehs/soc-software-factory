@@ -6,11 +6,12 @@ calls from one `guardrails` job. Scripts live in `scripts/`, with tests in `test
 | Action | Socle rule | Default tool | Swappable |
 |---|---|---|---|
 | `secrets` | 3 (full Git history) | gitleaks | yes |
-| `deps` | 3 | dependency-review | yes |
-| `sast` | 3 | CodeQL | yes |
+| `deps` | 3 | dependency-review (**commented out in the template**, see limits) | yes |
+| `sast` | 3 | CodeQL (**commented out in the template**, see limits) | yes |
 | `unicode` | 3 (invisible / bidi Unicode) | `scripts/check_unicode.py` | — |
 | `protected-tests` | 4 (precondition: a specific CODEOWNERS rule, read at the base revision, covers every touched existing test) | `scripts/check_protected_tests.py` | — |
 | `trailers` | 6 (D3/D4 matrix) and 8 (trailers) | `scripts/check_trailers.py` | — |
+| `lint-python` | uniform lint (profile `python`, not a socle rule) | ruff, exact version pinned | yes |
 
 Replacing a tool with the organisation's own means replacing one `action.yml`; the caller
 workflow does not change.
@@ -50,8 +51,9 @@ Reaching this repository from the code repositories:
 - The guardrails workflow can itself be edited by a PR. Protection relies on CODEOWNERS entries for
   `/.github/` (and `scripts/` in this repository) and on the owning team existing; an organisation-level
   required workflow is stronger.
-- Commits from bots or the GitHub web editor carry no factory trailers; use `require: "false"` (default)
-  unless those are exempted.
+- The installed workflow sets `require: "true"` (the action's own default is `false`, which only validates trailers
+  that are present: found on a test repository, where a commit without trailer passed). Commits from bots or the
+  GitHub web editor carry no factory trailers: set `require: "false"` in the workflow unless those are exempted.
 - The default test patterns of `protected-tests` are a heuristic (`--pattern` overrides them); a
   catch-all CODEOWNERS rule (`*`) deliberately does not count as ownership of a test.
 
@@ -70,4 +72,11 @@ Reaching this repository from the code repositories:
   pin them by SHA before any real use.
 - The required status check name in `rulesets/default-branch.json` (`guardrails`) must match the job name.
   It is a plain status context without an `integration_id`; the JSON was not validated against the GitHub API.
-- `deps` needs the dependency graph, and on private repositories GitHub Advanced Security; `sast` likewise.
+- `deps` is commented out in the installed workflow. Seen on a private test repository (2026-12-12): the step fails with
+  "Dependency review is not supported on this repository. Please ensure that Dependency graph is enabled along with
+  GitHub Advanced Security", which turns the whole `guardrails` check red. Uncomment it where GHAS is available, or
+  replace it with another tool (open-source options such as pip-audit or OSV-Scanner, not written yet). Rule 3 is
+  therefore not covered for dependencies by default.
+- `sast` (CodeQL) is commented out too, for the same reason. Seen on the same private test repository: the analysis runs, then the
+  upload fails with "Code scanning is not enabled for this repository" (GHAS). It also warns that CodeQL Action v3
+  is deprecated in December 2026 (move to v4) and that an `on.push` trigger is needed to see alerts on the default branch.

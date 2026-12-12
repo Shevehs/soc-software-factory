@@ -41,8 +41,18 @@ class FactoryTests(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
 
     def install(self, *extra, tool="claude-code", sha=SHA1):
-        return run("install", "--tool", tool, "--target", str(self.target),
-                   "--factory-repo", "acme/soc-software-factory", "--sha", sha, *extra)
+        return run(
+            "install",
+            "--tool",
+            tool,
+            "--target",
+            str(self.target),
+            "--factory-repo",
+            "acme/soc-software-factory",
+            "--sha",
+            sha,
+            *extra,
+        )
 
     def test_install_claude_code(self):
         rc, _ = self.install()
@@ -53,8 +63,18 @@ class FactoryTests(unittest.TestCase):
         self.assertIn("acme/soc-software-factory/.github/actions/trailers@" + SHA1, workflow)
         self.assertNotIn("<SHA>", workflow)
         self.assertNotIn("OWNER/", workflow)
+        self.assertRegex(workflow, r'trailers@\w+\n\s+with:\n\s+require: "true"')
         lock = json.loads((self.target / ".factory/lock.json").read_text())
-        self.assertEqual(set(lock["files"]), {"AGENTS.md", "CLAUDE.md", ".github/workflows/guardrails.yml"})
+        self.assertEqual(
+            set(lock["files"]),
+            {
+                "AGENTS.md",
+                "CLAUDE.md",
+                ".github/pull_request_template.md",
+                ".github/workflows/guardrails.yml",
+            },
+        )
+        self.assertNotIn("{{", workflow)
 
     def test_adapters_differ_per_tool(self):
         self.install(tool="copilot")
@@ -63,8 +83,19 @@ class FactoryTests(unittest.TestCase):
 
     def test_rejects_unpinned_or_missing_ci_params(self):
         for sha in ("main", "v1.0", "abc123"):
-            rc = quiet_main(["install", "--tool", "codex", "--target", str(self.target),
-                               "--factory-repo", "acme/f", "--sha", sha])
+            rc = quiet_main(
+                [
+                    "install",
+                    "--tool",
+                    "codex",
+                    "--target",
+                    str(self.target),
+                    "--factory-repo",
+                    "acme/f",
+                    "--sha",
+                    sha,
+                ]
+            )
             self.assertEqual(rc, 1, sha)
         rc = quiet_main(["install", "--tool", "codex", "--target", str(self.target)])
         self.assertEqual(rc, 1)
@@ -77,7 +108,7 @@ class FactoryTests(unittest.TestCase):
     def test_no_ci(self):
         rc = quiet_main(["install", "--tool", "codex", "--target", str(self.target), "--no-ci"])
         self.assertEqual(rc, 0)
-        self.assertFalse((self.target / ".github").exists())
+        self.assertFalse((self.target / ".github/workflows").exists())
 
     def test_dry_run_writes_nothing(self):
         rc, lines = self.install("--dry-run")
@@ -162,8 +193,17 @@ class FactoryTests(unittest.TestCase):
         repo.mkdir()
         os.symlink(str(outside), str(repo / ".github"))
         with self.assertRaises(factory.FactoryError):
-            run("install", "--tool", "copilot", "--target", str(repo),
-                "--factory-repo", "acme/f", "--sha", SHA1)
+            run(
+                "install",
+                "--tool",
+                "copilot",
+                "--target",
+                str(repo),
+                "--factory-repo",
+                "acme/f",
+                "--sha",
+                SHA1,
+            )
         self.assertEqual(list(outside.iterdir()), [])
 
     def test_deleted_file_is_reported_not_recreated_without_restore(self):
@@ -172,7 +212,7 @@ class FactoryTests(unittest.TestCase):
         rc, lines = run("update", "--target", str(self.target))
         self.assertEqual(rc, 2)
         self.assertFalse((self.target / "CLAUDE.md").exists())
-        self.assertTrue(any(l.startswith("missing") for l in lines))
+        self.assertTrue(any(line.startswith("missing") for line in lines))
         rc, _ = run("update", "--target", str(self.target), "--restore")
         self.assertEqual(rc, 0)
         self.assertTrue((self.target / "CLAUDE.md").exists())
@@ -214,9 +254,11 @@ class FactoryTests(unittest.TestCase):
         self.assertFalse((repo / ".factory").exists())
 
     def test_trailing_newline_in_parameters_is_rejected(self):
-        for argv in (["--sha", "a" * 40 + "\n", "--factory-repo", "acme/f"],
-                     ["--sha", SHA1, "--factory-repo", "acme/f\n"],
-                     ["--no-ci", "--with-codeowners", "x\n"]):
+        for argv in (
+            ["--sha", "a" * 40 + "\n", "--factory-repo", "acme/f"],
+            ["--sha", SHA1, "--factory-repo", "acme/f\n"],
+            ["--no-ci", "--with-codeowners", "x\n"],
+        ):
             rc = quiet_main(["install", "--tool", "codex", "--target", str(self.target)] + argv)
             self.assertEqual(rc, 1, argv)
 
@@ -228,9 +270,65 @@ class FactoryTests(unittest.TestCase):
         lock.write_text(json.dumps(data))
         self.assertEqual(quiet_main(["update", "--target", str(self.target)]), 1)
 
+    def test_python_profile_config_commands_and_ci(self):
+        rc, _ = self.install("--profile", "python")
+        self.assertEqual(rc, 0)
+        self.assertIn('target-version = "py311"', (self.target / "ruff.toml").read_text())
+        makefile = (self.target / "Makefile").read_text()
+        self.assertIn("\truff check .", makefile)
+        self.assertIn("make check", (self.target / "AGENTS.md").read_text())
+        workflow = (self.target / ".github/workflows/guardrails.yml").read_text()
+        self.assertIn("actions/lint-python@" + SHA1, workflow)
+        self.assertIn("scope: changed", workflow)
+        self.assertIn('protect: "ruff.toml Makefile"', workflow)
+        self.assertNotIn("{{", workflow)
+        self.assertFalse((self.target / "pyproject.toml").exists())  # no scaffold without --scaffold
+
+    def test_python_scaffold_creates_a_working_layout(self):
+        import subprocess
+
+        rc, _ = self.install("--profile", "python", "--scaffold", "mypkg", "--python-target", "py312")
+        self.assertEqual(rc, 0)
+        self.assertIn('requires-python = ">=3.12"', (self.target / "pyproject.toml").read_text())
+        self.assertTrue((self.target / "src/mypkg/__init__.py").exists())
+        self.assertTrue((self.target / ".gitignore").exists())
+        self.assertIn("scope: all", (self.target / ".github/workflows/guardrails.yml").read_text())
+        result = subprocess.run(
+            [sys.executable, "-m", "unittest", "discover", "-s", "tests"],
+            cwd=str(self.target),
+            env=dict(os.environ, PYTHONPATH="src"),
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_profile_arguments_are_validated(self):
+        base = ["install", "--tool", "codex", "--target", str(self.target), "--no-ci"]
+        self.assertEqual(quiet_main(base + ["--scaffold", "mypkg"]), 1)  # no profile
+        self.assertEqual(quiet_main(base + ["--profile", "python", "--scaffold", "My-Pkg"]), 1)
+        self.assertEqual(quiet_main(base + ["--profile", "python", "--python-target", "3.11"]), 1)
+        self.assertFalse((self.target / ".factory").exists())
+
+    def test_update_keeps_the_profile(self):
+        self.install("--profile", "python")
+        rc, _ = run("update", "--target", str(self.target), "--sha", SHA2)
+        self.assertEqual(rc, 0)
+        self.assertIn("lint-python@" + SHA2, (self.target / ".github/workflows/guardrails.yml").read_text())
+
     def test_factory_repo_cannot_traverse(self):
-        rc = quiet_main(["install", "--tool", "codex", "--target", str(self.target),
-                         "--factory-repo", "../..", "--sha", SHA1])
+        rc = quiet_main(
+            [
+                "install",
+                "--tool",
+                "codex",
+                "--target",
+                str(self.target),
+                "--factory-repo",
+                "../..",
+                "--sha",
+                SHA1,
+            ]
+        )
         self.assertEqual(rc, 1)
 
 

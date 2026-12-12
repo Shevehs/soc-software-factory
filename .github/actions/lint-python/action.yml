@@ -1,0 +1,42 @@
+name: guardrail-lint-python
+description: Python lint and format check with the profile's ruff.toml (default tool ruff, swappable).
+inputs:
+  scope:
+    description: "'changed' = only .py files changed by the pull request (existing repositories); 'all' = whole repository"
+    default: changed
+  ruff-version:
+    description: Exact ruff version to install
+    required: true
+  index-url:
+    description: Package index to install ruff from (internal mirror such as Artifactory or Nexus). Empty = pip's own configuration (PIP_INDEX_URL, pip.conf), then PyPI.
+    default: ""
+  base:
+    description: Base commit of the pull request
+    default: ${{ github.event.pull_request.base.sha }}
+  head:
+    description: Head commit of the pull request
+    default: ${{ github.event.pull_request.head.sha }}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        SCOPE: ${{ inputs.scope }}
+        RUFF_VERSION: ${{ inputs.ruff-version }}
+        BASE: ${{ inputs.base }}
+        HEAD: ${{ inputs.head }}
+        INDEX_URL: ${{ inputs.index-url }}
+      run: |
+        python3 -m venv "$RUNNER_TEMP/ruff-venv"
+        index_args=()
+        if [ -n "$INDEX_URL" ]; then index_args=(--index-url "$INDEX_URL"); fi
+        "$RUNNER_TEMP/ruff-venv/bin/pip" install --quiet "${index_args[@]}" "ruff==${RUFF_VERSION}"
+        RUFF="$RUNNER_TEMP/ruff-venv/bin/ruff"
+        if [ "$SCOPE" = "all" ]; then
+          "$RUFF" check . && "$RUFF" format --check .
+        else
+          list="$RUNNER_TEMP/changed-python-files"
+          git diff --name-only -z --diff-filter=ACMR "$BASE...$HEAD" -- '*.py' > "$list"
+          if [ ! -s "$list" ]; then echo "no Python file changed"; exit 0; fi
+          xargs -0 "$RUFF" check < "$list" && xargs -0 "$RUFF" format --check < "$list"
+        fi

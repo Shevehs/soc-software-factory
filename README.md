@@ -22,7 +22,7 @@ per-tool settings and the test bench are planned and their folders are placehold
 | Socle rule | Mechanism in this repository | State |
 | --- | --- | --- |
 | Agent never approves or merges | Ruleset: one approval, code-owner review, no bypass actor (`platform/github/rulesets/`). A bot or token that is itself a code owner could still approve: keep agent identities out of CODEOWNERS | written, not run |
-| Secrets, dependencies, SAST, invisible Unicode on every PR | `.github/actions/{secrets,deps,sast,unicode}` | written, not run on GitHub |
+| Secrets, dependencies, SAST, invisible Unicode on every PR | `.github/actions/{secrets,deps,sast,unicode}` | secrets and Unicode run on GitHub; `deps` and `sast` need GHAS on private repositories and are commented out by default |
 | Existing tests change only with their owners | CODEOWNERS plus the ruleset's code-owner review do the enforcing; the `protected-tests` action checks that a specific (non catch-all) owner exists at the base revision | written, scripts tested |
 | No D3/D4 on C3; trailers on agent-assisted commits | `trailers` action | written, scripts tested |
 | Sandbox, command approval, restricted network, secret reads denied | `platform/claude-code/`, `codex/`, `copilot/` | **planned** |
@@ -33,8 +33,9 @@ Known limits of each check are in [platform/github/README.md](platform/github/RE
 
 ## Using it in another repository (new or existing)
 
-The installer is a single Python file using only the standard library. It makes no network access and
-sends no telemetry. It copies files into the target, so you review the result as a normal diff.
+The installer is a single Python file. It currently needs no third-party package, makes no network access
+and sends no telemetry (convenience, not a rule: see [ADR 0001](docs/adr/0001-dependencies-and-package-index.md)).
+It copies files into the target, so you review the result as a normal diff.
 
 ```bash
 git clone <this repository> && cd soc-software-factory
@@ -50,11 +51,14 @@ python3 scripts/factory.py update --target ../my-repo --sha <new SHA>
 ```
 
 `--tool` is `claude-code`, `codex` or `copilot`. It installs `AGENTS.md` (an index to complete),
-the tool adapter (`CLAUDE.md` importing `AGENTS.md`, or `.github/copilot-instructions.md`) and
-`.github/workflows/guardrails.yml` pinned to your SHA. Add `--with-codeowners <org>` for a CODEOWNERS
+the tool adapter (`CLAUDE.md` importing `AGENTS.md`, or `.github/copilot-instructions.md`), a pull
+request template and `.github/workflows/guardrails.yml` pinned to your SHA. Add `--with-codeowners <org>` for a CODEOWNERS
 file (the teams `code-owners`, `test-owners`, `security-owners` must exist in that org), or `--no-ci`
 to skip the workflow.
 
+- **Language profile** (`--profile python`): uniform `ruff.toml` and `Makefile` (`make check`), a CI lint step,
+  and `ruff.toml`/`Makefile` protected like tests. For a new repository add `--scaffold <package>` to create
+  `pyproject.toml`, `src/<package>/`, `tests/` and `.gitignore`. See `assets/profiles/python/README.md`.
 - **Existing repository**: files that already exist are never overwritten. The new version is written next
   to them as `<file>.factory-new` and the command exits with code 2, so you merge by hand.
 - **Updates**: `.factory/lock.json` records the installed version and a hash of every file. `update` only

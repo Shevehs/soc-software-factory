@@ -11,15 +11,27 @@ ownership. Added test files are not checked.
 Known limits: it cannot tell a legitimate test change from a weakened one (the owner review
 decides), and the default test patterns are a heuristic: pass --pattern for other layouts.
 """
+
 import argparse
 import re
 import subprocess
 import sys
 
 DEFAULT_TEST_PATTERNS = [
-    "tests/", "test/", "__tests__/", "spec/", "testdata/",
-    "test_*.py", "*_test.py", "conftest.py", "*_test.go", "*.test.*", "*.spec.*",
-    "*Test.java", "*Tests.java", "*_spec.rb",
+    "tests/",
+    "test/",
+    "__tests__/",
+    "spec/",
+    "testdata/",
+    "test_*.py",
+    "*_test.py",
+    "conftest.py",
+    "*_test.go",
+    "*.test.*",
+    "*.spec.*",
+    "*Test.java",
+    "*Tests.java",
+    "*_spec.rb",
 ]
 CODEOWNERS_PATHS = (".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS")
 CATCH_ALL = ("*", "/*", "**", "/**", "**/*", "/**/*")
@@ -50,7 +62,7 @@ def pattern_to_regex(pattern):
     prefix = "" if anchored else "(?:.*/)?"
     suffix = "(?:/.*)?"  # a pattern also owns what is below a matching directory
     if pattern.endswith("/*"):
-        suffix = ""     # `dir/*` owns direct children only
+        suffix = ""  # `dir/*` owns direct children only
     return re.compile("^" + prefix + out + suffix + "$")
 
 
@@ -98,8 +110,10 @@ def changed_existing_files(base, head):
         capture_output=True,
     )
     if result.returncode != 0:
-        raise SystemExit("error: cannot diff %s...%s (shallow checkout or no merge base? use fetch-depth: 0): %s"
-                         % (base, head, result.stderr.decode("utf-8", "replace").strip()))
+        raise SystemExit(
+            "error: cannot diff %s...%s (shallow checkout or no merge base? use fetch-depth: 0): %s"
+            % (base, head, result.stderr.decode("utf-8", "replace").strip())
+        )
     out = result.stdout.decode("utf-8", "surrogateescape")
     fields = [f for f in out.split("\0") if f != ""]
     paths = []
@@ -129,18 +143,25 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--base", required=True)
     parser.add_argument("--head", required=True)
-    parser.add_argument("--pattern", action="append",
-                        help="test path pattern (repeatable; replaces the defaults)")
+    parser.add_argument(
+        "--pattern", action="append", help="test path pattern (repeatable; replaces the defaults)"
+    )
+    parser.add_argument(
+        "--protect",
+        action="append",
+        default=[],
+        help="extra protected path pattern, added to the test patterns (repeatable)",
+    )
     parser.add_argument("--test-owners", help="a team that must be among the owners of a touched test")
     args = parser.parse_args(argv)
 
     text = read_codeowners(args.base)
     rules = parse_codeowners(text) if text is not None else []
 
-    touched = sorted(set(p for p in changed_existing_files(args.base, args.head)
-                         if is_test_file(p, args.pattern)))
+    patterns = (args.pattern or DEFAULT_TEST_PATTERNS) + args.protect
+    touched = sorted({p for p in changed_existing_files(args.base, args.head) if is_test_file(p, patterns)})
     if not touched:
-        print("no existing test modified")
+        print("no existing protected file modified")
         return 0
 
     def covered(path):
@@ -149,7 +170,10 @@ def main(argv=None):
 
     uncovered = [p for p in touched if not covered(p)]
     for path in uncovered:
-        print("ERROR %s: existing test modified but no specific CODEOWNERS owner at the base revision (rule 4)" % path)
+        print(
+            "ERROR %s: existing protected file modified but no specific CODEOWNERS owner "
+            "at the base revision (rule 4)" % path
+        )
     if uncovered:
         return 1
     for path in touched:
