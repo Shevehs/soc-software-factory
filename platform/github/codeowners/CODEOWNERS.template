@@ -1,0 +1,15 @@
+# Template. Replace the placeholders with real teams (never individual accounts only).
+# Last matching rule wins. Rule 4: existing tests change only with their owners' agreement.
+
+*                       @ORG/code-owners
+
+# Tests - owners must approve any change to an existing test
+tests/                  @ORG/test-owners
+*.test.*                @ORG/test-owners
+*.spec.*                @ORG/test-owners
+test_*.py               @ORG/test-owners
+
+# Guardrails and agent configuration - changes are C3 by default
+/.github/               @ORG/security-owners
+/AGENTS.md              @ORG/security-owners
+/CLAUDE.md              @ORG/security-owners

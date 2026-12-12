@@ -1,0 +1,12 @@
+name: guardrail-deps
+description: Socle rule 3 - vulnerable or disallowed dependencies introduced by a PR (default tool dependency-review, swappable).
+inputs:
+  fail-on-severity:
+    description: Minimum severity that fails the check
+    default: high
+runs:
+  using: composite
+  steps:
+    - uses: actions/dependency-review-action@v4
+      with:
+        fail-on-severity: ${{ inputs.fail-on-severity }}

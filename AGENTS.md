@@ -1,0 +1,29 @@
+# AGENTS.md
+
+Index for coding agents working in this repository (soc-software-factory).
+
+## Hard rules
+
+- Work on a branch; changes reach `main` through a pull request only. Never approve or merge.
+- Do not invent decisions on behalf of the maintainers: ask when in doubt.
+- Every commit made with agent help ends with the factory trailers (see `platform/github/README.md`):
+  `Factory-Assisted: <tool>/<D0..D4>`, `Change-Class: C1|C2|C3`, optional `Ticket: ABC-123`.
+- Repository language: English.
+
+## Commands
+
+```bash
+python3 -m unittest discover -s tests -v      # unit tests of scripts/
+python3 scripts/check_unicode.py              # invisible / bidi Unicode in tracked files
+python3 scripts/factory.py --help             # install guardrails into another repository
+```
+
+## Layout
+
+- `scripts/` guardrail checks and the installer; `tests/` their tests
+- `.github/actions/` composite actions called by code repositories; `.github/workflows/ci.yml` this repository's CI
+- `platform/` per-tool and GitHub configuration (`github/` done, others planned)
+- `assets/` skills, sub-agents, templates, registry (`STATUS.md`); mostly empty yet
+- `docs/` reference and research notes; `docs/adr/` decisions; `bench/`, `factory/` planned
+
+Some documents live only in local working copies (excluded from Git): do not link to them from tracked files.

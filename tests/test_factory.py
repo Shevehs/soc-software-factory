@@ -1,0 +1,203 @@
+import contextlib
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
+
+import factory  # noqa: E402
+
+SHA1 = "a" * 40
+SHA2 = "b" * 40
+
+
+def quiet_main(argv):
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        return factory.main(argv)
+
+
+def run(*argv):
+    lines = []
+    orig = factory.cmd_install, factory.cmd_update, factory.cmd_verify
+    try:
+        for name in ("cmd_install", "cmd_update", "cmd_verify"):
+            fn = getattr(factory, name)
+            setattr(factory, name, lambda a, log=None, _fn=fn: _fn(a, lines.append))
+        # rebuild parser so set_defaults binds the patched functions
+        args = factory.build_parser().parse_args(list(argv))
+        return args.func(args), lines
+    finally:
+        factory.cmd_install, factory.cmd_update, factory.cmd_verify = orig
+
+
+class FactoryTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.target = Path(self._tmp.name)
+        self.addCleanup(self._tmp.cleanup)
+
+    def install(self, *extra, tool="claude-code", sha=SHA1):
+        return run("install", "--tool", tool, "--target", str(self.target),
+                   "--factory-repo", "acme/soc-software-factory", "--sha", sha, *extra)
+
+    def test_install_claude_code(self):
+        rc, _ = self.install()
+        self.assertEqual(rc, 0)
+        self.assertEqual((self.target / "CLAUDE.md").read_text(), "@AGENTS.md\n")
+        self.assertIn("claude-code", (self.target / "AGENTS.md").read_text())
+        workflow = (self.target / ".github/workflows/guardrails.yml").read_text()
+        self.assertIn("acme/soc-software-factory/.github/actions/trailers@" + SHA1, workflow)
+        self.assertNotIn("<SHA>", workflow)
+        self.assertNotIn("OWNER/", workflow)
+        lock = json.loads((self.target / ".factory/lock.json").read_text())
+        self.assertEqual(set(lock["files"]), {"AGENTS.md", "CLAUDE.md", ".github/workflows/guardrails.yml"})
+
+    def test_adapters_differ_per_tool(self):
+        self.install(tool="copilot")
+        self.assertTrue((self.target / ".github/copilot-instructions.md").exists())
+        self.assertFalse((self.target / "CLAUDE.md").exists())
+
+    def test_rejects_unpinned_or_missing_ci_params(self):
+        for sha in ("main", "v1.0", "abc123"):
+            rc = quiet_main(["install", "--tool", "codex", "--target", str(self.target),
+                               "--factory-repo", "acme/f", "--sha", sha])
+            self.assertEqual(rc, 1, sha)
+        rc = quiet_main(["install", "--tool", "codex", "--target", str(self.target)])
+        self.assertEqual(rc, 1)
+        self.assertFalse((self.target / ".factory").exists())
+
+    def test_accepts_sha256_object_ids(self):
+        rc, _ = self.install(sha="d" * 64)
+        self.assertEqual(rc, 0)
+
+    def test_no_ci(self):
+        rc = quiet_main(["install", "--tool", "codex", "--target", str(self.target), "--no-ci"])
+        self.assertEqual(rc, 0)
+        self.assertFalse((self.target / ".github").exists())
+
+    def test_dry_run_writes_nothing(self):
+        rc, lines = self.install("--dry-run")
+        self.assertEqual(rc, 0)
+        self.assertTrue(lines)
+        self.assertEqual(list(self.target.iterdir()), [])
+
+    def test_existing_file_is_never_overwritten(self):
+        (self.target / "AGENTS.md").write_text("mine\n")
+        rc, _ = self.install()
+        self.assertEqual(rc, 2)
+        self.assertEqual((self.target / "AGENTS.md").read_text(), "mine\n")
+        self.assertTrue((self.target / "AGENTS.md.factory-new").exists())
+        lock = json.loads((self.target / ".factory/lock.json").read_text())
+        self.assertNotIn("AGENTS.md", lock["files"])
+
+    def test_install_twice_is_refused(self):
+        self.install()
+        rc = quiet_main(["install", "--tool", "claude-code", "--target", str(self.target), "--no-ci"])
+        self.assertEqual(rc, 1)
+
+    def test_verify_detects_drift(self):
+        self.install()
+        self.assertEqual(run("verify", "--target", str(self.target))[0], 0)
+        (self.target / "AGENTS.md").write_text("changed\n")
+        rc, lines = run("verify", "--target", str(self.target))
+        self.assertEqual(rc, 1)
+        self.assertIn("modified AGENTS.md", lines)
+        (self.target / "CLAUDE.md").unlink()
+        self.assertIn("missing  CLAUDE.md", run("verify", "--target", str(self.target))[1])
+
+    def test_update_bumps_sha_and_keeps_local_edits(self):
+        self.install()
+        (self.target / "AGENTS.md").write_text("edited locally\n")
+        rc, _ = run("update", "--target", str(self.target), "--sha", SHA2)
+        self.assertEqual(rc, 0)  # AGENTS.md template did not change, so no conflict
+        self.assertEqual((self.target / "AGENTS.md").read_text(), "edited locally\n")
+        workflow = (self.target / ".github/workflows/guardrails.yml").read_text()
+        self.assertIn("@" + SHA2, workflow)
+        self.assertNotIn("@" + SHA1, workflow)
+
+    def test_update_conflict_on_locally_modified_changed_file(self):
+        self.install()
+        path = self.target / ".github/workflows/guardrails.yml"
+        path.write_text(path.read_text() + "# local\n")
+        rc, _ = run("update", "--target", str(self.target), "--sha", SHA2)
+        self.assertEqual(rc, 2)
+        self.assertIn("# local", path.read_text())
+        self.assertIn("@" + SHA2, (path.parent / "guardrails.yml.factory-new").read_text())
+
+    def test_codeowners_opt_in(self):
+        self.install("--with-codeowners", "acme")
+        text = (self.target / ".github/CODEOWNERS").read_text()
+        self.assertIn("@acme/test-owners", text)
+        self.assertNotIn("@ORG/", text)
+
+    def test_refuses_dangling_symlink_destination(self):
+        outside = self.target / "outside"
+        outside.mkdir()
+        repo = self.target / "repo"
+        repo.mkdir()
+        os.symlink(str(outside / "victim"), str(repo / "CLAUDE.md"))
+        with self.assertRaises(factory.FactoryError):
+            run("install", "--tool", "claude-code", "--target", str(repo), "--no-ci")
+        self.assertFalse((outside / "victim").exists())
+
+    def test_factory_new_symlink_is_not_followed(self):
+        outside = self.target / "victim"
+        outside.write_text("precious\n")
+        repo = self.target / "repo"
+        repo.mkdir()
+        (repo / "AGENTS.md").write_text("mine\n")
+        os.symlink(str(outside), str(repo / "AGENTS.md.factory-new"))
+        with self.assertRaises(factory.FactoryError):
+            run("install", "--tool", "codex", "--target", str(repo), "--no-ci")
+        self.assertEqual(outside.read_text(), "precious\n")
+
+    def test_symlinked_directory_is_refused(self):
+        outside = self.target / "elsewhere"
+        outside.mkdir()
+        repo = self.target / "repo"
+        repo.mkdir()
+        os.symlink(str(outside), str(repo / ".github"))
+        with self.assertRaises(factory.FactoryError):
+            run("install", "--tool", "copilot", "--target", str(repo),
+                "--factory-repo", "acme/f", "--sha", SHA1)
+        self.assertEqual(list(outside.iterdir()), [])
+
+    def test_deleted_file_is_reported_not_recreated_without_restore(self):
+        self.install()
+        (self.target / "CLAUDE.md").unlink()
+        rc, lines = run("update", "--target", str(self.target))
+        self.assertEqual(rc, 2)
+        self.assertFalse((self.target / "CLAUDE.md").exists())
+        self.assertTrue(any(l.startswith("missing") for l in lines))
+        rc, _ = run("update", "--target", str(self.target), "--restore")
+        self.assertEqual(rc, 0)
+        self.assertTrue((self.target / "CLAUDE.md").exists())
+
+    def test_malformed_and_unsafe_lock_files(self):
+        self.install()
+        lock = self.target / ".factory/lock.json"
+        lock.write_text("{not json")
+        self.assertEqual(quiet_main(["verify", "--target", str(self.target)]), 1)
+        data = {"factory_version": "x", "source_ref": "y", "params": {}, "files": {"../../etc/passwd": "0"}}
+        lock.write_text(json.dumps(data))
+        self.assertEqual(quiet_main(["verify", "--target", str(self.target)]), 1)
+
+    def test_crlf_checkout_of_an_installed_file_still_verifies(self):
+        self.install()
+        path = self.target / "CLAUDE.md"
+        self.assertEqual(run("verify", "--target", str(self.target))[0], 0)
+        path.write_bytes(b"@AGENTS.md\r\n")
+        self.assertEqual(run("verify", "--target", str(self.target))[0], 1)  # bytes differ: reported
+
+    def test_factory_repo_cannot_traverse(self):
+        rc = quiet_main(["install", "--tool", "codex", "--target", str(self.target),
+                         "--factory-repo", "../..", "--sha", SHA1])
+        self.assertEqual(rc, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
