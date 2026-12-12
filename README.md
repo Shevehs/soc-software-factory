@@ -29,11 +29,12 @@ Clone this repository, write the setup skill for the agent you use, and run it i
 ```bash
 git clone https://github.com/Shevehs/soc-software-factory.git
 cd soc-software-factory
-# the installed /factory skill finds the tool through this variable
 export FACTORY_HOME="$PWD"
-# codex, claude-code or copilot
 python3 scripts/factory.py setup --harness codex
 ```
+
+`FACTORY_HOME` is how the installed `/factory` skill finds the tool. `--harness` is `codex`, `claude-code` or
+`copilot`.
 
 | Agent | Command to run in the clone |
 | --- | --- |
@@ -103,8 +104,9 @@ rewrites only the files you did not modify.
 `update` keeps the options chosen at install. To change them (add a code owner, move from starter to standard),
 delete `.factory/lock.json`, run `install` again with the new options, and merge any `.factory-new` file.
 
-Without a CODEOWNERS option, write `.github/CODEOWNERS` yourself: rule 4 needs a **specific** owner (not only
-`*`) for `tests/` and, with the Python profile, for `/ruff.toml` and `/Makefile`. `doctor` tells you if it is missing.
+Without a CODEOWNERS option, write `.github/CODEOWNERS` yourself. Each of these needs a **specific** owner (`*` does
+not count): `tests/`, `/.github/` (workflow, copied actions and scripts, CODEOWNERS itself), `/.factory/` and, with
+the Python profile, `/ruff.toml` and `/Makefile`. `doctor` names what is missing.
 
 Every commit needs the trailers (`Factory-Assisted: none` is valid); `init --commit` adds them.
 
@@ -126,18 +128,35 @@ Stays manual:
   code-owner review. Name a team or a second code owner, or have a second account author the pull requests.
 - The ruleset asks for one approval. The second, security reviewer of a C3 change is not enforced.
 
-## What the socle enforces today
+## The socle: eight security rules
 
-| Socle rule | Mechanism | State |
+The only rules imposed on a team that uses a coding agent.
+
+1. No production data in a coding agent's context: analyses and aggregates only, at worst tokenised or masked data.
+2. An agent never approves or merges; merges are approved by human code owners.
+3. Secrets are detected before the commit; secrets, dependencies, SAST and invisible Unicode are scanned on every
+   pull request.
+4. Existing tests change only with their owners' agreement (CODEOWNERS).
+5. The agent runs sandboxed, with command approval, restricted network access and secret reads denied (the
+   delegation level from which this applies, D2 or D3, is still to be confirmed).
+6. No D3 or D4 work on C3 changes, without exception.
+7. Skills, sub-agents and MCP servers come from an approved registry, with pinned versions and a security review.
+8. Contributions produced with an agent at D2 and above carry a commit trailer (the installed workflow asks for
+   one on every commit, `none` included).
+
+### What is enforced today
+
+| Rule | Mechanism | State |
 | --- | --- | --- |
-| Agent never approves or merges | Ruleset applied by `github-setup` | checked on a test repository: merge blocked without a second approver. A bot that is itself a code owner could still approve: keep agent identities out of CODEOWNERS |
-| Secrets and invisible Unicode on every PR | `secrets`, `unicode` actions | run on GitHub, failing cases checked |
-| Dependencies and SAST on every PR | `deps`, `sast` actions | need GHAS on private repositories, commented out by default |
-| Existing tests change only with their owners | CODEOWNERS plus the ruleset's code-owner review; `protected-tests` checks a specific owner exists at the base revision | run on GitHub, failing case checked |
-| No D3/D4 on C3; trailers on commits | `trailers` action (`require: "true"` in the installed workflow) | run on GitHub, rule 6 case checked |
-| Sandbox, command approval, restricted network, secret reads denied | `harnesses/claude-code/`, `codex/`, `copilot/` | **planned** |
-| No production data in agent context | policy, covered by the settings above | **planned** |
-| Approved registry for skills, sub-agents, MCP servers | `assets/STATUS.md` | **planned** |
+| 2. Agent never approves or merges | Ruleset applied by `github-setup` | checked on a test repository: merge blocked without a second approver. A bot that is itself a code owner could still approve: keep agent identities out of CODEOWNERS |
+| 3. Secrets detected before the commit | none yet | **planned** |
+| 3. Secrets and invisible Unicode on every PR | `secrets`, `unicode` actions | run on GitHub, failing cases checked |
+| 3. Dependencies and SAST on every PR | `deps`, `sast` actions | need GHAS on private repositories, commented out by default |
+| 4. Existing tests change only with their owners | CODEOWNERS plus the ruleset's code-owner review; `protected-tests` checks a specific owner exists at the base revision | run on GitHub, failing case checked |
+| 6 and 8. No D3/D4 on C3; trailers on commits | `trailers` action (`require: "true"` in the installed workflow) | run on GitHub, rule 6 case checked |
+| 5. Sandbox, command approval, restricted network, secret reads denied | `harnesses/claude-code/`, `codex/`, `copilot/` | **planned** |
+| 1. No production data in agent context | policy, covered by the settings above | **planned** |
+| 7. Approved registry for skills, sub-agents, MCP servers | `assets/STATUS.md` | **planned** |
 
 Details and known limits of each check: [platform/github/README.md](platform/github/README.md).
 The Python profile: [assets/profiles/python/README.md](assets/profiles/python/README.md).

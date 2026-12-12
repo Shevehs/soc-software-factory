@@ -706,6 +706,31 @@ def cli():
     return "python3 %s" % shlex.quote(str(ROOT / "scripts" / "factory.py"))
 
 
+def print_commit_steps(args, target, message, log):
+    """Print the commands that commit the installed files; return (base branch, whether it must be pushed)."""
+    quoted = shlex.quote(args.target)
+    has_git = (target / ".git").exists()
+    try:
+        git(target, "rev-parse", "--verify", "HEAD")
+        base, empty = git(target, "rev-parse", "--abbrev-ref", "HEAD"), False
+    except FactoryError:
+        base, empty = "main", True
+    log("review the files, then commit them on a branch:")
+    if empty:  # without a base commit, the install would land on the default branch unreviewed
+        if not has_git:
+            log("     git -C %s init" % quoted)
+        log("     git -C %s symbolic-ref HEAD refs/heads/main" % quoted)
+        log(
+            "     git -C %s commit --allow-empty -m %s -m %s"
+            % (quoted, shlex.quote("chore: initial commit"), shlex.quote("Factory-Assisted: none"))
+        )
+    paths = [LOCK_PATH, *sorted(load_lock(target)["files"])]
+    log("     git -C %s checkout -b %s" % (quoted, shlex.quote(args.branch)))
+    log("     git -C %s add -- %s" % (quoted, " ".join(shlex.quote(p) for p in paths)))
+    log("     git -C %s commit %s" % (quoted, " ".join(shlex.quote(part) for part in message)))
+    return base, empty
+
+
 def cmd_init(args, log=print):
     """Install, then optionally commit on a branch (--commit) and push it with a pull request (--push).
 
@@ -723,10 +748,12 @@ def cmd_init(args, log=print):
         if rc == 2:
             log("conflicts: merge the .factory-new files by hand, then commit")
         return rc
-    remote = None
+    remote, has_origin = None, False
     if (target / ".git").exists():
         try:
-            match = REMOTE_RE.search(git(target, "remote", "get-url", "origin"))
+            url = git(target, "remote", "get-url", "origin")
+            has_origin = True  # even when the URL is not a github.com one (SSH alias, GitHub Enterprise)
+            match = REMOTE_RE.search(url)
             remote = "%s/%s" % match.groups() if match else None
         except FactoryError:
             pass
@@ -756,10 +783,12 @@ def cmd_init(args, log=print):
         paths = [LOCK_PATH, *sorted(lock["files"])]
         git(target, "add", "--", *paths)
         git(target, "commit", "-q", *message, "--", *paths)
+        push_base = created_base
         log("committed on branch %s (base %s)" % (args.branch, base))
         if args.push:
-            if created_base:
-                log("pushing the new %s branch too: the repository was empty" % base)
+            # an empty GitHub repository takes the first branch pushed as its default branch
+            if created_base or not git(target, "ls-remote", "--heads", "origin"):
+                log("pushing %s too: the GitHub repository was empty" % base)
                 git(target, "push", "-q", "origin", base)
             git(target, "push", "-q", "-u", "origin", args.branch)
             try:
@@ -777,12 +806,29 @@ def cmd_init(args, log=print):
                 raise FactoryError("branch pushed, but gh pr create failed: %s" % clean(proc.stderr.strip()))
             log(proc.stdout.strip())
     else:
-        log("review the files, then commit them on a branch (or re-run with --commit)")
+        base, push_base = print_commit_steps(args, target, message, log)
     log("next:")
+    if not args.push:
+        quoted = shlex.quote(args.target)
+        log("  0. push and open the pull request:")
+        if not has_origin:
+            log("     git -C %s remote add origin https://github.com/%s.git" % (quoted, repo))
+        if push_base:  # first, or the install branch would become the default branch on GitHub
+            log("     git -C %s push -u origin %s" % (quoted, shlex.quote(base)))
+        else:
+            log("     only if the GitHub repository is still empty, push %s first:" % base)
+            log("       git -C %s push -u origin %s" % (quoted, shlex.quote(base)))
+        log("     git -C %s push -u origin %s" % (quoted, shlex.quote(args.branch)))
+        log(
+            "     (cd %s && gh pr create --fill --base %s --head %s)"
+            % (quoted, shlex.quote(base), shlex.quote(args.branch))
+        )
     log("  1. get the pull request reviewed and merged (the guardrails check must be green)")
     if args.level == "starter":
-        log("  2. the starter level needs no ruleset. To enforce the checks later, delete .factory/lock.json")
-        log("     and install again at the standard level")
+        log(
+            "  2. the starter level needs no ruleset. To enforce the checks later, delete .factory/lock.json,"
+        )
+        log("     then install at the standard level and merge the .factory-new files (the workflow too)")
         log("  3. see what is missing:")
         log("     %s doctor --target %s" % (cli(), shlex.quote(args.target)))
     else:
@@ -887,14 +933,18 @@ def cmd_doctor(args, log=print):
                 "FAIL",
                 "no CODEOWNERS file",
                 "rule 4 needs a specific owner: write .github/CODEOWNERS, "
-                "or delete %s and install with --codeowner" % LOCK_PATH,
+                "or delete %s and install again with the same options plus --codeowner" % LOCK_PATH,
             )
         else:
             rules = parse_codeowners(owners_file.read_text(encoding="utf-8", errors="replace"))
             paths = ["tests/test_example.py"] + [
                 "/" + n for n in PROFILES.get(params.get("profile"), {}).get("protect", "").split()
             ]
-            paths += [".github/workflows/guardrails.yml", LOCK_PATH]
+            paths += [
+                ".github/workflows/guardrails.yml",
+                LOCK_PATH,
+                owners_file.relative_to(target).as_posix(),
+            ]
             if params.get("vendor"):
                 paths += [n for n in lock["files"] if n.startswith((".github/factory/", ".github/scripts/"))]
             missing = [p.lstrip("/") for p in paths if not owners_for(p.lstrip("/"), rules)]

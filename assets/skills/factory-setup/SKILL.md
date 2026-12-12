@@ -38,7 +38,20 @@ Show the list of files it would create. Ask whether to continue.
 
 Run the same command without `--dry-run` and with `--commit --assisted <harness>/D2` (the commit trailer records
 that an agent made it, with change class C3). If the exit code is 2, files already existed:
-explain that the new versions are in `<file>.factory-new` and must be merged by hand. Show the result.
+explain that the new versions are in `<file>.factory-new` and must be merged by hand. In that case nothing was
+committed and no branch exists: after the merge, commit yourself, then go on with step 4. First note the base branch
+(`git -C "<path>" branch --show-current`); `<base>` in step 4 is that branch. In a repository with no commit, create it:
+`git -C "<path>" symbolic-ref HEAD refs/heads/main`, then
+`git -C "<path>" commit --allow-empty -m "chore: initial commit" -m "Factory-Assisted: none"`.
+
+```bash
+git -C "<path>" checkout -b chore/install-factory
+git -C "<path>" add <the installed and merged files> .factory/lock.json
+git -C "<path>" commit -m "chore: install factory guardrails" -m "Factory-Assisted: <harness>/D2
+Change-Class: C3"
+```
+
+Show the result.
 
 ## 4. Publish
 
@@ -46,10 +59,21 @@ Ask before publishing. Do not run `init` again (it refuses, the branch exists): 
 and open the pull request. In a repository that was empty, `main` exists only locally: push it first, and say so
 when you ask. Use the base branch that `init` printed.
 
+If `git -C "<path>" remote get-url origin` fails, add the remote first:
+`git -C "<path>" remote add origin https://github.com/OWNER/NAME.git`.
+
+Only if the GitHub repository is empty, push the base branch first. Never push it otherwise: it would publish local
+commits without review.
+
 ```bash
-git -C <path> push -u origin <base>                      # only if the GitHub repository was empty
-git -C <path> push -u origin chore/install-factory
-cd <path> && gh pr create --fill --base <base> --head chore/install-factory
+git -C "<path>" push -u origin <base>
+```
+
+Then:
+
+```bash
+git -C "<path>" push -u origin chore/install-factory
+(cd "<path>" && gh pr create --fill --base <base> --head chore/install-factory)
 ```
 
 Then tell the user to review and merge that pull request themselves, and wait.
