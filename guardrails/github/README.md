@@ -1,4 +1,4 @@
-# platform/github — CI guardrails for code repositories
+# guardrails/github — CI guardrails for code repositories
 
 Composite actions (`.github/actions/*`, GitHub requires them there) that a code repository
 calls from one `guardrails` job. Scripts live in `scripts/`, with tests in `tests/`.

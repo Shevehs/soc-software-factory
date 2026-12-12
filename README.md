@@ -127,7 +127,7 @@ Every commit needs the trailers (`Factory-Assisted: none` is valid); `init --com
 
 ### What the ruleset is, and what stays manual
 
-The ruleset (`platform/github/rulesets/default-branch.json`) is what actually **blocks** merging: one approval,
+The ruleset (`guardrails/github/rulesets/default-branch.json`) is what actually **blocks** merging: one approval,
 review by a code owner, approval by someone other than the last pusher, `guardrails` required, no bypass actor.
 Without it the CI only reports. Use `github-setup`, **not** *Import a ruleset* in the web interface: on a test
 repository the import silently left "Require review from Code Owners" off, which disables rule 4. Without `--apply`
@@ -173,7 +173,7 @@ The only rules imposed on a team that uses a coding agent.
 | 1. No production data in agent context | policy, covered by the settings above | **planned** |
 | 7. Approved registry for skills, sub-agents, MCP servers | `assets/STATUS.md` | **planned** |
 
-Details and known limits of each check: [platform/github/README.md](platform/github/README.md).
+Details and known limits of each check: [guardrails/github/README.md](guardrails/github/README.md).
 The Python profile: [assets/profiles/python/README.md](assets/profiles/python/README.md).
 
 ## Development

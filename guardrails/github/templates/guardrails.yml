@@ -29,11 +29,11 @@ jobs:
       # {{PROFILE_STEPS}}
       # deps: disabled by default. dependency-review needs the dependency graph and, on a private repository,
       # GitHub Advanced Security; without them the whole guardrails job fails. Uncomment where available,
-      # or swap the tool (see platform/github/README.md).
+      # or swap the tool (see guardrails/github/README.md).
       # - uses: OWNER/soc-software-factory/.github/actions/deps@<SHA>
       # sast: disabled by default. CodeQL needs code scanning, which on a private repository means GitHub Advanced
       # Security (upload fails with "Code scanning is not enabled for this repository"). Uncomment where available,
-      # or swap the tool (see platform/github/README.md). Pull requests from forks and Dependabot get a read-only
+      # or swap the tool (see guardrails/github/README.md). Pull requests from forks and Dependabot get a read-only
       # token, so the upload fails there: guard with  if: github.event.pull_request.head.repo.fork == false
       # (and no build step: interpreted languages only).
       # - uses: OWNER/soc-software-factory/.github/actions/sast@<SHA>
