@@ -14,19 +14,25 @@ sub-agents, per-tool settings and the test bench are planned and their folders a
   in security; tests validated before code). Security-team code is C3 by default.
 - **Delegation level**: D0 completion, D1 assistant, D2 supervised agent, D3 background agent (C1-C2 only),
   D4 scheduled loop (C1 only). The agent never approves or merges.
-- **Commit trailers** on every commit made with agent help:
-  `Factory-Assisted: <tool>/<D0..D4>` (or `none`), `Change-Class: C1|C2|C3`, optional `Ticket: ABC-123`.
+- **Commit trailers** on every commit: `Factory-Assisted: <tool>/<D0..D4>`, or `Factory-Assisted: none`. Agent-assisted
+  commits also carry `Change-Class: C1|C2|C3`. `Ticket: ABC-123` is optional. All of them go in the last paragraph.
 
 ## Use it in a repository (new or existing)
 
 ### Quick start: ask your coding agent
 
+Requirements: Python 3.9+, `git` with a configured identity, and for GitHub steps the CLI `gh` logged in
+(`gh auth login`) with admin rights on the repository.
+
 Clone this repository, write the setup skill for the agent you use, and run it in that agent:
 
 ```bash
-git clone <this repository> && cd soc-software-factory
-export FACTORY_HOME=$PWD      # the installed /factory skill finds the tool here
-python3 scripts/factory.py setup --harness codex     # or claude-code, copilot
+git clone https://github.com/Shevehs/soc-software-factory.git
+cd soc-software-factory
+# the installed /factory skill finds the tool through this variable
+export FACTORY_HOME="$PWD"
+# codex, claude-code or copilot
+python3 scripts/factory.py setup --harness codex
 ```
 
 | Agent | Command to run in the clone |
@@ -41,15 +47,23 @@ merges or approves, and asks before every step that publishes or changes reposit
 gets a `/factory` skill to check or update the setup later.
 
 `setup` writes the skill into your agent's own skill folder (`.claude/skills`, `.agents/skills` for Codex,
-`.github/skills`), which git ignores; the source is `assets/skills/`. The skills have not yet been run in every agent. The same steps by hand are below. Requirements: Python 3.9+, `git`, and for GitHub steps the CLI `gh` logged in
-(`gh auth login`) with admin rights on the repository.
+`.github/skills`), which git ignores; the source is `assets/skills/`. So far `factory-setup` has been run in Claude Code only. The same steps by hand are below.
 
 ### The same by command line
 
+The target must be a git repository (`git init` for a new one). Preview, then install and commit on a branch:
+
 ```bash
-python3 scripts/factory.py init --target ../my-repo --harness codex --vendor --commit --dry-run   # preview
-python3 scripts/factory.py init --target ../my-repo --harness codex --vendor --commit             # install + commit on a branch
+python3 scripts/factory.py init --target ../my-repo --harness codex --vendor --codeowner @you --commit --dry-run
 ```
+
+```bash
+python3 scripts/factory.py init --target ../my-repo --harness codex --vendor --codeowner @you --commit
+```
+
+`--commit` stops at a local commit. Push the branch and open the pull request yourself
+(`git push -u origin chore/install-factory`, then `gh pr create`), or use `--push` instead of `--commit` on the first
+run. In a repository that was empty, push `main` first.
 
 `init` installs, optionally commits on a branch (`--commit`) or pushes it and opens the pull request (`--push`),
 and prints what comes next. It refuses before writing anything if the index holds staged files, the branch name is
@@ -57,12 +71,17 @@ invalid or taken, or `--push` has no `origin`. Commits carry `Factory-Assisted: 
 `--assisted codex/D2` (or its own tool and level). In an empty repository it first creates `main`, because otherwise the first branch you
 push becomes the default branch and no pull request can be opened. It makes no network access unless you pass `--push`.
 
-After the pull request is merged:
+After the pull request is merged, create the ruleset that blocks merging, then check what is missing:
 
 ```bash
-python3 scripts/factory.py github-setup --repo OWNER/REPO --apply   # the ruleset that blocks merging
-python3 scripts/factory.py doctor --target ../my-repo --repo OWNER/REPO   # what is still missing
+python3 scripts/factory.py github-setup --repo OWNER/REPO --apply
 ```
+
+```bash
+python3 scripts/factory.py doctor --target ../my-repo --repo OWNER/REPO
+```
+
+With `--level starter`, skip `github-setup` and run `doctor` without `--repo`.
 
 | Option of `install` / `init` | Effect |
 | --- | --- |
@@ -80,6 +99,9 @@ Everything is written as files you review in the pull request. Existing files ar
 version is written next to them as `<file>.factory-new` and the command exits with code 2. `.factory/lock.json`
 records the installed version and a hash of every file: `verify` lists missing or modified files, and `update`
 rewrites only the files you did not modify.
+
+`update` keeps the options chosen at install. To change them (add a code owner, move from starter to standard),
+delete `.factory/lock.json`, run `install` again with the new options, and merge any `.factory-new` file.
 
 Without a CODEOWNERS option, write `.github/CODEOWNERS` yourself: rule 4 needs a **specific** owner (not only
 `*`) for `tests/` and, with the Python profile, for `/ruff.toml` and `/Makefile`. `doctor` tells you if it is missing.
@@ -100,7 +122,9 @@ Stays manual:
 - `deps` (dependency review) and `sast` (CodeQL) need GitHub Advanced Security on private repositories. They are
   **commented out** in the installed workflow; uncomment them where available, or use the organisation's tools.
 - Complete `AGENTS.md`.
-- With a ruleset and a single code owner, nobody can merge their own pull request: a second account is needed.
+- With a ruleset and a single code owner, that owner's own pull requests cannot be merged: nobody else can give the
+  code-owner review. Name a team or a second code owner, or have a second account author the pull requests.
+- The ruleset asks for one approval. The second, security reviewer of a C3 change is not enforced.
 
 ## What the socle enforces today
 

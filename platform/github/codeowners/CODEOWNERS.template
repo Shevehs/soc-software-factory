@@ -11,5 +11,8 @@ test_*.py               @ORG/test-owners
 
 # Guardrails and agent configuration - changes are C3 by default
 /.github/               @ORG/security-owners
+/.factory/              @ORG/security-owners
+/.gitleaks.toml         @ORG/security-owners
+/.gitleaksignore        @ORG/security-owners
 /AGENTS.md              @ORG/security-owners
 /CLAUDE.md              @ORG/security-owners

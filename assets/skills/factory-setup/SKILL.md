@@ -23,7 +23,7 @@ Ask, in one message, for what you cannot infer:
 - the GitHub repository (`OWNER/NAME`) and the code owner (`@user`, or `@org/team`);
 - how the CI reaches the factory: copy it into the repository (`--vendor`, the simplest) or pin a commit of this
   repository (default, needs this repository reachable from the target's Actions);
-- whether this is a first try: `--level starter` runs only secrets, Unicode and trailers.
+- whether this is a first try: `--level starter` runs only secrets, Unicode and trailers (no `--profile` with it).
 
 ## 2. Preview
 
@@ -42,9 +42,17 @@ explain that the new versions are in `<file>.factory-new` and must be merged by 
 
 ## 4. Publish
 
-Ask before adding `--push`: it pushes the branch and opens a pull request, and in an empty repository it also
-pushes the new `main` branch. Say so when you ask. Then tell the user to review and
-merge that pull request themselves, and wait.
+Ask before publishing. Do not run `init` again (it refuses, the branch exists): push the branch committed in step 3
+and open the pull request. In a repository that was empty, `main` exists only locally: push it first, and say so
+when you ask. Use the base branch that `init` printed.
+
+```bash
+git -C <path> push -u origin <base>                      # only if the GitHub repository was empty
+git -C <path> push -u origin chore/install-factory
+cd <path> && gh pr create --fill --base <base> --head chore/install-factory
+```
+
+Then tell the user to review and merge that pull request themselves, and wait.
 
 ## 5. After the merge
 
@@ -53,7 +61,8 @@ python3 scripts/factory.py doctor --target <path> --repo OWNER/NAME
 python3 scripts/factory.py github-setup --repo OWNER/NAME
 ```
 
-The second command only compares. Explain what `--apply` would change (the rules that block merging; with a
-single code owner nobody can merge their own pull request) and run it only after an explicit yes.
+With `--level starter`, skip `github-setup` and run `doctor` without `--repo`.
+Otherwise: the second command only compares. Explain what `--apply` would change (the rules that block merging; with a
+single code owner, pull requests authored by that owner cannot be merged) and run it only after an explicit yes.
 Finish with `doctor` again and list what stays manual: the `TODO` sections of `AGENTS.md`, the owners and teams,
 and `deps` / `sast`, which need GitHub Advanced Security on private repositories.

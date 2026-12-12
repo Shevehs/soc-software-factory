@@ -13,8 +13,12 @@ Install: `python3 scripts/factory.py install --profile python [--scaffold mypkg]
 - **Existing repository**: the CI lints only the files changed by the pull request (`scope: changed`), so
   legacy code does not block every PR. Folders are never moved.
 - **New repository**: `--scaffold` creates the layout and CI lints everything (`scope: all`).
+- `make check` needs ruff installed locally, lints the whole repository (CI lints only changed files on an existing
+  repository) and needs a `tests/` directory. An existing `ruff.toml` or `Makefile` is kept, and the new version is
+  written as `.factory-new`.
 - `ruff.toml` and `Makefile` are listed as protected files: a PR that changes them needs a specific CODEOWNERS owner.
 - Tool: ruff (lint and format), pinned in the workflow. Replace it with the organisation's tool by editing
-  `.github/actions/lint-python/action.yml` and the Makefile; the interface (`make check`) stays the same.
+  `lint-python/action.yml` (in `.github/factory/actions/` of the target with `--vendor`, otherwise in the factory)
+  and the Makefile; the interface (`make check`) stays the same.
 
 Source files end in `.tmpl` so tools do not parse unrendered templates; `__PACKAGE__` in a path is replaced by the package name.

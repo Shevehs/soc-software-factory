@@ -6,3 +6,5 @@ observation) -> Standard (validated by the cross-team group) -> Retired.
 | Asset | Type | Status | Evidence | Teams |
 | --- | --- | --- | --- | --- |
 | _none yet_ | | | | |
+
+The `factory-setup` and `factory` skills are not registered yet.

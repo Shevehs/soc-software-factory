@@ -682,6 +682,18 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertTrue(any("check_unicode.py" in line for line in lines))
 
+    def test_every_file_that_decides_the_checks_needs_an_owner(self):
+        self.install("--codeowner", "@alice")
+        owners = self.target / ".github/CODEOWNERS"
+        self.assertEqual(self.doctor()[0], 0)
+        for gone in ("/.factory/", "/.github/"):
+            text = owners.read_text()
+            owners.write_text("\n".join(x for x in text.split("\n") if not x.startswith(gone)))
+            rc, lines = self.doctor()
+            self.assertEqual(rc, 1, gone)
+            self.assertTrue(any("no specific CODEOWNERS owner" in line for line in lines), gone)
+            owners.write_text(text)
+
     def test_starter_workflow_has_least_privilege(self):
         self.install("--level", "starter")
         text = (self.target / ".github/workflows/guardrails.yml").read_text()
@@ -855,12 +867,24 @@ class VendorLintTests(unittest.TestCase):
             proc = subprocess.run([ruff, *args], cwd=str(target), capture_output=True, text=True)
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
+    @unittest.skipUnless(shutil.which(os.environ.get("RUFF", "ruff")), "ruff not available")
+    def test_files_passed_by_name_are_excluded_too(self):
+        """An existing repository lints the changed files by name, which includes the copied scripts."""
+        target = self.install("--vendor")
+        ruff = shutil.which(os.environ.get("RUFF", "ruff"))
+        files = sorted(str(p.relative_to(target)) for p in (target / ".github/scripts").glob("*.py"))
+        self.assertTrue(files)
+        for args in (["check"], ["format", "--check"]):
+            proc = subprocess.run([ruff, *args, *files], cwd=str(target), capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+
 
 class SecretScanScopeTests(unittest.TestCase):
     def log_opts(self):
         text = (factory.ROOT / ".github/actions/secrets/action.yml").read_text()
-        self.assertIn("--redact", text)  # values never reach the CI log
-        self.assertIn("--verbose", text)  # but the file and commit do
+        command = next(line for line in text.splitlines() if "ghcr.io/gitleaks/" in line)
+        self.assertIn("--redact", command)  # values never reach the CI log
+        self.assertIn("--verbose", command)  # but the file and commit do
         return re.search(r'--log-opts="([^"]+)"', text).group(1).split()
 
     def test_history_of_head_only_not_every_branch(self):
@@ -886,6 +910,15 @@ class SecretScanScopeTests(unittest.TestCase):
             commit("mine")
             seen = git("log", "--format=%s", *self.log_opts()).stdout.split()
         self.assertEqual(sorted(seen), ["base", "mine"])
+
+
+class RulesetConditionTests(unittest.TestCase):
+    def test_an_excluded_branch_is_drift(self):
+        wanted = json.loads((factory.ROOT / factory.RULESET_PATH).read_text())
+        actual = json.loads(json.dumps(wanted))
+        self.assertEqual(factory.ruleset_drift(wanted, actual), [])
+        actual["conditions"]["ref_name"]["exclude"] = ["refs/heads/main"]
+        self.assertTrue(any("conditions" in line for line in factory.ruleset_drift(wanted, actual)))
 
 
 class SkillTests(unittest.TestCase):
