@@ -39,7 +39,8 @@ Show the preview. After a yes, run it without `--dry-run`. If the workflow calls
 commit (no `.github/factory/` folder), add `--sha <commit of the command>`. Never add `--allow-downgrade` without an
 explicit yes. Commit on a branch with these two lines together in the last paragraph of the message,
 `Factory-Assisted: <tool>/D2` and `Change-Class: C3`, and tell the user to open a pull request. Files the user modified
-get a `<file>.factory-new` copy to merge by hand.
+get a `<file>.factory-new` copy to merge by hand. When the user has merged one and wants their version kept, delete
+the `.factory-new` file and run `soc-factory update --keep <file>`.
 
 ## Ruleset
 

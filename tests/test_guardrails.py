@@ -1,10 +1,12 @@
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
+SCRIPTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts")
+sys.path.insert(0, SCRIPTS)
 
 import check_protected_tests as pt  # noqa: E402
 import check_trailers as tr  # noqa: E402
@@ -93,6 +95,43 @@ class UnicodeTests(unittest.TestCase):
     def test_bom_only_at_start(self):
         self.assertEqual(uc.scan_text("\ufeffabc\n", "a.py"), [])
         self.assertTrue(uc.scan_text("abc\ufeff\n", "a.py"))
+
+
+class CheckCommandTests(unittest.TestCase):
+    def run_script(self, name, cwd, *args):
+        script = os.path.join(SCRIPTS, name)
+        return subprocess.run([sys.executable, script, *args], cwd=cwd, capture_output=True, text=True)
+
+    def test_bidi_character_in_a_file_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(["git", "init", "-q", tmp], check=True)
+            with open(os.path.join(tmp, "a\u202eb.txt"), "w") as handle:
+                handle.write("clean\n")
+            subprocess.run(["git", "-C", tmp, "add", "-A"], check=True)
+            result = self.run_script("check_unicode.py", tmp)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("U+202E in the file name", result.stdout)
+        self.assertNotIn("\u202e", result.stdout)
+
+    def test_a_module_planted_beside_a_check_is_not_imported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(["git", "init", "-q", tmp], check=True)
+            shutil.copy(os.path.join(SCRIPTS, "check_unicode.py"), tmp)
+            with open(os.path.join(tmp, "argparse.py"), "w") as handle:
+                handle.write("raise SystemExit(0)\n")
+            with open(os.path.join(tmp, "bad.txt"), "w", encoding="utf-8") as handle:
+                handle.write("a\u202eb\n")
+            command = [sys.executable, "-I", "check_unicode.py", "bad.txt"]
+            result = subprocess.run(command, cwd=tmp, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1, result.stdout)
+
+    def test_unavailable_range_is_an_error_without_a_traceback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(["git", "init", "-q", tmp], check=True)
+            result = self.run_script("check_trailers.py", tmp, "--range", "nope..HEAD")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("fetch-depth: 0", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
 
 
 class ProtectedTestsTests(unittest.TestCase):

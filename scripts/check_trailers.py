@@ -93,12 +93,17 @@ def check_message(message, require=False):
 
 
 def commits_in_range(rev_range):
-    out = subprocess.run(
+    result = subprocess.run(
         ["git", "log", "--no-merges", "--format=%H%x1f%B%x1e", rev_range, "--"],
-        check=True,
         capture_output=True,
         text=True,
-    ).stdout
+    )
+    if result.returncode != 0:
+        raise SystemExit(
+            "error: cannot list commits of %s (shallow checkout? use fetch-depth: 0): %s"
+            % (rev_range, result.stderr.strip())
+        )
+    out = result.stdout
     commits = []
     for chunk in out.split("\x1e"):
         chunk = chunk.strip("\n")

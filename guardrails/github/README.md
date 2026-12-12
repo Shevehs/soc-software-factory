@@ -48,6 +48,9 @@ default install copies the actions and scripts into the repository. When it is n
 
 ## Known limits
 
+- `soc-factory doctor` accepts only switching on `deps` and `sast` (and their `languages`) in the installed workflow.
+  The other edits this page suggests (fork guard, pinning third-party actions, another tool in an `action.yml`) make
+  it fail: there is no way yet to accept a reviewed variant.
 - Fork and Dependabot pull requests get a read-only token: the CodeQL upload of `sast` fails there.
   Guard it with `github.event.pull_request.head.repo.fork == false`. `sast` has no build step,
   so compiled languages are not supported as is.

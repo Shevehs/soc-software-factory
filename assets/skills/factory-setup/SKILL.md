@@ -39,10 +39,14 @@ Show the list of files it would create. Ask whether to continue.
 Run the same command without `--dry-run` and with `--commit --assisted <harness>/D2` (the commit trailer records
 that an agent made it, with change class C3). If the exit code is 2, files already existed:
 explain that the new versions are in `<file>.factory-new` and must be merged by hand. In that case nothing was
-committed and no branch exists: after the merge, commit yourself, then go on with step 4. First note the base branch
+committed and no branch exists: after the merge, delete each `.factory-new` file, run
+`python3 scripts/factory.py update --target "<path>" --keep <file>` for each file merged (not the workflow or a copied
+check: take the factory's version of those), commit yourself, then go on with
+step 4. First note the base branch
 (`git -C "<path>" branch --show-current`); `<base>` in step 4 is that branch. In a repository with no commit, create it:
 `git -C "<path>" symbolic-ref HEAD refs/heads/main`, then
-`git -C "<path>" commit --allow-empty -m "chore: initial commit" -m "Factory-Assisted: none"`.
+`git -C "<path>" commit --allow-empty -m "chore: initial commit" -m "Factory-Assisted: <harness>/D2
+Change-Class: C3"`.
 
 ```bash
 git -C "<path>" checkout -b chore/install-factory

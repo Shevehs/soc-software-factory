@@ -22,4 +22,4 @@ runs:
       run: |
         flags=()
         [ "$REQUIRE" = "true" ] && flags+=(--require)
-        python3 "$SCRIPT" --range "$BASE..$HEAD" "${flags[@]}"
+        python3 -I "$SCRIPT" --range "$BASE..$HEAD" "${flags[@]}"
