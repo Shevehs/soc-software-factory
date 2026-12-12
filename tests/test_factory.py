@@ -15,7 +15,6 @@ from pathlib import Path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
 
 import check_protected_tests as pt  # noqa: E402
-
 import factory  # noqa: E402
 
 SHA1 = "a" * 40
