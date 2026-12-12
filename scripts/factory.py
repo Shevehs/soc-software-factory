@@ -6,7 +6,7 @@
     factory.py verify  --target ../repo
     factory.py update  --target ../repo [--sha <new commit>]
     factory.py setup   --harness codex
-    factory.py init    --target ../repo --harness codex [--commit] [--push]
+    factory.py init    --target ../repo --harness codex [--commit|--push --assisted none]
     factory.py doctor  --target ../repo [--repo OWNER/NAME]
     factory.py github-setup --repo OWNER/NAME [--apply]
 
@@ -33,6 +33,7 @@ HERE = Path(__file__).resolve().parent
 PACKAGED = (HERE / "data" / "VERSION").is_file()  # installed as `soc-factory`, not run from a clone
 ROOT = HERE / "data" if PACKAGED else HERE.parent
 LOCK_PATH = ".factory/lock.json"
+WORKFLOW_PATH = ".github/workflows/guardrails.yml"
 LOCK_SCHEMA = 1  # raise when a lock file can no longer be understood by older commands
 VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)(-dev)?$")
 TOOLS = ("claude-code", "codex", "copilot")
@@ -76,10 +77,15 @@ def check_dest(target, rel):
     repository's author planted (dangling links included).
     """
     path = target
-    for part in Path(rel).parts:
+    parts = Path(rel).parts
+    for index, part in enumerate(parts, 1):
         path = path / part
         if os.path.islink(path):
             raise FactoryError("refusing to write through symlink: %s" % rel)
+        if index < len(parts) and os.path.exists(path) and not os.path.isdir(path):
+            raise FactoryError("cannot create %s: %s is not a directory" % (rel, part))
+        if index == len(parts) and os.path.isdir(path):
+            raise FactoryError("cannot write %s: it is a directory" % rel)
     root = os.path.realpath(target)
     if os.path.commonpath([os.path.realpath(path), root]) != root:
         raise FactoryError("destination escapes the target: %s" % rel)
@@ -308,7 +314,7 @@ def render(params):
             lambda m: action_ref(params, m.group(1)),
             workflow,
         )
-        files[".github/workflows/guardrails.yml"] = finish_workflow(workflow, params)
+        files[WORKFLOW_PATH] = finish_workflow(workflow, params)
         if params.get("vendor"):
             files.update(vendor_files(params))
     if params.get("codeowners_org") or params.get("codeowner"):
@@ -361,6 +367,66 @@ def codeowners_text(params, tool):
     return text.replace("@ORG/", "@%s/" % params["codeowners_org"])
 
 
+def is_check_file(rel):
+    """True for the installed files that decide what the CI checks: the workflow and the copied checks."""
+    return rel == WORKFLOW_PATH or rel.startswith((".github/factory/", VENDOR_SCRIPTS + "/"))
+
+
+def significant_lines(text):
+    """Workflow lines that matter: no blank or comment-only lines, any CodeQL `languages` value."""
+    lines = []
+    for line in re.split(r"\r\n|\r|\n", text):  # YAML's line breaks; splitlines() knows more
+        line = line.rstrip(" \t")  # YAML's white space; other blanks are content
+        if not line or line.lstrip(" \t").startswith("#"):
+            continue
+        lines.append(re.sub(r"^(\s*languages:)\s*[A-Za-z, -]+?(\s+#.*)?$", r"\1 *", line))
+    return lines
+
+
+def enable_step(text, name):
+    """The shipped workflow with its commented-out `deps` or `sast` step switched on."""
+    out, inside = [], False
+    for line in text.split("\n"):
+        body = line.lstrip()
+        if body.startswith("# - uses:") and re.search(r"/%s(@|$)" % name, body):
+            inside = True
+        elif inside and not body.startswith("#   "):
+            inside = False
+        out.append(line.replace("# ", "", 1) if inside else line)
+    return "\n".join(out)
+
+
+def workflow_state(found, shipped):
+    """Compare a workflow with the shipped one: "same", "optional-trailers" or "different".
+
+    "same" allows what the shipped file invites: switching on the deps and sast steps. Turning
+    `require` off for the trailers is documented too, but it weakens rule 8, so it is named apart.
+    """
+    variants = [shipped]
+    for name in ("deps", "sast"):
+        variants += [enable_step(text, name) for text in variants]
+    lines = significant_lines(found)
+    if any(lines == significant_lines(text) for text in variants):
+        return "same"
+    relaxed = [text.replace('require: "true"', 'require: "false"') for text in variants]
+    if any(lines == significant_lines(text) for text in relaxed):
+        return "optional-trailers"
+    return "different"
+
+
+def check_file_state(path, rel, shipped):
+    """State of one check file on disk, against the content this factory ships."""
+    linked = any(os.path.islink(p) for p in (path, *list(path.parents)[: len(Path(rel).parts) - 1]))
+    if linked or not path.is_file():
+        return "different"
+    found = path.read_bytes().replace(b"\r\n", b"\n")
+    if found == shipped.encode("utf-8"):
+        return "same"
+    if rel == WORKFLOW_PATH:
+        return workflow_state(found.decode("utf-8", "replace"), shipped)
+    return "different"
+
+
 def load_lock(target):
     """Read and validate the lock file; None when absent, FactoryError when malformed."""
     path = target / LOCK_PATH
@@ -398,8 +464,6 @@ def version_key(text):
 
 def save_lock(target, params, locked):
     check_dest(target, LOCK_PATH)
-    path = target / LOCK_PATH
-    path.parent.mkdir(parents=True, exist_ok=True)
     data = {
         "schema": LOCK_SCHEMA,
         "factory_version": read_source("VERSION").strip(),
@@ -407,7 +471,7 @@ def save_lock(target, params, locked):
         "params": params,
         "files": locked,
     }
-    path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    write(target, LOCK_PATH, json.dumps(data, indent=2, sort_keys=True) + "\n", False)
 
 
 def write(target, rel, content, dry_run):
@@ -610,7 +674,15 @@ def cmd_update(args, log=print):
     files = render(params)
     for warning in checkout_warnings(params):
         log(warning)
-    locked, conflicts = sync(target, files, lock["files"], args.dry_run, log, restore=args.restore)
+    previous = dict(lock["files"])
+    for rel in args.keep or []:
+        path = target / rel
+        if rel not in files or os.path.islink(path) or not path.is_file():
+            raise FactoryError("--keep %s: not a file this factory installs, or it is missing" % clean(rel))
+        if is_check_file(rel) and check_file_state(path, rel, files[rel]) == "different":
+            raise FactoryError("--keep %s: doctor does not accept an edited check" % clean(rel))
+        previous[rel] = digest(files[rel])  # your version stands until the factory's file changes
+    locked, conflicts = sync(target, files, previous, args.dry_run, log, restore=args.restore)
     if not args.dry_run:
         save_lock(target, params, locked)
     return 2 if conflicts else 0
@@ -627,13 +699,13 @@ def cmd_verify(args, log=print):
         path = target / rel
         if os.path.islink(path) or not path.is_file():
             drift += 1
-            log("missing  %s" % rel)
+            log("missing  %s" % clean(rel))
         elif file_digest(path) != expected:
             drift += 1
-            log("modified %s" % rel)
+            log("modified %s" % clean(rel))
         else:
-            log("ok       %s" % rel)
-    log("factory %s (source %s)" % (lock["factory_version"], lock["source_ref"]))
+            log("ok       %s" % clean(rel))
+    log("factory %s (source %s)" % (clean(lock["factory_version"]), clean(lock["source_ref"])))
     return 1 if drift else 0
 
 
@@ -683,6 +755,17 @@ def gh_api(args, body=None):
     return json.loads(proc.stdout) if proc.stdout.strip() else None
 
 
+def list_rulesets(repo):
+    """Every ruleset of the repository: GitHub returns them one page at a time."""
+    found, page = [], 1
+    while True:
+        batch = gh_api(["repos/%s/rulesets?per_page=100&page=%d" % (repo, page)]) or []
+        found += batch
+        if len(batch) < 100:
+            return found
+        page += 1
+
+
 def covers(wanted, found):
     """True when `found` contains everything in `wanted` (extra keys and list items are fine)."""
     if isinstance(wanted, dict):
@@ -725,7 +808,7 @@ def cmd_github_setup(args, log=print):
     base = "repos/%s/rulesets" % repo
 
     def current():
-        for item in gh_api([base]) or []:
+        for item in list_rulesets(repo):
             if item.get("name") == wanted["name"]:
                 return gh_api(["%s/%s" % (base, item["id"])])
         return None
@@ -832,7 +915,7 @@ def print_commit_steps(args, target, message, log):
         log("     git -C %s symbolic-ref HEAD refs/heads/main" % quoted)
         log(
             "     git -C %s commit --allow-empty -m %s -m %s"
-            % (quoted, shlex.quote("chore: initial commit"), shlex.quote("Factory-Assisted: none"))
+            % (quoted, shlex.quote("chore: initial commit"), shlex.quote(message[-1]))
         )
     paths = [LOCK_PATH, *sorted(load_lock(target)["files"])]
     log("     git -C %s checkout -b %s" % (quoted, shlex.quote(args.branch)))
@@ -848,7 +931,14 @@ def cmd_init(args, log=print):
     name is invalid or taken, or --push has no origin. In an empty repository, an initial commit creates
     `main` first, and --push publishes that `main` too (else the first branch pushed becomes the default).
     """
-    trailers = init_trailers(args.assisted)
+    if args.assisted is not None:
+        trailers = init_trailers(args.assisted)
+    elif args.commit or args.push:
+        raise FactoryError(
+            "--assisted is required with --commit and --push: `none` if no agent helped, else <tool>/D0..D2"
+        )
+    else:  # printed commands only: a placeholder the trailer check rejects until it is filled in
+        trailers = ["Factory-Assisted: TOOL/Dn"]
     target = target_dir(args.target)
     if args.target is None:
         log("target: %s" % clean(target))
@@ -859,7 +949,9 @@ def cmd_init(args, log=print):
     rc = cmd_install(args, log)
     if args.dry_run or rc != 0:
         if rc == 2:
-            log("conflicts: merge the .factory-new files by hand, then commit")
+            log("conflicts: merge each .factory-new file by hand and delete it, then run")
+            log("  %s update --target %s --keep <file>" % (cli(), shlex.quote(args.target)))
+            log("for each, and commit. For the workflow and copied checks, take the factory's version")
         return rc
     remote, has_origin = None, False
     if (target / ".git").exists():
@@ -886,8 +978,7 @@ def cmd_init(args, log=print):
                 "--allow-empty",
                 "-m",
                 "chore: initial commit",
-                "-m",
-                "Factory-Assisted: none",
+                *message[2:],
             )
             created_base = True
         base = git(target, "rev-parse", "--abbrev-ref", "HEAD")
@@ -920,6 +1011,9 @@ def cmd_init(args, log=print):
             log(proc.stdout.strip())
     else:
         base, push_base = print_commit_steps(args, target, message, log)
+        if args.assisted is None:
+            log("     replace TOOL/Dn with none, or with your agent and level (codex/D2) and, on the next")
+            log("     line of the same -m, Change-Class: C3")
     log("next:")
     if not args.push:
         quoted = shlex.quote(args.target)
@@ -1002,7 +1096,7 @@ def cmd_doctor(args, log=print):
     changed = [
         rel
         for rel, digest_ in sorted(lock["files"].items())
-        if (target / rel).is_file() and file_digest(target / rel) != digest_
+        if not is_check_file(rel) and (target / rel).is_file() and file_digest(target / rel) != digest_
     ]
     if drift:
         report(
@@ -1016,9 +1110,58 @@ def cmd_doctor(args, log=print):
         )
     if changed:
         report("WARN", "locally modified: %s" % ", ".join(changed), "expected if you edited them on purpose")
+    try:
+        older = version_key(lock["factory_version"]) > version_key(read_source("VERSION").strip())
+    except FactoryError:
+        older = True
+    if older:
+        report(
+            "FAIL", "installed by a newer or unknown factory version", "upgrade this command, then run again"
+        )
+    if params.get("no_ci") and any(os.path.lexists(target / n) for n in (WORKFLOW_PATH, ".github/factory")):
+        report("FAIL", "%s says no CI, but guardrail files are present" % LOCK_PATH, "review the lock file")
+    if not params.get("no_ci") and not params.get("vendor"):
+        report(
+            "WARN",
+            "the workflow calls %s@%s: check that this is your factory"
+            % (params.get("factory_repo"), params.get("sha")),
+        )
+    try:
+        shipped = render(params)
+    except (FactoryError, KeyError, TypeError, AttributeError, OSError) as exc:
+        shipped = {}
+        report("FAIL", "cannot rebuild the installed files from %s (%s)" % (LOCK_PATH, exc))
+    # against what this command ships, not the lock: a pull request can edit both a check and its digest
+    states = {
+        rel: check_file_state(target / rel, rel, text) for rel, text in shipped.items() if is_check_file(rel)
+    }
+    different = sorted(rel for rel, state in states.items() if state == "different")
+    if different:
+        report(
+            "FAIL",
+            "checks differ from what this factory ships: %s" % ", ".join(different),
+            "run: %s update --target %s; if a file was edited, delete it first and add --restore"
+            % (cli(), shlex.quote(str(target))),
+        )
+    elif states:
+        report("ok", "workflow and checks match what this factory ships")
+    if "optional-trailers" in states.values():
+        report("WARN", "the workflow does not require trailers on every commit (rule 8)")
+    every = sorted(set(shipped) | set(lock["files"]))
+    unmerged = [rel + ".factory-new" for rel in every if os.path.lexists(target / (rel + ".factory-new"))]
+    if unmerged:
+        report("FAIL", "unresolved conflicts: %s" % ", ".join(unmerged), "merge each by hand, then delete it")
+    untracked = sorted(rel for rel in shipped if rel not in lock["files"] and not is_check_file(rel))
+    if untracked:
+        report(
+            "FAIL",
+            "never installed by the factory: %s" % ", ".join(untracked),
+            "run: %s update --target %s; to keep your own version add --keep PATH"
+            % (cli(), shlex.quote(str(target))),
+        )
     if params.get("no_ci"):
         report("WARN", "installed with --no-ci: nothing runs the guardrails")
-    elif not (target / ".github/workflows/guardrails.yml").is_file():
+    elif not (target / WORKFLOW_PATH).is_file():
         report(
             "FAIL",
             "no .github/workflows/guardrails.yml",
@@ -1068,7 +1211,7 @@ def cmd_doctor(args, log=print):
                 owners_file.relative_to(target).as_posix(),
             ]
             if params.get("vendor"):
-                paths += [n for n in lock["files"] if n.startswith((".github/factory/", ".github/scripts/"))]
+                paths += [n for n in shipped if is_check_file(n) and n != WORKFLOW_PATH]
             missing = [p.lstrip("/") for p in paths if not owners_for(p.lstrip("/"), rules)]
             if missing:
                 report(
@@ -1084,11 +1227,7 @@ def cmd_doctor(args, log=print):
         try:
             wanted = json.loads(read_source(RULESET_PATH))
             found = next(
-                (
-                    r
-                    for r in gh_api(["repos/%s/rulesets" % args.repo]) or []
-                    if r.get("name") == wanted["name"]
-                ),
+                (r for r in list_rulesets(args.repo) if r.get("name") == wanted["name"]),
                 None,
             )
             if found is None:
@@ -1208,6 +1347,12 @@ def build_parser():
         "--allow-downgrade", action="store_true", help="write over files installed by a newer factory"
     )
     update.add_argument("--restore", action="store_true", help="recreate installed files that were deleted")
+    update.add_argument(
+        "--keep",
+        action="append",
+        metavar="PATH",
+        help="keep your version of this file: no conflict until the factory's version changes (repeatable)",
+    )
     update.set_defaults(func=cmd_update)
 
     upgrade = sub.add_parser("upgrade", help="reinstall this command at a newer commit of the factory")
@@ -1233,9 +1378,9 @@ def build_parser():
     )
     init.add_argument(
         "--assisted",
-        default="none",
         metavar="TOOL/Dn",
-        help="Factory-Assisted trailer of the commits (default: none; an agent passes e.g. codex/D2)",
+        help="Factory-Assisted trailer of the commits, required with --commit and --push: "
+        "`none` if no agent helped, else e.g. codex/D2",
     )
     init.add_argument("--branch", default="chore/install-factory", help="branch name (default: %(default)s)")
     init.set_defaults(func=cmd_init)

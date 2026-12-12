@@ -6,4 +6,4 @@ runs:
     - shell: bash
       env:
         SCRIPT: ${{ github.action_path }}/../../../scripts/check_unicode.py
-      run: python3 "$SCRIPT"
+      run: python3 -I "$SCRIPT"

@@ -2,8 +2,8 @@
 """Fail on invisible or bidirectional Unicode in tracked text files (socle rule 3).
 
 Flags zero-width characters, bidi controls (Trojan Source), line separators, Unicode tag
-characters and variation-selector supplements. ZWJ (U+200D) and VS16 (U+FE0F)
-are tolerated in .md/.txt files only, for emoji. A BOM at offset 0 is allowed.
+characters and variation-selector supplements, in file contents and in file names. ZWJ (U+200D)
+and VS16 (U+FE0F) are tolerated in .md/.txt files only, for emoji. A BOM at offset 0 is allowed.
 
 Known limit: homoglyphs (visible look-alike letters) are not detected.
 """
@@ -128,6 +128,9 @@ def main(argv=None):
 
     failed = False
     for path in args.files or tracked_files():
+        for _, _, cp in scan_text("x" + path, path):  # names too; the "x" means no BOM is allowed
+            failed = True
+            print("ERROR %s: invisible/bidi character U+%04X in the file name" % (ascii(path), cp))
         if os.path.isdir(path) or os.path.islink(path):  # submodule entries, symlinks
             continue
         try:

@@ -27,7 +27,7 @@ runs:
         HEAD: ${{ inputs.head }}
         INDEX_URL: ${{ inputs.index-url }}
       run: |
-        python3 -m venv "$RUNNER_TEMP/ruff-venv"
+        python3 -I -m venv "$RUNNER_TEMP/ruff-venv"
         index_args=()
         if [ -n "$INDEX_URL" ]; then index_args=(--index-url "$INDEX_URL"); fi
         "$RUNNER_TEMP/ruff-venv/bin/pip" install --quiet "${index_args[@]}" "ruff==${RUFF_VERSION}"

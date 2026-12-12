@@ -54,12 +54,13 @@ request can also edit the workflow that calls the pinned actions.
 
 ### Life of an installed repository
 
-The first two points come with the package; the others can reach installed repositories later:
+The first point and the version check of `update` come with the package; the others can reach installed repositories
+later:
 
 - The command takes its version and commit from build metadata, never from the git repository that
   happens to surround it. The lock file gets a schema number.
-- `update` removes retired files when unmodified (the old `factory` skill), and reports them otherwise.
 - `update` refuses to go back to an older version unless asked explicitly.
+- `update` removes retired files when unmodified (the old `factory` skill), and reports them otherwise.
 - Profile, code owner, level and the list of agents can be changed without deleting the lock file.
 - Upgrading takes two steps. `soc-factory upgrade` reinstalls the command at a commit (the one
   given with `--to`, otherwise the head of the default branch, which it prints), because

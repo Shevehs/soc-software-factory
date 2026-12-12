@@ -22,4 +22,4 @@ runs:
       run: |
         args=()
         for pattern in $PROTECT; do args+=(--protect "$pattern"); done
-        python3 "$SCRIPT" --base "$BASE" --head "$HEAD" "${args[@]}"
+        python3 -I "$SCRIPT" --base "$BASE" --head "$HEAD" "${args[@]}"

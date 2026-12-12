@@ -7,8 +7,7 @@ details.
 
 `init` installs, optionally commits on a branch (`--commit`) or pushes it and opens the pull request (`--push`),
 and prints what comes next. With `--commit` or `--push`, it refuses before writing anything if the index holds staged files, the branch name is
-invalid or taken, or `--push` has no `origin`. Commits carry `Factory-Assisted: none`; an agent passes
-`--assisted codex/D2` (or its own tool and level). In an empty repository it first creates `main`, because otherwise the first branch you
+invalid or taken, or `--push` has no `origin`. Both need `--assisted`: `none` if no agent helped, else the agent and its level (`codex/D2`). In an empty repository it first creates `main`, because otherwise the first branch you
 push becomes the default branch and no pull request can be opened. It makes no network access unless you pass `--push`.
 
 ## Options
@@ -34,6 +33,23 @@ Everything is written as files you review in the pull request. Existing files ar
 version is written next to them as `<file>.factory-new` and the command exits with code 2. `.factory/lock.json`
 records the installed version and a hash of every file: `verify` lists missing or modified files, and `update`
 rewrites only the files you did not modify.
+
+To keep your own version of a file (your `AGENTS.md`, your CODEOWNERS), merge what you want from the `.factory-new`
+file, delete it, then run `soc-factory update --keep AGENTS.md`. There is no conflict again until the factory's version
+of it changes. `verify` still lists it as modified and `doctor` warns, because it differs from the factory's file.
+
+## What `doctor` fails on
+
+- The workflow or a copied check differs from what the installed command ships. This does not rely on the lock file,
+  which a pull request could edit together with the check. Switching on the `deps` and `sast` steps, and choosing the
+  CodeQL `languages`, are accepted; `require: "false"` for the trailers is a warning. Every other edit fails, including
+  ones [guardrails/github](../guardrails/github/README.md) describes (a guard on forks, another runner, actions pinned
+  by SHA, another tool): there is no way yet to accept them. Put your own CI steps in another workflow. After `soc-factory upgrade`, run `soc-factory update` if the checks changed.
+- A `.factory-new` file is left, a file of the factory was never installed, or an installed file is missing.
+- A protected path has no specific code owner.
+
+It trusts the options recorded in the lock file (level, profile, pinned repository and commit, no CI, code owner):
+a pull request that changes them changes what is compared, so keep an owner on `/.factory/`. `doctor` runs on a workstation: it is not a CI check.
 
 ## Updating a repository
 

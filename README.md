@@ -63,13 +63,14 @@ Run the commands inside the target repository (`git init` for a new one), or nam
 Preview, then install and commit on a branch:
 
 ```bash
-soc-factory init --harness codex --codeowner @you --commit --dry-run
+soc-factory init --harness codex --codeowner @you --commit --assisted none --dry-run
 ```
 
 ```bash
-soc-factory init --harness codex --codeowner @you --commit
+soc-factory init --harness codex --codeowner @you --commit --assisted none
 ```
 
+`--assisted` declares in the commit who wrote it: `none` if no agent helped, or the agent and its level (`codex/D2`).
 `--commit` stops at a local commit. Push the branch and open the pull request yourself
 (`git push -u origin chore/install-factory`, then `gh pr create`), or use `--push` instead of `--commit` on the first
 run. In a repository that was empty, push `main` first. The command prints these next steps.

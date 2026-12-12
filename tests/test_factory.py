@@ -659,7 +659,7 @@ class FakeGitHub:
                     (rule.get("parameters") or {}).pop(key, None)
             self.ruleset = dict(stored, id=7)
             return self.ruleset
-        if args[0].endswith("/rulesets"):
+        if args[0].split("?")[0].endswith("/rulesets"):
             return [] if self.ruleset is None else [{"id": 7, "name": self.ruleset["name"]}]
         return self.ruleset
 
@@ -698,6 +698,18 @@ class GithubSetupTests(unittest.TestCase):
         rc, _ = self.setup(fake, "--apply")
         self.assertEqual(rc, 0)
         self.assertEqual(fake.writes, [])
+
+    def test_a_ruleset_on_a_later_page_is_found(self):
+        stored = FakeGitHub(self.wanted)
+
+        def paged(args, body=None):
+            if args[0].endswith("&page=1"):
+                return [{"id": i, "name": "other"} for i in range(100)]
+            return stored(args, body)
+
+        rc, lines = self.setup(paged, "--apply")
+        self.assertEqual(rc, 0, lines)
+        self.assertEqual(stored.writes, [])
 
     def test_code_owner_review_switched_off_is_reported_and_fixed(self):
         stored = json.loads(json.dumps(self.wanted))
@@ -888,6 +900,8 @@ class InitTests(unittest.TestCase):
         return factory.git(self.target, *args)
 
     def init(self, *extra):
+        if {"--commit", "--push"} & set(extra) and "--assisted" not in extra:
+            extra = (*extra, "--assisted", "none")
         return run("init", "--harness", "codex", "--target", str(self.target), "--vendor", *extra)
 
     def test_without_commit_it_installs_and_prints_the_next_steps(self):
@@ -924,7 +938,7 @@ class InitTests(unittest.TestCase):
         self.assertEqual(rc, 0)
         text = "\n".join(lines)
         self.assertNotIn("re-run with --commit", text)
-        for needle in ("checkout -b chore/install-factory", "Factory-Assisted: none", "push -u origin"):
+        for needle in ("checkout -b chore/install-factory", "Factory-Assisted: TOOL/Dn", "push -u origin"):
             self.assertIn(needle, text)
 
     def follow(self, lines, remote):
@@ -948,7 +962,8 @@ class InitTests(unittest.TestCase):
                 target.mkdir()
                 factory.git(Path(tmp), "init", "-q", "--bare", str(remote))
                 factory.git(target, "init", "-q")
-                rc, lines = run("init", "--harness", "codex", "--target", str(target), "--vendor", *extra)
+                flags = (*extra, "--assisted", "none")
+                rc, lines = run("init", "--harness", "codex", "--target", str(target), "--vendor", *flags)
                 self.assertEqual(rc, 0)
                 self.assertEqual(self.follow(lines, str(remote)), ["main", "chore/install-factory"], extra)
                 self.assertEqual(factory.git(remote, "log", "--format=%s", "main"), "chore: initial commit")
@@ -1021,7 +1036,8 @@ class InitTests(unittest.TestCase):
         (Path(other.name) / "secret.txt").write_text("x\n")
         factory.git(Path(other.name), "add", "secret.txt")
         with self.assertRaises(factory.FactoryError):
-            run("init", "--harness", "codex", "--target", other.name, "--vendor", "--commit")
+            flags = ("--vendor", "--commit", "--assisted", "none")
+            run("init", "--harness", "codex", "--target", other.name, *flags)
 
     def test_invalid_or_taken_branch_is_refused_before_anything_is_written(self):
         self.git("init", "-q", "-b", "main")
@@ -1070,6 +1086,192 @@ class InitTests(unittest.TestCase):
         self.assertEqual(
             sorted(heads.split()), ["chore/install-factory", "main"]
         )  # empty repo: main pushed too
+
+
+class DriftTests(unittest.TestCase):
+    """doctor fails on what would leave a repository unprotected while looking installed."""
+
+    WORKFLOW = ".github/workflows/guardrails.yml"
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.target = Path(self._tmp.name)
+        self.addCleanup(self._tmp.cleanup)
+
+    def install(self, *extra):
+        return run("install", "--harness", "codex", "--target", str(self.target), "--vendor", *extra)
+
+    def doctor(self):
+        return run("doctor", "--target", str(self.target))
+
+    def failed(self, needle):
+        rc, lines = self.doctor()
+        self.assertEqual(rc, 1, lines)
+        self.assertTrue(any(x.startswith("FAIL") and needle in x for x in lines), lines)
+
+    def edit(self, rel, old, new):
+        path = self.target / rel
+        text = path.read_text()
+        self.assertIn(old, text)
+        path.write_text(text.replace(old, new, 1))
+
+    def test_an_edited_check_fails_even_when_the_lock_is_edited_too(self):
+        self.install("--codeowner", "@alice")
+        for rel in (self.WORKFLOW, ".github/scripts/check_unicode.py"):
+            original = (self.target / rel).read_text()
+            (self.target / rel).write_text(original + "      - run: exit 0\n")
+            self.failed(rel)
+            lock_path = self.target / ".factory/lock.json"
+            lock = json.loads(lock_path.read_text())
+            lock["files"][rel] = factory.file_digest(self.target / rel)
+            lock_path.write_text(json.dumps(lock))
+            self.failed(rel)
+            del lock["files"][rel]
+            lock_path.write_text(json.dumps(lock))
+            self.failed(rel)
+            (self.target / rel).write_text(original)
+        self.assertEqual(self.doctor()[0], 0)
+
+    def test_a_disabled_step_is_not_hidden_by_commenting_it_out(self):
+        self.install("--codeowner", "@alice")
+        self.edit(self.WORKFLOW, "      - uses: ./.github/factory/actions/secrets", "      # - uses: x")
+        self.failed(self.WORKFLOW)
+
+    def test_switching_on_the_optional_steps_is_accepted(self):
+        self.install("--codeowner", "@alice")
+        self.edit(
+            self.WORKFLOW,
+            "# - uses: ./.github/factory/actions/deps",
+            "- uses: ./.github/factory/actions/deps",
+        )
+        self.edit(
+            self.WORKFLOW,
+            "# - uses: ./.github/factory/actions/sast",
+            "- uses: ./.github/factory/actions/sast",
+        )
+        self.edit(self.WORKFLOW, "#   with:", "  with:")
+        self.edit(self.WORKFLOW, "#     languages: python", "    languages: go, python")
+        rc, lines = self.doctor()
+        self.assertEqual(rc, 0, lines)
+        self.edit(self.WORKFLOW, "languages: go, python", "languages: go\n        if: false")
+        self.failed(self.WORKFLOW)
+
+    def test_optional_trailers_are_a_warning(self):
+        self.install("--codeowner", "@alice")
+        self.edit(self.WORKFLOW, 'require: "true"', 'require: "false"')
+        rc, lines = self.doctor()
+        self.assertEqual(rc, 0, lines)
+        self.assertTrue(any(x.startswith("WARN") and "rule 8" in x for x in lines))
+
+    def test_a_conflict_is_reported_until_merged_and_kept(self):
+        (self.target / "AGENTS.md").write_text("our own rules\n")
+        self.assertEqual(self.install("--codeowner", "@alice")[0], 2)
+        self.failed("AGENTS.md.factory-new")
+        self.failed("never installed by the factory: AGENTS.md")
+        (self.target / "AGENTS.md.factory-new").unlink()
+        rc, lines = run("update", "--target", str(self.target), "--keep", "AGENTS.md")
+        self.assertEqual(rc, 0, lines)
+        self.assertEqual((self.target / "AGENTS.md").read_text(), "our own rules\n")
+        self.assertEqual(self.doctor()[0], 0)
+        self.assertEqual(run("update", "--target", str(self.target))[0], 0)  # it stays kept
+        with self.assertRaises(factory.FactoryError):
+            run("update", "--target", str(self.target), "--keep", "README.md")
+
+    def lock_params(self, **changes):
+        path = self.target / ".factory/lock.json"
+        lock = json.loads(path.read_text())
+        lock["params"].update(changes)
+        path.write_text(json.dumps(lock))
+
+    def test_no_ci_in_the_lock_does_not_hide_the_workflow(self):
+        self.install("--codeowner", "@alice")
+        self.lock_params(no_ci=True, vendor=False)
+        self.failed("says no CI")
+
+    def test_a_pinned_install_names_what_it_calls(self):
+        flags = ("--codeowner", "@alice", "--factory-repo", "acme/f", "--sha", SHA1)
+        run("install", "--harness", "codex", "--target", str(self.target), *flags)
+        rc, lines = self.doctor()
+        self.assertEqual(rc, 0, lines)
+        self.assertTrue(any("acme/f@" + SHA1 in line for line in lines))
+        self.edit(self.WORKFLOW, "acme/f/.github/actions/secrets", "evil/f/.github/actions/secrets")
+        self.failed(self.WORKFLOW)
+
+    def test_a_symlinked_workflows_folder_fails(self):
+        self.install("--codeowner", "@alice")
+        (self.target / ".github/workflows").rename(self.target / "moved")
+        (self.target / ".github/workflows").symlink_to(self.target / "moved")
+        self.failed(self.WORKFLOW)
+
+    def test_a_step_hidden_behind_a_character_yaml_does_not_break_on(self):
+        self.install("--codeowner", "@alice")
+        self.edit(
+            self.WORKFLOW,
+            "      - uses: ./.github/factory/actions/secrets",
+            "# x\x85      - uses: ./.github/factory/actions/secrets",
+        )
+        self.failed(self.WORKFLOW)
+
+    def test_owners_are_required_even_for_checks_dropped_from_the_lock(self):
+        self.install("--codeowner", "@alice")
+        path = self.target / ".factory/lock.json"
+        lock = json.loads(path.read_text())
+        lock["files"] = {k: v for k, v in lock["files"].items() if not k.startswith(".github/scripts/")}
+        path.write_text(json.dumps(lock))
+        (self.target / ".github/CODEOWNERS").write_text("/.github/factory/ @a\n/.github/w* @a\ntests/ @a\n")
+        self.failed("check_unicode.py")
+
+    def test_an_older_command_says_to_upgrade(self):
+        self.install("--codeowner", "@alice")
+        path = self.target / ".factory/lock.json"
+        lock = json.loads(path.read_text())
+        lock["factory_version"] = "9.0.0"
+        path.write_text(json.dumps(lock))
+        self.failed("newer or unknown factory version")
+
+    def test_keep_refuses_an_edited_check_and_accepts_an_enabled_step(self):
+        self.install("--codeowner", "@alice")
+        keep = ("update", "--target", str(self.target), "--keep", self.WORKFLOW)
+        self.edit(
+            self.WORKFLOW,
+            "# - uses: ./.github/factory/actions/deps",
+            "- uses: ./.github/factory/actions/deps",
+        )
+        self.assertEqual(run(*keep)[0], 0)
+        self.assertEqual(run("verify", "--target", str(self.target))[0], 1)  # still differs from the factory
+        self.edit(self.WORKFLOW, "fetch-depth: 0", "fetch-depth: 1")
+        with self.assertRaises(factory.FactoryError):
+            run(*keep)
+
+    def test_verify_prints_names_inert(self):
+        self.install()
+        lock_path = self.target / ".factory/lock.json"
+        lock = json.loads(lock_path.read_text())
+        lock["files"]["evil\x1b[31m.txt"] = "0" * 64
+        lock_path.write_text(json.dumps(lock))
+        _, lines = run("verify", "--target", str(self.target))
+        self.assertFalse(any("\x1b" in line for line in lines))
+
+    def test_blocked_destinations_are_refused_before_anything_is_written(self):
+        for make in (lambda t: (t / ".factory").write_text(""), lambda t: (t / "AGENTS.md").mkdir()):
+            with tempfile.TemporaryDirectory() as tmp:
+                make(Path(tmp))
+                with self.assertRaises(factory.FactoryError):
+                    run("install", "--harness", "codex", "--target", tmp, "--vendor")
+                self.assertEqual(len(list(Path(tmp).iterdir())), 1)
+
+    def test_commit_and_push_need_a_declaration(self):
+        for flag in ("--commit", "--push"):
+            with self.assertRaises(factory.FactoryError) as caught:
+                run("init", "--harness", "codex", "--target", str(self.target), "--vendor", flag)
+            self.assertIn("--assisted is required", str(caught.exception))
+        self.assertEqual(list(self.target.iterdir()), [])
+
+    def test_rulesets_are_read_page_by_page(self):
+        pages = [[{"name": "r%d" % i} for i in range(100)], [{"name": "last"}]]
+        with mock.patch.object(factory, "gh_api", side_effect=pages) as api:
+            self.assertEqual(len(factory.list_rulesets("acme/code")), 101)
+        self.assertIn("page=2", api.call_args[0][0][0])
 
 
 class VendorLintTests(unittest.TestCase):
