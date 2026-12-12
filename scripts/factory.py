@@ -40,7 +40,7 @@ PACKAGE_RE = re.compile(r"^[a-z_][a-z0-9_]*$")
 TARGET_RE = re.compile(r"^py3\d{1,2}$")
 PROFILES = {"python": {"dir": "assets/profiles/python", "protect": "ruff.toml Makefile"}}
 RUFF_VERSION = "0.17.7"  # pinned; bump with a reviewed change
-RULESET_PATH = "platform/github/rulesets/default-branch.json"
+RULESET_PATH = "guardrails/github/rulesets/default-branch.json"
 LEVELS = ("standard", "starter")
 SKILL_DIRS = {"claude-code": ".claude/skills", "codex": ".agents/skills", "copilot": ".github/skills"}
 STARTER_ACTIONS = ("secrets", "unicode", "trailers")  # what the starter level runs
@@ -255,7 +255,7 @@ def render(params):
         files[".github/copilot-instructions.md"] = "Read and follow AGENTS.md at the repository root.\n"
     files[SKILL_DIRS[tool] + "/factory/SKILL.md"] = read_source("assets/skills/factory/SKILL.md")
     if not params.get("no_ci"):
-        workflow = read_source("platform/github/templates/guardrails.yml")
+        workflow = read_source("guardrails/github/templates/guardrails.yml")
         workflow = "\n".join(
             line
             for line in workflow.split("\n")
@@ -305,7 +305,7 @@ def codeowners_text(params, tool):
     Lines for the tool adapter and for the profile's protected files are added only when
     those files are installed, so the rule 4 check finds a specific owner for each of them.
     """
-    text = read_source("platform/github/codeowners/CODEOWNERS.template")
+    text = read_source("guardrails/github/codeowners/CODEOWNERS.template")
     lines = [line for line in text.split("\n") if not line.startswith("/CLAUDE.md")]
     guard = "@ORG/security-owners"
     extra = []

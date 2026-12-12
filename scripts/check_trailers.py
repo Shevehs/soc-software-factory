@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Validate factory commit trailers (socle rules 6 and 8).
 
-Trailers (see platform/github/README.md):
+Trailers (see guardrails/github/README.md):
 
     Factory-Assisted: <tool>/<D0..D4>   or   none
     Change-Class: C1 | C2 | C3          required when Factory-Assisted is not "none"

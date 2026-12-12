@@ -6,7 +6,7 @@ Index for coding agents working in this repository (soc-software-factory).
 
 - Work on a branch; changes reach `main` through a pull request only. Never approve or merge.
 - Do not invent decisions on behalf of the maintainers: ask when in doubt.
-- Every commit carries the factory trailers, in its last paragraph (see `platform/github/README.md`);
+- Every commit carries the factory trailers, in its last paragraph (see `guardrails/github/README.md`);
   `Factory-Assisted: none` when no agent helped:
   `Factory-Assisted: <tool>/<D0..D4>`, `Change-Class: C1|C2|C3`, optional `Ticket: ABC-123`.
 - Repository language: English.
@@ -24,7 +24,8 @@ ruff check . && ruff format --check .         # ruff 0.17.7, as in CI
 
 - `scripts/` guardrail checks and the installer; `tests/` their tests
 - `.github/actions/` composite actions called by code repositories; `.github/workflows/ci.yml` this repository's CI
-- `platform/github/` GitHub configuration (CI guardrails, ruleset); `harnesses/` per coding agent configuration (planned)
+- `guardrails/github/` how GitHub enforces the security baseline (workflow, CODEOWNERS, ruleset); `harnesses/` per coding
+  agent configuration (planned)
 - `assets/` skills, sub-agents, templates, language profiles (`profiles/python`), registry (`STATUS.md`)
 - `docs/` reference and research notes; `docs/adr/` decisions; `bench/`, `factory/` planned
 
