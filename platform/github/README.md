@@ -32,10 +32,10 @@ with `Factory-Assisted:`, `Change-Class:` or `Ticket:` is always read as a trail
 
 ## Adopting it in a code repository
 
-1. Copy `templates/guardrails.yml` to `.github/workflows/`, replace `OWNER`, pin `<SHA>`.
-2. Copy `codeowners/CODEOWNERS.template` to `.github/CODEOWNERS` with real teams, or let the installer write it
-   (`--with-codeowners <org>`, or `--codeowner @user` for a single owner; it adds lines for the profile's protected files).
-3. Import `rulesets/default-branch.json` (repository or organisation ruleset).
+The steps (install, pull request, ruleset) are in the [root README](../../README.md#use-it-in-a-repository-new-or-existing).
+By hand instead of the installer: copy `templates/guardrails.yml` to `.github/workflows/` (replace `OWNER`, pin
+`<SHA>`), copy `codeowners/CODEOWNERS.template` to `.github/CODEOWNERS` with real owners, then apply
+`rulesets/default-branch.json` **through the API** (see "Known limits").
 
 Reaching this repository from the code repositories:
 
@@ -55,6 +55,11 @@ Reaching this repository from the code repositories:
 - The installed workflow sets `require: "true"` (the action's own default is `false`, which only validates trailers
   that are present: found on a test repository, where a commit without trailer passed). Commits from bots or the
   GitHub web editor carry no factory trailers: set `require: "false"` in the workflow unless those are exempted.
+- **Importing `rulesets/default-branch.json` through the web interface is not reliable.** On a private test repository
+  (2026-12-12) the import was accepted but left `require_code_owner_review` at `false` although the file says `true`,
+  which disables rule 4. A `PUT` through the API with `true` kept the value. Apply the file with
+  `gh api -X POST repos/OWNER/REPO/rulesets --input platform/github/rulesets/default-branch.json` (not yet exercised)
+  and always read it back: `gh api repos/OWNER/REPO/rules/branches/main`.
 - The default test patterns of `protected-tests` are a heuristic (`--pattern` overrides them); a
   catch-all CODEOWNERS rule (`*`) deliberately does not count as ownership of a test.
 
@@ -67,12 +72,16 @@ Reaching this repository from the code repositories:
 
 ## Not yet verified
 
-- None of the workflows has run on GitHub yet; only the scripts are tested (`python3 -m unittest discover -s tests`).
+- Run on a private test repository (2026-12-12): `secrets`, `unicode`, `trailers`, `protected-tests` and `lint-python`
+  pass on a clean install and fail on seeded defects (invisible character, rule 6 violation, unused import, existing
+  test edited without a specific owner, fake token). `deps` and `sast` need GHAS (below). Not exercised: private
+  index (`index-url`), organisation-level rulesets, fork pull requests.
 - `actions/checkout` must be v6.0.3 or later in SHA-256 repositories (v4 fails to fetch the pull request commit).
 - Third-party actions use version tags (`@v3`, `@v4`) and the gitleaks tag in `secrets` is unverified:
   pin them by SHA before any real use.
 - The required status check name in `rulesets/default-branch.json` (`guardrails`) must match the job name.
-  It is a plain status context without an `integration_id`; the JSON was not validated against the GitHub API.
+  It is a plain status context without an `integration_id`. The ruleset was applied to the test repository (merge
+  blocked without a second approver, `guardrails` accepted as required check); see the import limit above.
 - `deps` is commented out in the installed workflow. Seen on a private test repository (2026-12-12): the step fails with
   "Dependency review is not supported on this repository. Please ensure that Dependency graph is enabled along with
   GitHub Advanced Security", which turns the whole `guardrails` check red. Uncomment it where GHAS is available, or

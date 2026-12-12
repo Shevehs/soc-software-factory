@@ -5,8 +5,8 @@ CI guardrails, per-tool configuration, skills, sub-agents and templates, plus (l
 software-factory lane. Nothing is imposed except the security baseline (the *socle*); every other asset
 earns its status through use by more than one team.
 
-**Status: early (v0.1.0-dev).** Only the CI guardrails and the installer exist. Skills, sub-agents,
-per-tool settings and the test bench are planned and their folders are placeholders.
+**Status: early (v0.1.0-dev).** Only the CI guardrails, the installer and a Python profile exist. Skills,
+sub-agents, per-tool settings and the test bench are planned and their folders are placeholders.
 
 ## Concepts
 
@@ -15,66 +15,126 @@ per-tool settings and the test bench are planned and their folders are placehold
 - **Delegation level**: D0 completion, D1 assistant, D2 supervised agent, D3 background agent (C1-C2 only),
   D4 scheduled loop (C1 only). The agent never approves or merges.
 - **Commit trailers** on every commit made with agent help:
-  `Factory-Assisted: <tool>/<D0..D4>`, `Change-Class: C1|C2|C3`, optional `Ticket: ABC-123`.
+  `Factory-Assisted: <tool>/<D0..D4>` (or `none`), `Change-Class: C1|C2|C3`, optional `Ticket: ABC-123`.
+
+## Use it in a repository (new or existing)
+
+Four steps. Steps 1 and 2 are scripts, step 3 is a normal pull request, step 4 is GitHub configuration
+(partly scripted, see what stays manual at the end).
+
+**Before you start**
+- Python 3.9+, `git`, and the GitHub CLI `gh` logged in (`gh auth login`) for step 4.
+- The factory repository must be reachable from the target repository's Actions: public, or private/internal
+  with *Settings > Actions > General > Access* set to "Accessible from repositories in the organization"
+  (or "owned by the user" on a personal account). Without it the target's CI fails at once.
+
+### 1. Install the files
+
+```bash
+git clone <this repository> && cd soc-software-factory
+SHA=$(git rev-parse HEAD)   # pin: full commit SHA (40 hex, or 64 in a SHA-256 repository), never a branch or tag
+
+python3 scripts/factory.py install --tool codex --target ../my-repo \
+    --factory-repo my-org/soc-software-factory --sha "$SHA" --dry-run      # preview, writes nothing
+python3 scripts/factory.py install --tool codex --target ../my-repo \
+    --factory-repo my-org/soc-software-factory --sha "$SHA"
+```
+
+It writes `AGENTS.md` (an index you complete), a pull request template, the tool adapter and
+`.github/workflows/guardrails.yml` pinned to your SHA. It makes no network access and sends no telemetry.
+
+| Option | Effect |
+| --- | --- |
+| `--tool claude-code\|codex\|copilot` | Which adapter file to write (`CLAUDE.md`, none for Codex, `.github/copilot-instructions.md`). |
+| `--with-codeowners <org>` | `.github/CODEOWNERS` with teams `code-owners`, `test-owners`, `security-owners` under that org (they must exist). |
+| `--codeowner @user` (or `@org/team`) | `.github/CODEOWNERS` with that single owner on every rule. Fine for a test repository, not for real use. |
+| `--profile python` | Uniform `ruff.toml` and `Makefile` (`make check`), a lint step in the CI, both files protected like tests. |
+| `--scaffold <package>` | With a profile, for a **new** repository: `pyproject.toml`, `src/<package>/`, `tests/`, `.gitignore`. |
+| `--python-target py311` | Python target of the profile (default `py311`). |
+| `--no-ci` | Skip the workflow. |
+
+Without a CODEOWNERS option, write `.github/CODEOWNERS` yourself: rule 4 needs a **specific** owner
+(not only `*`) for `tests/` and, with the Python profile, for `/ruff.toml` and `/Makefile`.
+
+Existing files are never overwritten: the new version is written next to them as `<file>.factory-new` and the
+command exits with code 2, so you merge by hand.
+
+### 2. Check and keep it up to date
+
+```bash
+python3 scripts/factory.py verify --target ../my-repo                  # missing or locally modified files
+python3 scripts/factory.py update --target ../my-repo --sha <new SHA>  # only rewrites files you did not modify
+```
+
+`.factory/lock.json` records the installed version and a hash of every file.
+
+### 3. Open a pull request with the result
+
+Commit on a branch, push, open a PR. **Every commit needs the trailers** (`Factory-Assisted: none` is valid):
+
+```bash
+git commit -m "chore: install factory guardrails" -m "Factory-Assisted: none"
+```
+
+The `guardrails` check must be green before step 4. Then complete the `TODO` sections of `AGENTS.md`.
+
+A brand-new empty repository has no default branch yet: push an initial commit to `main` first, otherwise the
+first branch you push becomes the default and no pull request can be opened.
+
+### 4. Apply the GitHub settings
+
+The ruleset (`platform/github/rulesets/default-branch.json`) is what actually **blocks** merging: one approval,
+review by a code owner, approval by someone other than the last pusher, `guardrails` required, no bypass actor.
+Without it the CI only reports.
+
+Apply it through the API, **not** through *Import a ruleset* in the web interface: on a test repository the
+import silently left "Require review from Code Owners" off, which disables rule 4.
+
+```bash
+gh api -X POST repos/OWNER/REPO/rulesets --input platform/github/rulesets/default-branch.json
+```
+
+Always read it back and check `require_code_owner_review` is `true` and `bypass_actors` is empty:
+
+```bash
+gh api repos/OWNER/REPO/rulesets
+gh api repos/OWNER/REPO/rules/branches/main
+```
+
+(The `POST` above is not yet exercised: the read-back is how you know it worked. A `PUT` with the full body
+was checked and keeps the value.) Plans differ: rulesets on private repositories need a paid GitHub plan.
+A script that applies and verifies this is planned.
+
+### What stays manual
+
+- Decide who the code owners are, and create the teams for `--with-codeowners`.
+- `deps` (dependency review) and `sast` (CodeQL) need GitHub Advanced Security on private repositories. They are
+  **commented out** in the installed workflow; uncomment them where available, or use the organisation's tools.
+- Complete `AGENTS.md`.
+- With a ruleset and a single code owner, nobody can merge their own pull request: a second account is needed.
 
 ## What the socle enforces today
 
-| Socle rule | Mechanism in this repository | State |
+| Socle rule | Mechanism | State |
 | --- | --- | --- |
-| Agent never approves or merges | Ruleset: one approval, code-owner review, no bypass actor (`platform/github/rulesets/`). A bot or token that is itself a code owner could still approve: keep agent identities out of CODEOWNERS | written, not run |
-| Secrets, dependencies, SAST, invisible Unicode on every PR | `.github/actions/{secrets,deps,sast,unicode}` | secrets and Unicode run on GitHub; `deps` and `sast` need GHAS on private repositories and are commented out by default |
-| Existing tests change only with their owners | CODEOWNERS plus the ruleset's code-owner review do the enforcing; the `protected-tests` action checks that a specific (non catch-all) owner exists at the base revision | written, scripts tested |
-| No D3/D4 on C3; trailers on agent-assisted commits | `trailers` action | written, scripts tested |
+| Agent never approves or merges | Ruleset (above) | checked on a test repository: merge blocked without a second approver. A bot that is itself a code owner could still approve: keep agent identities out of CODEOWNERS |
+| Secrets and invisible Unicode on every PR | `secrets`, `unicode` actions | run on GitHub, failing cases checked |
+| Dependencies and SAST on every PR | `deps`, `sast` actions | need GHAS on private repositories, commented out by default |
+| Existing tests change only with their owners | CODEOWNERS plus the ruleset's code-owner review; `protected-tests` checks a specific owner exists at the base revision | run on GitHub, failing case checked |
+| No D3/D4 on C3; trailers on commits | `trailers` action (`require: "true"` in the installed workflow) | run on GitHub, rule 6 case checked |
 | Sandbox, command approval, restricted network, secret reads denied | `platform/claude-code/`, `codex/`, `copilot/` | **planned** |
 | No production data in agent context | policy, covered by the settings above | **planned** |
 | Approved registry for skills, sub-agents, MCP servers | `assets/STATUS.md` | **planned** |
 
-Known limits of each check are in [platform/github/README.md](platform/github/README.md).
-
-## Using it in another repository (new or existing)
-
-The installer is a single Python file. It currently needs no third-party package, makes no network access
-and sends no telemetry (convenience, not a rule: see [ADR 0001](docs/adr/0001-dependencies-and-package-index.md)).
-It copies files into the target, so you review the result as a normal diff.
-
-```bash
-git clone <this repository> && cd soc-software-factory
-SHA=$(git rev-parse HEAD)    # pin: full commit SHA (40 hex, or 64 for a SHA-256 repository), never a branch or tag
-
-python3 scripts/factory.py install --tool claude-code --target ../my-repo \
-    --factory-repo my-org/soc-software-factory --sha "$SHA" --dry-run     # preview
-python3 scripts/factory.py install --tool claude-code --target ../my-repo \
-    --factory-repo my-org/soc-software-factory --sha "$SHA"
-
-python3 scripts/factory.py verify --target ../my-repo     # missing or locally modified files
-python3 scripts/factory.py update --target ../my-repo --sha <new SHA>
-```
-
-`--tool` is `claude-code`, `codex` or `copilot`. It installs `AGENTS.md` (an index to complete),
-the tool adapter (`CLAUDE.md` importing `AGENTS.md`, or `.github/copilot-instructions.md`), a pull
-request template and `.github/workflows/guardrails.yml` pinned to your SHA. Add `--with-codeowners <org>` for a CODEOWNERS
-file (the teams `code-owners`, `test-owners`, `security-owners` must exist in that org), `--codeowner @user`
-(or `@org/team`) for a CODEOWNERS file with that single owner on every rule (test repositories), or `--no-ci`
-to skip the workflow. With `--profile`, the profile's protected files get their own CODEOWNERS line.
-
-- **Language profile** (`--profile python`): uniform `ruff.toml` and `Makefile` (`make check`), a CI lint step,
-  and `ruff.toml`/`Makefile` protected like tests. For a new repository add `--scaffold <package>` to create
-  `pyproject.toml`, `src/<package>/`, `tests/` and `.gitignore`. See `assets/profiles/python/README.md`.
-- **Existing repository**: files that already exist are never overwritten. The new version is written next
-  to them as `<file>.factory-new` and the command exits with code 2, so you merge by hand.
-- **Updates**: `.factory/lock.json` records the installed version and a hash of every file. `update` only
-  rewrites files you have not modified; the others get a `.factory-new` copy.
-
-Then, in the target repository, complete the `TODO` sections of `AGENTS.md`, and apply the ruleset in
-[platform/github/rulesets/default-branch.json](platform/github/rulesets/default-branch.json).
-The factory repository must be reachable from the target repository's Actions (public, or internal/private
-with "Accessible from repositories in the organization" enabled).
+Details and known limits of each check: [platform/github/README.md](platform/github/README.md).
+The Python profile: [assets/profiles/python/README.md](assets/profiles/python/README.md).
 
 ## Development
 
 ```bash
 python3 -m unittest discover -s tests -v
+python3 scripts/check_unicode.py
 ```
 
-Layout and conventions for agents: [AGENTS.md](AGENTS.md). Reference and research notes: [docs/README.md](docs/README.md).
-Some documents are kept in local working copies only and are not part of the repository.
+Layout and conventions for agents: [AGENTS.md](AGENTS.md). Reference and research notes: [docs/README.md](docs/README.md);
+decisions: [docs/adr/](docs/adr/). Some documents are kept in local working copies only and are not part of the repository.
