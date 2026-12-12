@@ -51,6 +51,30 @@ of it changes. `verify` still lists it as modified and `doctor` warns, because i
 It trusts the options recorded in the lock file (level, profile, pinned repository and commit, no CI, code owner):
 a pull request that changes them changes what is compared, so keep an owner on `/.factory/`. `doctor` runs on a workstation: it is not a CI check.
 
+## Checking before a commit
+
+```bash
+soc-factory check --staged
+```
+
+```bash
+soc-factory hook install
+```
+
+`check --staged` looks for secrets and invisible Unicode in the staged files (whole files, copied out of the index; the
+`.gitleaks.toml` and `.gitleaksignore` of the index are passed to gitleaks, and `gitleaks:allow` comments are
+honoured). A `.gitleaksignore` entry copied from a CI report starts with a commit id and does not match here: add the same entry
+without it (`file:rule:line`). A scanner may
+skip files it takes for binary. `hook install` makes `git commit` run it, in
+this clone only; `hook uninstall` removes it. The hook
+never runs a file of the repository, so install the command (`uv tool install`) before using it in a copy of the factory. **It is an aid, not a control:** `git commit --no-verify` skips it, and
+`cherry-pick`, `revert`, `rebase` and merges create commits without it. CI remains what blocks.
+
+The secret scan needs [gitleaks](https://github.com/gitleaks/gitleaks) on the workstation (macOS:
+`brew install gitleaks`), 8.19 or later (tried with 8.30.1). CI pins 8.24.2, so results can differ. Without it the secret scan is reported
+"not run", the command does not exit 0, and `hook install` installs nothing. A git client started from the desktop may have a
+shorter `PATH` than your terminal and not find it; the hook then blocks the commit and says so.
+
 ## Updating a repository
 
 After `soc-factory upgrade`, `soc-factory update` brings the target up to date, in a pull

@@ -1,6 +1,6 @@
 # 0004. A local command that runs the checks before the push
 
-Status: proposed. Nothing described here is built.
+Status: proposed. Built so far: `check --staged` and the hook; the rest is not.
 
 ## Context
 
@@ -23,7 +23,7 @@ skip it, and nothing relies on its result.
 
 | Command | What it reads | Use |
 |---|---|---|
-| `soc-factory check --staged` | the staged content, not the working copy | before a commit: secrets and invisible Unicode (rule 3) |
+| `soc-factory check --staged` | the staged files, copied out of the index, not the working copy | before a commit: secrets and invisible Unicode (rule 3) |
 | `soc-factory check` | what is committed: all files at `HEAD`, and the commits since the merge base with the default branch | before a push |
 
 Like CI, it reads commits: uncommitted changes are not checked, and it says so when there are some. The secret scan

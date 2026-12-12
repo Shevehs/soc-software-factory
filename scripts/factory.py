@@ -1066,6 +1066,37 @@ def cmd_setup(args, log=print):
     return 0
 
 
+def local_checks():
+    """The module behind `check --staged` and the hook, shipped with the scripts it reuses."""
+    scripts = str(ROOT / "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    import local_check
+
+    return local_check
+
+
+def own_command():
+    """This command as full paths, for a hook that must not depend on the PATH."""
+    if PACKAGED:
+        return [os.path.abspath(sys.argv[0])]
+    return [sys.executable, str(ROOT / "scripts" / "factory.py")]
+
+
+def cmd_check(args, log=print):
+    """Run the fast checks on what is staged; exit 1 on a failure, 2 when a check could not run."""
+    if not args.staged:
+        raise FactoryError("only `check --staged` is built so far; CI runs the other checks")
+    return local_checks().check_staged(args.target, FactoryError, log)
+
+
+def cmd_hook(args, log=print):
+    """Install or remove the optional git pre-commit hook of this clone."""
+    if args.action == "uninstall":
+        return local_checks().uninstall(args.target, FactoryError, log)
+    return local_checks().install(args.target, own_command(), FactoryError, log)
+
+
 def cmd_doctor(args, log=print):
     """Say what is missing or wrong in an installed repository; exit 1 when something must be fixed."""
     if PACKAGED:
@@ -1221,6 +1252,8 @@ def cmd_doctor(args, log=print):
                 )
             else:
                 report("ok", "CODEOWNERS has a specific owner for tests and protected files")
+    if (target / ".git").exists() and not local_checks().hook_runs(target):
+        report("WARN", "no pre-commit hook run by git in this clone (optional)", "%s hook install" % cli())
     if args.repo:
         if not REPO_RE.fullmatch(args.repo):
             raise FactoryError("--repo must look like OWNER/NAME")
@@ -1384,6 +1417,16 @@ def build_parser():
     )
     init.add_argument("--branch", default="chore/install-factory", help="branch name (default: %(default)s)")
     init.set_defaults(func=cmd_init)
+
+    check = sub.add_parser("check", help="run the fast checks on what is staged, before a commit")
+    check.add_argument("--staged", action="store_true", help="secrets and invisible Unicode in the index")
+    check.add_argument("--target", help=TARGET_HELP)
+    check.set_defaults(func=cmd_check)
+
+    hook = sub.add_parser("hook", help="install or remove the optional git pre-commit hook of this clone")
+    hook.add_argument("action", choices=("install", "uninstall"))
+    hook.add_argument("--target", help=TARGET_HELP)
+    hook.set_defaults(func=cmd_hook)
 
     doctor = sub.add_parser("doctor", help="say what is missing in an installed repository")
     doctor.add_argument("--target", help=TARGET_HELP)

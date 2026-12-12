@@ -8,7 +8,7 @@ rule 4 check, and `--no-ci` runs nothing.
 | Rule | Mechanism | State |
 | --- | --- | --- |
 | 2. Agent never approves or merges | Ruleset applied by `github-setup` | checked on a test repository: merge blocked without a second approver. A bot that is itself a code owner could still approve: keep agent identities out of CODEOWNERS |
-| 3. Secrets detected before the commit | none yet | **planned** |
+| 3. Secrets detected before the commit | optional pre-commit hook (`soc-factory hook install`) | **partial**: voluntary, per clone, can be skipped |
 | 3. Secrets and invisible Unicode on every PR | `secrets`, `unicode` actions | run on GitHub, failing cases checked |
 | 3. Dependencies and SAST on every PR | `deps`, `sast` actions | need GHAS on private repositories, commented out by default |
 | 4. Existing tests change only with their owners | CODEOWNERS plus the ruleset's code-owner review; `protected-tests` checks a specific owner exists at the base revision | run on GitHub, failing case checked |
