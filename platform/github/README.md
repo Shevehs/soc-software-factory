@@ -7,7 +7,7 @@ calls from one `guardrails` job. Scripts live in `scripts/`, with tests in `test
 |---|---|---|---|
 | `secrets` | 3 (full Git history) | gitleaks | yes |
 | `deps` | 3 | dependency-review (**commented out in the template**, see limits) | yes |
-| `sast` | 3 | CodeQL | yes |
+| `sast` | 3 | CodeQL (**commented out in the template**, see limits) | yes |
 | `unicode` | 3 (invisible / bidi Unicode) | `scripts/check_unicode.py` | — |
 | `protected-tests` | 4 (precondition: a specific CODEOWNERS rule, read at the base revision, covers every touched existing test) | `scripts/check_protected_tests.py` | — |
 | `trailers` | 6 (D3/D4 matrix) and 8 (trailers) | `scripts/check_trailers.py` | — |
@@ -76,6 +76,6 @@ Reaching this repository from the code repositories:
   GitHub Advanced Security", which turns the whole `guardrails` check red. Uncomment it where GHAS is available, or
   replace it with another tool (open-source options such as pip-audit or OSV-Scanner, not written yet). Rule 3 is
   therefore not covered for dependencies by default.
-- `sast` (CodeQL) has the same requirement. Seen on the same private test repository: the analysis runs, then the
+- `sast` (CodeQL) is commented out too, for the same reason. Seen on the same private test repository: the analysis runs, then the
   upload fails with "Code scanning is not enabled for this repository" (GHAS). It also warns that CodeQL Action v3
   is deprecated in December 2026 (move to v4) and that an `on.push` trigger is needed to see alerts on the default branch.

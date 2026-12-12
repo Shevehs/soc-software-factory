@@ -22,7 +22,7 @@ per-tool settings and the test bench are planned and their folders are placehold
 | Socle rule | Mechanism in this repository | State |
 | --- | --- | --- |
 | Agent never approves or merges | Ruleset: one approval, code-owner review, no bypass actor (`platform/github/rulesets/`). A bot or token that is itself a code owner could still approve: keep agent identities out of CODEOWNERS | written, not run |
-| Secrets, dependencies, SAST, invisible Unicode on every PR | `.github/actions/{secrets,deps,sast,unicode}` | secrets and Unicode run on GitHub; `deps` and `sast` need GHAS on private repositories (`deps` is commented out by default) |
+| Secrets, dependencies, SAST, invisible Unicode on every PR | `.github/actions/{secrets,deps,sast,unicode}` | secrets and Unicode run on GitHub; `deps` and `sast` need GHAS on private repositories and are commented out by default |
 | Existing tests change only with their owners | CODEOWNERS plus the ruleset's code-owner review do the enforcing; the `protected-tests` action checks that a specific (non catch-all) owner exists at the base revision | written, scripts tested |
 | No D3/D4 on C3; trailers on agent-assisted commits | `trailers` action | written, scripts tested |
 | Sandbox, command approval, restricted network, secret reads denied | `platform/claude-code/`, `codex/`, `copilot/` | **planned** |
