@@ -11,6 +11,7 @@ calls from one `guardrails` job. Scripts live in `scripts/`, with tests in `test
 | `unicode` | 3 (invisible / bidi Unicode) | `scripts/check_unicode.py` | — |
 | `protected-tests` | 4 (precondition: a specific CODEOWNERS rule, read at the base revision, covers every touched existing test) | `scripts/check_protected_tests.py` | — |
 | `trailers` | 6 (D3/D4 matrix) and 8 (trailers) | `scripts/check_trailers.py` | — |
+| `lint-python` | uniform lint (profile `python`, not a socle rule) | ruff, exact version pinned | yes |
 
 Replacing a tool with the organisation's own means replacing one `action.yml`; the caller
 workflow does not change.

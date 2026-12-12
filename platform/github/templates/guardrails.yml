@@ -23,6 +23,8 @@ jobs:
       - uses: OWNER/soc-software-factory/.github/actions/unicode@<SHA>
       - uses: OWNER/soc-software-factory/.github/actions/trailers@<SHA>
       - uses: OWNER/soc-software-factory/.github/actions/protected-tests@<SHA>
+        # {{PROTECT}}
+      # {{PROFILE_STEPS}}
       - uses: OWNER/soc-software-factory/.github/actions/deps@<SHA>
       # sast: pull requests from forks and Dependabot get a read-only token, so the CodeQL upload fails there.
       # Guard with: if: github.event.pull_request.head.repo.fork == false  (and no build step: interpreted languages only)

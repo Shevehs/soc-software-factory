@@ -31,6 +31,10 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/secrets
       - uses: ./.github/actions/unicode
+      - uses: ./.github/actions/lint-python
+        with:
+          scope: all
+          ruff-version: "0.17.7"
       - if: github.event_name == 'pull_request'
         uses: ./.github/actions/trailers
         with:

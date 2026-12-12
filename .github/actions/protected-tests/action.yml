@@ -7,6 +7,9 @@ inputs:
   head:
     description: Head commit of the pull request
     default: ${{ github.event.pull_request.head.sha }}
+  protect:
+    description: Space-separated extra path patterns protected like tests (e.g. "ruff.toml Makefile")
+    default: ""
 runs:
   using: composite
   steps:
@@ -14,5 +17,9 @@ runs:
       env:
         BASE: ${{ inputs.base }}
         HEAD: ${{ inputs.head }}
+        PROTECT: ${{ inputs.protect }}
         SCRIPT: ${{ github.action_path }}/../../../scripts/check_protected_tests.py
-      run: python3 "$SCRIPT" --base "$BASE" --head "$HEAD"
+      run: |
+        args=()
+        for pattern in $PROTECT; do args+=(--protect "$pattern"); done
+        python3 "$SCRIPT" --base "$BASE" --head "$HEAD" "${args[@]}"

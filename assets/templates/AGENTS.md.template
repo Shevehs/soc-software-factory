@@ -18,9 +18,19 @@ Installed by soc-software-factory ({{TOOL}} adapter). Edit freely; `factory.py v
 
   Security-team code is C3 by default. D3 allows C1-C2 only, D4 allows C1 only.
 
+## Change classes and delegation
+
+| Class | Meaning | Review |
+| --- | --- | --- |
+| C1 | minor change | one reviewer |
+| C2 | standard change; plan approved before code | one reviewer |
+| C3 | sensitive change; tests validated before code | two reviewers, one qualified in security |
+
+D3 (background agent) allows C1-C2 only; D4 (scheduled loop) allows C1 only. Follow `.github/pull_request_template.md`.
+
 ## Commands
 
-<!-- TODO: build, test and lint commands of this repository -->
+{{COMMANDS}}
 
 ## Conventions and documents
 

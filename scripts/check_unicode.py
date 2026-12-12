@@ -7,30 +7,75 @@ are tolerated in .md/.txt files only, for emoji. A BOM at offset 0 is allowed.
 
 Known limit: homoglyphs (visible look-alike letters) are not detected.
 """
+
 import argparse
 import os
 import subprocess
 import sys
 
-SUSPECT = set(range(0x200B, 0x2010))      # zero-width space .. RLM
-SUSPECT |= set(range(0x202A, 0x202F))     # bidi embeddings / overrides
-SUSPECT |= set(range(0x2060, 0x2065))     # word joiner, invisible operators
-SUSPECT |= set(range(0x2066, 0x206A))     # bidi isolates
-SUSPECT |= set(range(0x206A, 0x2070))     # deprecated format controls
-SUSPECT |= set(range(0xFFF9, 0xFFFC))     # interlinear annotation controls
-SUSPECT |= {0x2028, 0x2029, 0x2065, 0xFFFC}   # separators, reserved, object replacement
-SUSPECT |= set(range(0xFE00, 0xFE10))     # variation selectors VS1-VS16 (text smuggling)
-SUSPECT |= set(range(0x180B, 0x180E))     # Mongolian free variation selectors
-SUSPECT |= set(range(0x1D173, 0x1D17B))   # musical format controls
-SUSPECT |= {0x00AD, 0x034F, 0x061C, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x180E, 0x2800,
-            0x3164, 0xFEFF, 0xFE0E, 0xFE0F, 0xFFA0}
-SUSPECT |= set(range(0xE0000, 0xE0080))   # tag characters
-SUSPECT |= set(range(0xE0100, 0xE01F0))   # variation selectors supplement
+SUSPECT = set(range(0x200B, 0x2010))  # zero-width space .. RLM
+SUSPECT |= set(range(0x202A, 0x202F))  # bidi embeddings / overrides
+SUSPECT |= set(range(0x2060, 0x2065))  # word joiner, invisible operators
+SUSPECT |= set(range(0x2066, 0x206A))  # bidi isolates
+SUSPECT |= set(range(0x206A, 0x2070))  # deprecated format controls
+SUSPECT |= set(range(0xFFF9, 0xFFFC))  # interlinear annotation controls
+SUSPECT |= {0x2028, 0x2029, 0x2065, 0xFFFC}  # separators, reserved, object replacement
+SUSPECT |= set(range(0xFE00, 0xFE10))  # variation selectors VS1-VS16 (text smuggling)
+SUSPECT |= set(range(0x180B, 0x180E))  # Mongolian free variation selectors
+SUSPECT |= set(range(0x1D173, 0x1D17B))  # musical format controls
+SUSPECT |= {
+    0x00AD,
+    0x034F,
+    0x061C,
+    0x115F,
+    0x1160,
+    0x17B4,
+    0x17B5,
+    0x180E,
+    0x2800,
+    0x3164,
+    0xFEFF,
+    0xFE0E,
+    0xFE0F,
+    0xFFA0,
+}
+SUSPECT |= set(range(0xE0000, 0xE0080))  # tag characters
+SUSPECT |= set(range(0xE0100, 0xE01F0))  # variation selectors supplement
 TEXT_TOLERATED = {0x200D, 0xFE0F}
 BINARY_SUFFIXES = (
-    ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".bmp", ".pdf", ".zip", ".gz", ".tgz", ".tar",
-    ".bz2", ".xz", ".7z", ".jar", ".class", ".pyc", ".woff", ".woff2", ".ttf", ".otf", ".eot",
-    ".so", ".dll", ".dylib", ".exe", ".bin", ".wasm", ".mp3", ".mp4", ".mov", ".sqlite",
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".gif",
+    ".webp",
+    ".ico",
+    ".bmp",
+    ".pdf",
+    ".zip",
+    ".gz",
+    ".tgz",
+    ".tar",
+    ".bz2",
+    ".xz",
+    ".7z",
+    ".jar",
+    ".class",
+    ".pyc",
+    ".woff",
+    ".woff2",
+    ".ttf",
+    ".otf",
+    ".eot",
+    ".so",
+    ".dll",
+    ".dylib",
+    ".exe",
+    ".bin",
+    ".wasm",
+    ".mp3",
+    ".mp4",
+    ".mov",
+    ".sqlite",
 )
 TEXT_SUFFIXES = (".md", ".txt")
 

@@ -28,7 +28,7 @@ class TrailerTests(unittest.TestCase):
         self.assertEqual(tr.check_message(msg("Factory-Assisted: none"), require=True), [])
 
     def test_class_required_when_assisted(self):
-        self.assertTrue(tr.check_message(msg("Factory-Assisted: codex/D1")))
+        self.assertTrue(tr.check_message(msg("Factory-Assisted: claude-code/D1")))
 
     def test_bad_formats(self):
         self.assertTrue(tr.check_message(msg("Factory-Assisted: claude-code/D5", "Change-Class: C1")))
@@ -36,33 +36,42 @@ class TrailerTests(unittest.TestCase):
         self.assertTrue(tr.check_message(msg("Factory-Assisted: none", "Ticket: sec-1")))
 
     def test_rule_6_delegation_matrix(self):
-        for level, klass, ok in [("D2", "C3", True), ("D3", "C2", True), ("D3", "C3", False),
-                                 ("D4", "C1", True), ("D4", "C2", False), ("D4", "C3", False)]:
-            m = msg("Factory-Assisted: codex/%s" % level, "Change-Class: %s" % klass)
+        for level, klass, ok in [
+            ("D2", "C3", True),
+            ("D3", "C2", True),
+            ("D3", "C3", False),
+            ("D4", "C1", True),
+            ("D4", "C2", False),
+            ("D4", "C3", False),
+        ]:
+            m = msg("Factory-Assisted: claude-code/%s" % level, "Change-Class: %s" % klass)
             self.assertEqual(not tr.check_message(m), ok, (level, klass))
 
     def test_duplicate_trailer(self):
-        m = msg("Factory-Assisted: codex/D1", "Factory-Assisted: codex/D2", "Change-Class: C1")
+        m = msg("Factory-Assisted: claude-code/D1", "Factory-Assisted: claude-code/D2", "Change-Class: C1")
         self.assertTrue(tr.check_message(m))
 
     def test_subject_only_is_not_a_trailer_block(self):
-        self.assertEqual(tr.parse_trailers("Factory-Assisted: codex/D1"), {})
+        self.assertEqual(tr.parse_trailers("Factory-Assisted: claude-code/D1"), {})
 
     def test_keys_are_case_insensitive(self):
-        m = msg("factory-assisted: codex/D4", "change-class: C3")
+        m = msg("factory-assisted: claude-code/D4", "change-class: C3")
         self.assertTrue(tr.check_message(m))  # rule 6 still applies
-        self.assertEqual(tr.parse_trailers(m)["Factory-Assisted"], ["codex/D4"])
+        self.assertEqual(tr.parse_trailers(m)["Factory-Assisted"], ["claude-code/D4"])
 
     def test_trailers_survive_a_following_paragraph(self):
-        m = msg("Factory-Assisted: codex/D4", "Change-Class: C3") + "\n\nCo-Authored-By: Someone <a@b.c>"
+        m = (
+            msg("Factory-Assisted: claude-code/D4", "Change-Class: C3")
+            + "\n\nCo-Authored-By: Someone <a@b.c>"
+        )
         self.assertTrue(tr.check_message(m))
 
     def test_trailers_survive_prose_in_the_block(self):
-        m = msg("Factory-Assisted: codex/D4", "not a trailer", "Change-Class: C3")
+        m = msg("Factory-Assisted: claude-code/D4", "not a trailer", "Change-Class: C3")
         self.assertTrue(tr.check_message(m))
 
     def test_crlf_messages(self):
-        m = msg("Factory-Assisted: codex/D2", "Change-Class: C1").replace("\n", "\r\n")
+        m = msg("Factory-Assisted: claude-code/D2", "Change-Class: C1").replace("\n", "\r\n")
         self.assertEqual(tr.check_message(m), [])
 
 
@@ -75,11 +84,11 @@ class UnicodeTests(unittest.TestCase):
         self.assertEqual(len(uc.scan_text("a\u200bb\n", "a.py")), 1)
 
     def test_tag_characters(self):
-        self.assertTrue(uc.scan_text("hi\U000E0041\n", "a.md"))
+        self.assertTrue(uc.scan_text("hi\U000e0041\n", "a.md"))
 
     def test_zwj_tolerated_only_in_text(self):
-        self.assertEqual(uc.scan_text("\U0001F468\u200d\U0001F469\n", "a.md"), [])
-        self.assertTrue(uc.scan_text("\U0001F468\u200d\U0001F469\n", "a.py"))
+        self.assertEqual(uc.scan_text("\U0001f468\u200d\U0001f469\n", "a.md"), [])
+        self.assertTrue(uc.scan_text("\U0001f468\u200d\U0001f469\n", "a.py"))
 
     def test_bom_only_at_start(self):
         self.assertEqual(uc.scan_text("\ufeffabc\n", "a.py"), [])
@@ -192,6 +201,15 @@ class ProtectedTestsGitTests(unittest.TestCase):
         base = self.commit({".github/CODEOWNERS": "* @o/devs\ntests/ @o/qa\n"}, "owners")
         head = self.commit({"tests/a.py": "c\n"}, "change again")
         self.assertEqual(pt.main(["--base", base, "--head", head]), 0)
+
+    def test_protect_adds_non_test_paths(self):
+        base = self.commit({"ruff.toml": "a\n", ".github/CODEOWNERS": "ruff.toml @o/sec\n"}, "base")
+        head = self.commit({"ruff.toml": "weaker\n"}, "relax lint")
+        self.assertEqual(pt.main(["--base", base, "--head", head]), 0)  # not protected by default
+        self.assertEqual(pt.main(["--base", base, "--head", head, "--protect", "ruff.toml"]), 0)  # owned
+        base = self.commit({".github/CODEOWNERS": "* @o/all\n"}, "owners reset")
+        head = self.commit({"ruff.toml": "weakest\n"}, "relax again")
+        self.assertEqual(pt.main(["--base", base, "--head", head, "--protect", "ruff.toml"]), 1)
 
     def test_new_test_files_are_not_checked(self):
         base = self.commit({"README": "x\n"}, "base")

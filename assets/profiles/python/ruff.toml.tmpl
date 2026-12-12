@@ -1,0 +1,15 @@
+# Managed by soc-software-factory (profile python). Changes need the code owners' approval:
+# weakening this file (ignores, relaxed rules) is the usual way to make a failing check pass.
+target-version = "{{PYTHON_TARGET}}"
+line-length = 100
+
+[lint]
+# E/W pycodestyle, F pyflakes, I imports, B bugbear, UP pyupgrade, S bandit (security),
+# SIM simplify, C4 comprehensions
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "C4"]
+
+[lint.per-file-ignores]
+"tests/**" = ["S101"]   # assert is how tests are written
+
+[format]
+quote-style = "double"

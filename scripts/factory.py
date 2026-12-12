@@ -6,13 +6,14 @@
     factory.py verify  --target ../repo
     factory.py update  --target ../repo [--sha <new commit>]
 
-Design: standard library only, no network access, no telemetry. Files are copied or
+Design: no telemetry, no hidden network access (docs/adr/0001). Files are copied or
 rendered into the target so the change is reviewable as a normal diff. Existing files
 are never overwritten: a conflicting file is left alone and the new version is written
 next to it as <file>.factory-new. The lock file .factory/lock.json records the installed
 version, the parameters, and the SHA-256 of every installed file, so `verify` detects
 local changes and `update` only overwrites files that were not modified.
 """
+
 import argparse
 import hashlib
 import json
@@ -29,6 +30,10 @@ TOOLS = ("claude-code", "codex", "copilot")
 SHA_RE = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")  # SHA-1 or SHA-256 object ids
 REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 ORG_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
+PACKAGE_RE = re.compile(r"^[a-z_][a-z0-9_]*$")
+TARGET_RE = re.compile(r"^py3\d{1,2}$")
+PROFILES = {"python": {"dir": "assets/profiles/python", "protect": "ruff.toml Makefile"}}
+RUFF_VERSION = "0.17.7"  # pinned; bump with a reviewed change
 
 
 class FactoryError(Exception):
@@ -68,8 +73,9 @@ def read_source(relative):
 def source_ref():
     """Commit of the factory checkout, or 'unknown' (e.g. an unpacked archive)."""
     try:
-        out = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"],
-                             capture_output=True, text=True, check=True)
+        out = subprocess.run(
+            ["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True, check=True
+        )
         return out.stdout.strip()
     except (OSError, subprocess.CalledProcessError):
         return "unknown"
@@ -79,32 +85,119 @@ def validate(params):
     if params["tool"] not in TOOLS:
         raise FactoryError("unknown tool %r (choose from %s)" % (params["tool"], ", ".join(TOOLS)))
     if not params.get("no_ci"):
-        if (not params.get("factory_repo") or not REPO_RE.fullmatch(params["factory_repo"])
-                or ".." in params["factory_repo"].split("/")):
+        if (
+            not params.get("factory_repo")
+            or not REPO_RE.fullmatch(params["factory_repo"])
+            or ".." in params["factory_repo"].split("/")
+        ):
             raise FactoryError("--factory-repo OWNER/NAME is required (or pass --no-ci)")
         if not params.get("sha") or not SHA_RE.fullmatch(params["sha"]):
             raise FactoryError("--sha must be a full commit SHA (40 or 64 hex), never a branch or tag")
+    profile = params.get("profile")
+    if profile and profile not in PROFILES:
+        raise FactoryError("unknown profile %r (choose from %s)" % (profile, ", ".join(PROFILES)))
+    if params.get("scaffold"):
+        if not profile:
+            raise FactoryError("--scaffold needs --profile")
+        if not PACKAGE_RE.fullmatch(params["scaffold"]):
+            raise FactoryError("--scaffold must be a Python package name (lowercase letters, digits, _)")
+    if profile and not TARGET_RE.fullmatch(params.get("python_target") or "py311"):
+        raise FactoryError("--python-target must look like py311")
     if params.get("codeowners_org") and not ORG_RE.fullmatch(params["codeowners_org"]):
         raise FactoryError("invalid --with-codeowners organisation name")
+
+
+def profile_files(params):
+    """Files of the selected profile: config always, directory layout only with --scaffold."""
+    base = ROOT / PROFILES[params["profile"]]["dir"]
+    target = params.get("python_target") or "py311"
+    package = params.get("scaffold") or ""
+    subs = {
+        "{{PYTHON_TARGET}}": target,
+        "{{PYTHON_REQUIRES}}": "%s.%s" % (target[2], target[3:]),
+        "{{PACKAGE}}": package,
+    }
+
+    def fill(text):
+        for key, value in subs.items():
+            text = text.replace(key, value)
+        return text
+
+    files = {
+        "ruff.toml": fill((base / "ruff.toml.tmpl").read_text(encoding="utf-8")),
+        "Makefile": fill((base / "Makefile.tmpl").read_text(encoding="utf-8")),
+    }
+    if package:
+        scaffold = base / "scaffold"
+        for path in sorted(p for p in scaffold.rglob("*.tmpl") if p.is_file()):
+            rel = path.relative_to(scaffold).as_posix()[: -len(".tmpl")]
+            rel = rel.replace("__PACKAGE__", package)
+            if rel == "gitignore":
+                rel = ".gitignore"
+            files[rel] = fill(path.read_text(encoding="utf-8"))
+    return files
+
+
+def finish_workflow(text, params):
+    """Replace the template markers with the profile's steps, or drop them."""
+    profile = params.get("profile")
+    out = []
+    for line in text.split("\n"):
+        marker = line.strip()
+        if marker == "# {{PROTECT}}":
+            if profile:
+                out += ["        with:", '          protect: "%s"' % PROFILES[profile]["protect"]]
+        elif marker == "# {{PROFILE_STEPS}}":
+            if profile:
+                out += [
+                    "      - uses: %s/.github/actions/lint-python@%s"
+                    % (params["factory_repo"], params["sha"]),
+                    "        with:",
+                    "          scope: %s" % ("all" if params.get("scaffold") else "changed"),
+                    '          ruff-version: "%s"' % RUFF_VERSION,
+                ]
+        else:
+            out.append(line)
+    return "\n".join(out)
 
 
 def render(params):
     """Return {relative path: content} for the given parameters."""
     validate(params)
     tool = params["tool"]
-    files = {"AGENTS.md": read_source("assets/templates/AGENTS.md.template").replace("{{TOOL}}", tool)}
+    if params.get("profile") == "python":
+        commands = (
+            "```bash\nmake check    # ruff lint, format check, unit tests\n"
+            "make format   # apply ruff fixes and formatting\n```"
+        )
+    else:
+        commands = "<!-- TODO: build, test and lint commands of this repository -->"
+    agents = read_source("assets/templates/AGENTS.md.template")
+    files = {
+        "AGENTS.md": agents.replace("{{TOOL}}", tool).replace("{{COMMANDS}}", commands),
+        ".github/pull_request_template.md": read_source("assets/templates/pull_request_template.md"),
+    }
+    if params.get("profile"):
+        files.update(profile_files(params))
     if tool == "claude-code":
         files["CLAUDE.md"] = "@AGENTS.md\n"
     elif tool == "copilot":
         files[".github/copilot-instructions.md"] = "Read and follow AGENTS.md at the repository root.\n"
     if not params.get("no_ci"):
         workflow = read_source("platform/github/templates/guardrails.yml")
-        workflow = "\n".join(l for l in workflow.split("\n") if not l.startswith("# Copy to") and not l.startswith("# Replace OWNER"))
-        workflow = ("# Installed by soc-software-factory (scripts/factory.py). The factory actions are pinned to a commit SHA;\n"
-                    "# the third-party actions they call still use version tags until the factory pins them.\n") + workflow.lstrip("\n")
+        workflow = "\n".join(
+            line
+            for line in workflow.split("\n")
+            if not line.startswith("# Copy to") and not line.startswith("# Replace OWNER")
+        )
+        workflow = (
+            "# Installed by soc-software-factory (scripts/factory.py). "
+            "The factory actions are pinned to a commit SHA;\n"
+            "# the third-party actions they call still use version tags until the factory pins them.\n"
+        ) + workflow.lstrip("\n")
         workflow = workflow.replace("OWNER/soc-software-factory", params["factory_repo"])
         workflow = workflow.replace("@<SHA>", "@" + params["sha"])
-        files[".github/workflows/guardrails.yml"] = workflow
+        files[".github/workflows/guardrails.yml"] = finish_workflow(workflow, params)
     if params.get("codeowners_org"):
         text = read_source("platform/github/codeowners/CODEOWNERS.template")
         files[".github/CODEOWNERS"] = text.replace("@ORG/", "@%s/" % params["codeowners_org"])
@@ -123,7 +216,7 @@ def load_lock(target):
         files, params = data["files"], data["params"]
         data["factory_version"], data["source_ref"], params["tool"]
     except (ValueError, KeyError, TypeError, OSError) as exc:
-        raise FactoryError("malformed lock file %s (%s)" % (LOCK_PATH, exc))
+        raise FactoryError("malformed lock file %s (%s)" % (LOCK_PATH, exc)) from exc
     if not isinstance(files, dict) or not isinstance(params, dict):
         raise FactoryError("malformed lock file %s" % LOCK_PATH)
     for rel in files:
@@ -228,11 +321,14 @@ def checkout_warnings(params):
     warnings = []
     ref = source_ref()
     if params.get("sha") and ref != "unknown" and params["sha"] != ref:
-        warnings.append("warning: --sha differs from this checkout (%s): the files come from the "
-                        "checkout, the workflow pins your SHA" % ref)
+        warnings.append(
+            "warning: --sha differs from this checkout (%s): the files come from the "
+            "checkout, the workflow pins your SHA" % ref
+        )
     try:
-        dirty = subprocess.run(["git", "-C", str(ROOT), "status", "--porcelain"],
-                               capture_output=True, text=True, check=True).stdout.strip()
+        dirty = subprocess.run(
+            ["git", "-C", str(ROOT), "status", "--porcelain"], capture_output=True, text=True, check=True
+        ).stdout.strip()
         if dirty:
             warnings.append("warning: the factory checkout has uncommitted changes")
     except (OSError, subprocess.CalledProcessError):
@@ -254,6 +350,9 @@ def params_from_args(args):
         "sha": args.sha,
         "no_ci": args.no_ci,
         "codeowners_org": args.with_codeowners,
+        "profile": args.profile,
+        "scaffold": args.scaffold,
+        "python_target": args.python_target,
     }
 
 
@@ -322,8 +421,20 @@ def build_parser():
     install.add_argument("--factory-repo", help="OWNER/NAME of the repository holding the CI actions")
     install.add_argument("--sha", help="full commit SHA of the factory repository to pin")
     install.add_argument("--no-ci", action="store_true", help="skip the guardrails workflow")
-    install.add_argument("--with-codeowners", metavar="ORG",
-                         help="also write .github/CODEOWNERS with teams under ORG (teams must exist)")
+    install.add_argument(
+        "--with-codeowners",
+        metavar="ORG",
+        help="also write .github/CODEOWNERS with teams under ORG (teams must exist)",
+    )
+    install.add_argument(
+        "--profile", choices=sorted(PROFILES), help="language profile: uniform linter config and commands"
+    )
+    install.add_argument(
+        "--scaffold",
+        metavar="PACKAGE",
+        help="with --profile: also create the directory layout (new repositories)",
+    )
+    install.add_argument("--python-target", default="py311", help="Python target for the python profile")
     install.add_argument("--dry-run", action="store_true")
     install.set_defaults(func=cmd_install)
 
