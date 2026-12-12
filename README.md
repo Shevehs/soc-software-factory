@@ -53,8 +53,9 @@ python3 scripts/factory.py update --target ../my-repo --sha <new SHA>
 `--tool` is `claude-code`, `codex` or `copilot`. It installs `AGENTS.md` (an index to complete),
 the tool adapter (`CLAUDE.md` importing `AGENTS.md`, or `.github/copilot-instructions.md`), a pull
 request template and `.github/workflows/guardrails.yml` pinned to your SHA. Add `--with-codeowners <org>` for a CODEOWNERS
-file (the teams `code-owners`, `test-owners`, `security-owners` must exist in that org), or `--no-ci`
-to skip the workflow.
+file (the teams `code-owners`, `test-owners`, `security-owners` must exist in that org), `--codeowner @user`
+(or `@org/team`) for a CODEOWNERS file with that single owner on every rule (test repositories), or `--no-ci`
+to skip the workflow. With `--profile`, the profile's protected files get their own CODEOWNERS line.
 
 - **Language profile** (`--profile python`): uniform `ruff.toml` and `Makefile` (`make check`), a CI lint step,
   and `ruff.toml`/`Makefile` protected like tests. For a new repository add `--scaffold <package>` to create

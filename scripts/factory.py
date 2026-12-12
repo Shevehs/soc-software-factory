@@ -30,6 +30,7 @@ TOOLS = ("claude-code", "codex", "copilot")
 SHA_RE = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")  # SHA-1 or SHA-256 object ids
 REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 ORG_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
+OWNER_RE = re.compile(r"^@[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)?$")
 PACKAGE_RE = re.compile(r"^[a-z_][a-z0-9_]*$")
 TARGET_RE = re.compile(r"^py3\d{1,2}$")
 PROFILES = {"python": {"dir": "assets/profiles/python", "protect": "ruff.toml Makefile"}}
@@ -105,6 +106,10 @@ def validate(params):
         raise FactoryError("--python-target must look like py311")
     if params.get("codeowners_org") and not ORG_RE.fullmatch(params["codeowners_org"]):
         raise FactoryError("invalid --with-codeowners organisation name")
+    if params.get("codeowner") and not OWNER_RE.fullmatch(params["codeowner"]):
+        raise FactoryError("--codeowner must look like @user or @org/team")
+    if params.get("codeowner") and params.get("codeowners_org"):
+        raise FactoryError("--codeowner and --with-codeowners are mutually exclusive")
 
 
 def profile_files(params):
@@ -198,10 +203,37 @@ def render(params):
         workflow = workflow.replace("OWNER/soc-software-factory", params["factory_repo"])
         workflow = workflow.replace("@<SHA>", "@" + params["sha"])
         files[".github/workflows/guardrails.yml"] = finish_workflow(workflow, params)
-    if params.get("codeowners_org"):
-        text = read_source("platform/github/codeowners/CODEOWNERS.template")
-        files[".github/CODEOWNERS"] = text.replace("@ORG/", "@%s/" % params["codeowners_org"])
+    if params.get("codeowners_org") or params.get("codeowner"):
+        files[".github/CODEOWNERS"] = codeowners_text(params, tool)
     return files
+
+
+def codeowners_text(params, tool):
+    """CODEOWNERS from the template: teams under an org, or a single owner for every rule.
+
+    Lines for the tool adapter and for the profile's protected files are added only when
+    those files are installed, so the rule 4 check finds a specific owner for each of them.
+    """
+    text = read_source("platform/github/codeowners/CODEOWNERS.template")
+    lines = [line for line in text.split("\n") if not line.startswith("/CLAUDE.md")]
+    guard = "@ORG/security-owners"
+    extra = []
+    if tool == "claude-code":
+        extra.append(("/CLAUDE.md", guard))
+    if params.get("profile"):
+        extra.extend(("/" + name, guard) for name in PROFILES[params["profile"]]["protect"].split())
+    for path, owner in extra:
+        lines.insert(len(lines) - 1 if lines and not lines[-1] else len(lines), "%-23s %s" % (path, owner))
+    text = "\n".join(lines)
+    if params.get("codeowner"):
+        for team in ("code-owners", "test-owners", "security-owners"):
+            text = text.replace("@ORG/" + team, params["codeowner"])
+        text = text.replace(
+            "Replace the placeholders with real teams (never individual accounts only).",
+            "Single owner for every rule: fine for a test repository, not for real use.",
+        )
+        return text
+    return text.replace("@ORG/", "@%s/" % params["codeowners_org"])
 
 
 def load_lock(target):
@@ -350,6 +382,7 @@ def params_from_args(args):
         "sha": args.sha,
         "no_ci": args.no_ci,
         "codeowners_org": args.with_codeowners,
+        "codeowner": args.codeowner,
         "profile": args.profile,
         "scaffold": args.scaffold,
         "python_target": args.python_target,
@@ -425,6 +458,11 @@ def build_parser():
         "--with-codeowners",
         metavar="ORG",
         help="also write .github/CODEOWNERS with teams under ORG (teams must exist)",
+    )
+    install.add_argument(
+        "--codeowner",
+        metavar="@OWNER",
+        help="also write .github/CODEOWNERS with one owner (@user or @org/team) for every rule",
     )
     install.add_argument(
         "--profile", choices=sorted(PROFILES), help="language profile: uniform linter config and commands"

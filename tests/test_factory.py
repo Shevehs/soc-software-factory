@@ -9,6 +9,8 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
 
+import check_protected_tests as pt  # noqa: E402
+
 import factory  # noqa: E402
 
 SHA1 = "a" * 40
@@ -164,6 +166,44 @@ class FactoryTests(unittest.TestCase):
         text = (self.target / ".github/CODEOWNERS").read_text()
         self.assertIn("@acme/test-owners", text)
         self.assertNotIn("@ORG/", text)
+
+    def test_single_codeowner_covers_profile_files_with_a_specific_rule(self):
+        self.install("--codeowner", "@alice", "--profile", "python", tool="codex")
+        text = (self.target / ".github/CODEOWNERS").read_text()
+        self.assertNotIn("@ORG", text)
+        self.assertNotIn("CLAUDE.md", text)
+        rules = pt.parse_codeowners(text)
+        for path in (
+            "tests/test_a.py",
+            "ruff.toml",
+            "Makefile",
+            ".github/workflows/guardrails.yml",
+            "AGENTS.md",
+        ):
+            self.assertEqual(pt.owners_for(path, rules), ["@alice"], path)
+
+    def test_codeowners_lines_follow_the_installed_files(self):
+        self.install("--codeowner", "@alice")
+        text = (self.target / ".github/CODEOWNERS").read_text()
+        self.assertIn("/CLAUDE.md", text)
+        self.assertNotIn("ruff.toml", text)
+
+    def test_org_codeowners_also_get_profile_lines(self):
+        self.install("--with-codeowners", "acme", "--profile", "python", tool="codex")
+        text = (self.target / ".github/CODEOWNERS").read_text()
+        self.assertIn("/ruff.toml", text)
+        self.assertIn("@acme/security-owners", text)
+        self.assertNotIn("CLAUDE.md", text)
+
+    def test_invalid_codeowner_is_rejected(self):
+        for argv in (
+            ["--codeowner", "alice"],
+            ["--codeowner", "@a b"],
+            ["--codeowner", "@alice\n"],
+            ["--codeowner", "@alice", "--with-codeowners", "acme"],
+        ):
+            rc = quiet_main(["install", "--tool", "codex", "--target", str(self.target), "--no-ci"] + argv)
+            self.assertEqual(rc, 1, argv)
 
     def test_refuses_dangling_symlink_destination(self):
         outside = self.target / "outside"
