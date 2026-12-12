@@ -8,7 +8,7 @@ Installed by soc-software-factory ({{TOOL}} adapter). Edit freely; `factory.py v
 - Work on a branch. Never push to the default branch, never approve or merge a pull request: humans do.
 - No production data in your context. Use aggregates, analyses, or masked data only.
 - Never read or print secrets. Do not weaken or delete existing tests without the agreement of their code owners.
-- Every commit made with agent help ends with trailers:
+- Every commit made with agent help ends with trailers, together in the last paragraph (git reads only that one):
 
   ```
   Factory-Assisted: <tool>/<D0..D4>

@@ -2,6 +2,8 @@ import contextlib
 import io
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -797,6 +799,8 @@ class InitTests(unittest.TestCase):
         message = self.git("log", "-1", "--format=%B")
         self.assertIn("Factory-Assisted: codex/D2", message)
         self.assertIn("Change-Class: C3", message)
+        parsed = self.git("log", "-1", "--format=%(trailers:only,unfold)")  # what git itself sees
+        self.assertEqual(parsed.split("\n"), ["Factory-Assisted: codex/D2", "Change-Class: C3"])
         for bad in ("codex/D3", "x y", "codex"):
             with self.assertRaises(factory.FactoryError, msg=bad):
                 run("init", "--harness", "codex", "--target", self.target.as_posix(), "--assisted", bad)
@@ -820,6 +824,36 @@ class InitTests(unittest.TestCase):
         self.assertEqual(
             sorted(heads.split()), ["chore/install-factory", "main"]
         )  # empty repo: main pushed too
+
+
+class VendorLintTests(unittest.TestCase):
+    def install(self, *extra):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        rc, _ = run("install", "--harness", "codex", "--target", tmp.name, "--profile", "python", *extra)
+        self.assertEqual(rc, 0)
+        return Path(tmp.name)
+
+    def test_vendored_scripts_are_excluded_from_lint_by_name(self):
+        target = self.install("--vendor")
+        config = (target / "ruff.toml").read_text()
+        copied = sorted(p.name for p in (target / ".github/scripts").iterdir())
+        self.assertEqual(sorted(re.findall(r'"\.github/scripts/([a-z_]+\.py)"', config)), copied)
+        self.assertNotIn('".github/scripts"', config)  # the team's own scripts stay linted
+
+    def test_nothing_is_excluded_without_vendor(self):
+        target = self.install("--factory-repo", "acme/f", "--sha", "a" * 40)
+        config = (target / "ruff.toml").read_text()
+        self.assertNotIn("exclude", config)
+        self.assertNotIn("{{", config)
+
+    @unittest.skipUnless(shutil.which(os.environ.get("RUFF", "ruff")), "ruff not available")
+    def test_fresh_vendored_install_passes_its_own_lint(self):
+        target = self.install("--vendor", "--scaffold", "pk")
+        ruff = shutil.which(os.environ.get("RUFF", "ruff"))
+        for args in (["check", "."], ["format", "--check", "."]):
+            proc = subprocess.run([ruff, *args], cwd=str(target), capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
 
 class SkillTests(unittest.TestCase):
