@@ -46,6 +46,8 @@ SKILL_DIRS = {"claude-code": ".claude/skills", "codex": ".agents/skills", "copil
 STARTER_ACTIONS = ("secrets", "unicode", "trailers")  # what the starter level runs
 VENDOR_ACTIONS = "./.github/factory/actions"  # actions copied into the target with --vendor
 VENDOR_SCRIPTS = ".github/scripts"  # where the copied actions find ../../../scripts/<name>
+STARTER_SCRIPTS = ("check_unicode.py", "check_trailers.py")
+ALL_SCRIPTS = (*STARTER_SCRIPTS, "check_protected_tests.py")
 
 
 class FactoryError(Exception):
@@ -149,6 +151,15 @@ def validate(params):
         raise FactoryError("--codeowner and --with-codeowners are mutually exclusive")
 
 
+def vendor_exclude(params):
+    """ruff setting that skips the scripts copied by --vendor: the factory's own CI lints them."""
+    if not params.get("vendor"):
+        return ""
+    names = "".join('    "%s/%s",\n' % (VENDOR_SCRIPTS, name) for name in ALL_SCRIPTS)
+    comment = "# copied from the factory and checked there; your own files in that folder are still linted\n"
+    return "%sextend-exclude = [\n%s]\n" % (comment, names)
+
+
 def profile_files(params):
     """Files of the selected profile: config always, directory layout only with --scaffold."""
     base = ROOT / PROFILES[params["profile"]]["dir"]
@@ -158,6 +169,7 @@ def profile_files(params):
         "{{PYTHON_TARGET}}": target,
         "{{PYTHON_REQUIRES}}": "%s.%s" % (target[2], target[3:]),
         "{{PACKAGE}}": package,
+        "{{EXCLUDE}}\n": vendor_exclude(params),
     }
 
     def fill(text):
@@ -280,15 +292,7 @@ def vendor_files(params):
         files["%s/%s/action.yml" % (VENDOR_ACTIONS[2:], name)] = read_source(
             ".github/actions/%s/action.yml" % name
         )
-    scripts = (
-        ("check_unicode.py", "check_trailers.py")
-        if starter
-        else (
-            "check_unicode.py",
-            "check_trailers.py",
-            "check_protected_tests.py",
-        )
-    )
+    scripts = STARTER_SCRIPTS if starter else ALL_SCRIPTS
     for script in scripts:
         files["%s/%s" % (VENDOR_SCRIPTS, script)] = read_source("scripts/%s" % script)
     return files
@@ -717,7 +721,8 @@ def cmd_init(args, log=print):
         except FactoryError:
             pass
     repo = remote or "OWNER/NAME"
-    message = ["-m", "chore: install factory guardrails"] + [x for t in trailers for x in ("-m", t)]
+    # one paragraph for all trailers: git only reads the last one as trailers
+    message = ["-m", "chore: install factory guardrails", "-m", "\n".join(trailers)]
     if commit:
         created_base = False
         try:
