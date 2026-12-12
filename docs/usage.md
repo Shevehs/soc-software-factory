@@ -1,0 +1,73 @@
+# Using soc-factory in a repository
+
+Installing the command and the first run are in the [README](../README.md#install-the-command). This page has the
+details.
+
+## What `init` does
+
+`init` installs, optionally commits on a branch (`--commit`) or pushes it and opens the pull request (`--push`),
+and prints what comes next. With `--commit` or `--push`, it refuses before writing anything if the index holds staged files, the branch name is
+invalid or taken, or `--push` has no `origin`. Commits carry `Factory-Assisted: none`; an agent passes
+`--assisted codex/D2` (or its own tool and level). In an empty repository it first creates `main`, because otherwise the first branch you
+push becomes the default branch and no pull request can be opened. It makes no network access unless you pass `--push`.
+
+## Options
+
+| Option of `install` / `init` | Effect |
+| --- | --- |
+| `--harness claude-code\|codex\|copilot` | Coding agent to write for: adapter file (`CLAUDE.md`, none for Codex, `.github/copilot-instructions.md`) and the `/factory` skill. |
+| (default) | The CI actions and their scripts are copied into `.github/` of the target: the target does not need access to this repository. Because the checks then live in the repository they check, a pull request could edit them: keep CODEOWNERS on `/.github/` and the ruleset (standard level; `doctor` checks both). |
+| `--pinned-actions` | The workflow calls this repository at a pinned commit instead (`--sha` and `--factory-repo` default to where the command comes from, for a command installed from GitHub; the repository must be reachable from the target's Actions). |
+| `--level starter` | Only secrets, Unicode and trailer checks, read-only permissions: a first try, no CODEOWNERS or ruleset needed. Default `standard`. |
+| `--with-codeowners <org>` | `.github/CODEOWNERS` with teams `code-owners`, `test-owners`, `security-owners` under that org (they must exist). |
+| `--codeowner @user` (or `@org/team`) | `.github/CODEOWNERS` with that single owner on every rule. Fine for a test repository, not for real use. |
+| `--profile python` | Uniform `ruff.toml` and `Makefile` (`make check`), a lint step in the CI, both files protected like tests. |
+| `--scaffold <package>` | With a profile, for a **new** repository: `pyproject.toml`, `src/<package>/`, `tests/`, `.gitignore`. |
+| `--python-target py311` | Python target of the profile (default `py311`). |
+| `--no-ci` | Skip the workflow. |
+
+The Python profile is described in [assets/profiles/python/README.md](../assets/profiles/python/README.md).
+
+## Existing files and the lock file
+
+Everything is written as files you review in the pull request. Existing files are never overwritten: the new
+version is written next to them as `<file>.factory-new` and the command exits with code 2. `.factory/lock.json`
+records the installed version and a hash of every file: `verify` lists missing or modified files, and `update`
+rewrites only the files you did not modify.
+
+## Updating a repository
+
+After `soc-factory upgrade`, `soc-factory update` brings the target up to date, in a pull
+request (add `--sha <commit>` with `--pinned-actions`). It refuses a repository installed by a newer version unless
+you pass `--allow-downgrade`; until the first release all builds are `0.1.0-dev` and cannot be told apart this way.
+
+`update` keeps the options chosen at install. To change them (add a code owner, move from starter to standard),
+delete `.factory/lock.json`, run `soc-factory install` again with the new options, and merge any `.factory-new` file.
+
+## Code owners and commit trailers
+
+Without a CODEOWNERS option, write `.github/CODEOWNERS` yourself. Each of these needs a **specific** owner (`*` does
+not count): `tests/`, `/.github/` (workflow, copied actions and scripts, CODEOWNERS itself), `/.factory/` and, with
+the Python profile, `/ruff.toml` and `/Makefile`. `doctor` names what is missing.
+
+Every commit needs the trailers (`Factory-Assisted: none` is valid); `init --commit` adds them.
+
+## What the ruleset is, and what stays manual
+
+The ruleset ([default-branch.json](../guardrails/github/rulesets/default-branch.json)) is what actually **blocks** merging: one approval,
+review by a code owner, approval by someone other than the last pusher, `guardrails` required, no bypass actor.
+Without it the CI only reports. Use `github-setup`, **not** *Import a ruleset* in the web interface: on a test
+repository the import silently left "Require review from Code Owners" off, which disables rule 4. Without `--apply`
+it only compares and lists what differs; with `--apply` it creates or fixes the ruleset and reads it back, failing if
+GitHub did not keep a setting. Rulesets on private repositories need a paid GitHub plan.
+
+With `--level starter`, skip `github-setup` and run `doctor` without `--repo`.
+
+Stays manual:
+- Decide who the code owners are, and create the teams for `--with-codeowners`.
+- `deps` (dependency review) and `sast` (CodeQL) need GitHub Advanced Security on private repositories. They are
+  **commented out** in the installed workflow; uncomment them where available, or use the organisation's tools.
+- Complete `AGENTS.md`.
+- With a ruleset and a single code owner, that owner's own pull requests cannot be merged: nobody else can give the
+  code-owner review. Name a team or a second code owner, or have a second account author the pull requests.
+- The ruleset asks for one approval. The second, security reviewer of a C3 change is not enforced.

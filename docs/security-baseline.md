@@ -1,0 +1,20 @@
+# Security baseline: what is enforced today
+
+The eight rules are listed in the
+[README](../README.md#the-socle-eight-security-rules). What follows assumes the standard level with the ruleset
+applied: GitHub does not enforce rulesets on a private repository of a free account, `--level starter` leaves out the
+rule 4 check, and `--no-ci` runs nothing.
+
+| Rule | Mechanism | State |
+| --- | --- | --- |
+| 2. Agent never approves or merges | Ruleset applied by `github-setup` | checked on a test repository: merge blocked without a second approver. A bot that is itself a code owner could still approve: keep agent identities out of CODEOWNERS |
+| 3. Secrets detected before the commit | none yet | **planned** |
+| 3. Secrets and invisible Unicode on every PR | `secrets`, `unicode` actions | run on GitHub, failing cases checked |
+| 3. Dependencies and SAST on every PR | `deps`, `sast` actions | need GHAS on private repositories, commented out by default |
+| 4. Existing tests change only with their owners | CODEOWNERS plus the ruleset's code-owner review; `protected-tests` checks a specific owner exists at the base revision | run on GitHub, failing case checked |
+| 6 and 8. No D3/D4 on C3; trailers on commits | `trailers` action (`require: "true"` in the installed workflow) | run on GitHub, rule 6 case checked |
+| 5. Sandbox, command approval, restricted network, secret reads denied | `harnesses/claude-code/`, `codex/`, `copilot/` | **planned** |
+| 1. No production data in agent context | policy, covered by the settings above | **planned** |
+| 7. Approved registry for skills, sub-agents, MCP servers | `assets/STATUS.md` | **planned** |
+
+Details and known limits of each check: [guardrails/github/README.md](../guardrails/github/README.md).
