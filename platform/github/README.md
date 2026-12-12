@@ -33,7 +33,8 @@ with `Factory-Assisted:`, `Change-Class:` or `Ticket:` is always read as a trail
 ## Adopting it in a code repository
 
 1. Copy `templates/guardrails.yml` to `.github/workflows/`, replace `OWNER`, pin `<SHA>`.
-2. Copy `codeowners/CODEOWNERS.template` to `.github/CODEOWNERS` with real teams.
+2. Copy `codeowners/CODEOWNERS.template` to `.github/CODEOWNERS` with real teams, or let the installer write it
+   (`--with-codeowners <org>`, or `--codeowner @user` for a single owner; it adds lines for the profile's protected files).
 3. Import `rulesets/default-branch.json` (repository or organisation ruleset).
 
 Reaching this repository from the code repositories:
