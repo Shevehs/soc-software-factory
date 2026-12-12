@@ -89,6 +89,9 @@ soc-factory doctor --repo OWNER/REPO
 not enforce rulesets on a private repository of a free account. A single code owner cannot merge their own pull
 requests.
 
+To catch secrets and invisible Unicode before a commit, install the optional hook in your clone
+(it needs `gitleaks`, and can be skipped, so CI remains the control): `soc-factory hook install`.
+
 Existing files are never overwritten. All options (other agents, code owners, starter level, language profile), updates and what stays manual:
 [docs/usage.md](docs/usage.md).
 
@@ -110,7 +113,7 @@ The only rules imposed on a team that uses a coding agent.
 
 **Not all eight are enforced yet.** At the standard level with the ruleset applied, rules 2, 4, 6 and 8 are enforced
 on GitHub (6 and 8 on the trailers the author declares). Rule 3 only in part: dependency and SAST scans are off by
-default and the check before the commit is planned, as are rules 1, 5 and 7. Details: [docs/security-baseline.md](docs/security-baseline.md).
+default and the check before the commit is only an optional hook; rules 1, 5 and 7 are planned. Details: [docs/security-baseline.md](docs/security-baseline.md).
 
 ## Development
 
