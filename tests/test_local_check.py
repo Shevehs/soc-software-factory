@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import factory  # noqa: E402
 import local_check  # noqa: E402
 
-BIDI = "‮"
+BIDI = "\u202e"
 SECRET = "FAKESECRET"  # noqa: S105 - not a secret: what the stand-in scanner looks for
 FAKE_GITLEAKS = """#!/bin/sh
 echo "$@" >> "$FAKE_LOG"
