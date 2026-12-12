@@ -856,6 +856,38 @@ class VendorLintTests(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
 
+class SecretScanScopeTests(unittest.TestCase):
+    def log_opts(self):
+        text = (factory.ROOT / ".github/actions/secrets/action.yml").read_text()
+        self.assertIn("--redact", text)  # values never reach the CI log
+        self.assertIn("--verbose", text)  # but the file and commit do
+        return re.search(r'--log-opts="([^"]+)"', text).group(1).split()
+
+    def test_history_of_head_only_not_every_branch(self):
+        env = {**os.environ, **InitTests.ENV}
+        with tempfile.TemporaryDirectory() as tmp:
+
+            def git(*args):
+                return subprocess.run(
+                    ["git", "-C", tmp, *args], env=env, check=True, capture_output=True, text=True
+                )
+
+            def commit(name):
+                (Path(tmp) / name).write_text(name)
+                git("add", name)
+                git("commit", "-q", "-m", name)
+
+            git("init", "-q")
+            git("symbolic-ref", "HEAD", "refs/heads/main")
+            commit("base")
+            git("checkout", "-q", "-b", "other")
+            commit("elsewhere")
+            git("checkout", "-q", "-b", "pr", "main")
+            commit("mine")
+            seen = git("log", "--format=%s", *self.log_opts()).stdout.split()
+        self.assertEqual(sorted(seen), ["base", "mine"])
+
+
 class SkillTests(unittest.TestCase):
     def test_setup_writes_the_skill_for_one_agent_only(self):
         with (

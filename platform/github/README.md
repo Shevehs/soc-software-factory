@@ -5,7 +5,7 @@ calls from one `guardrails` job. Scripts live in `scripts/`, with tests in `test
 
 | Action | Socle rule | Default tool | Swappable |
 |---|---|---|---|
-| `secrets` | 3 (full Git history) | gitleaks | yes |
+| `secrets` | 3 (full history of the pull request and its base) | gitleaks | yes |
 | `deps` | 3 | dependency-review (**commented out in the template**, see limits) | yes |
 | `sast` | 3 | CodeQL (**commented out in the template**, see limits) | yes |
 | `unicode` | 3 (invisible / bidi Unicode) | `scripts/check_unicode.py` | — |
@@ -78,6 +78,8 @@ Reaching this repository from the code repositories:
   test edited without a specific owner, fake token). `deps` and `sast` need GHAS (below). Not exercised: private
   index (`index-url`), organisation-level rulesets, fork pull requests.
 - `actions/checkout` must be v6.0.3 or later in SHA-256 repositories (v4 fails to fetch the pull request commit).
+- `secrets` does not scan branches that have no pull request: rely on GitHub push protection or a scheduled scan
+  of all refs for those.
 - Third-party actions use version tags (`@v3`, `@v4`) and the gitleaks tag in `secrets` is unverified:
   pin them by SHA before any real use.
 - The required status check name in `rulesets/default-branch.json` (`guardrails`) must match the job name.
