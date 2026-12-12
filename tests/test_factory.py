@@ -111,16 +111,117 @@ class FactoryTests(unittest.TestCase):
             mock.patch.object(factory, "default_factory_repo", return_value=None),
             mock.patch.object(factory, "source_ref", return_value="unknown"),
         ):
-            rc = quiet_main(["install", "--tool", "codex", "--target", str(self.target)])
+            rc = quiet_main(["install", "--tool", "codex", "--target", str(self.target), "--pinned-actions"])
         self.assertEqual(rc, 1)
         self.assertFalse((self.target / ".factory").exists())
+
+    def test_checks_are_copied_by_default(self):
+        rc, _ = run("install", "--harness", "codex", "--target", str(self.target))
+        self.assertEqual(rc, 0)
+        workflow = (self.target / ".github/workflows/guardrails.yml").read_text()
+        self.assertIn("./.github/factory/actions/trailers", workflow)
+        self.assertTrue((self.target / ".github/scripts/check_trailers.py").is_file())
+
+    def test_refuses_a_lock_written_by_a_newer_factory(self):
+        self.install()
+        lock_file = self.target / ".factory/lock.json"
+        lock = json.loads(lock_file.read_text())
+        self.assertEqual(lock["schema"], factory.LOCK_SCHEMA)
+        lock_file.write_text(json.dumps({**lock, "schema": factory.LOCK_SCHEMA + 1}))
+        for command in ("update", "verify", "doctor"):
+            self.assertEqual(quiet_main([command, "--target", str(self.target)]), 1, command)
+
+    def test_update_refuses_to_downgrade(self):
+        self.install()
+        lock_file = self.target / ".factory/lock.json"
+        lock = json.loads(lock_file.read_text())
+        lock_file.write_text(json.dumps({**lock, "factory_version": "99.0.0"}))
+        before = lock_file.read_text()
+        self.assertEqual(quiet_main(["update", "--target", str(self.target)]), 1)
+        self.assertEqual(lock_file.read_text(), before)
+        self.assertEqual(quiet_main(["update", "--target", str(self.target), "--allow-downgrade"]), 0)
+
+    def test_update_reads_a_lock_without_schema(self):
+        self.install()
+        lock_file = self.target / ".factory/lock.json"
+        lock = json.loads(lock_file.read_text())
+        del lock["schema"]
+        lock_file.write_text(json.dumps(lock))
+        self.assertEqual(quiet_main(["update", "--target", str(self.target)]), 0)
+
+    def test_dev_version_comes_before_its_release(self):
+        self.assertLess(factory.version_key("0.1.0-dev"), factory.version_key("0.1.0"))
+        self.assertLess(factory.version_key("0.9.0"), factory.version_key("0.10.0-dev"))
+        with self.assertRaises(factory.FactoryError):
+            factory.version_key("latest")
+
+    def test_copy_and_pin_cannot_be_asked_together(self):
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            factory.build_parser().parse_args(
+                ["install", "--harness", "codex", "--target", "x", "--vendor", "--pinned-actions"]
+            )
+
+    def test_packaged_source_is_the_recorded_commit_then_the_install_record(self):
+        with (
+            mock.patch.object(factory, "PACKAGED", True),
+            mock.patch.object(factory, "ROOT", self.target),
+            mock.patch.object(
+                factory, "install_record", return_value=("https://github.com/acme/f", "d" * 40)
+            ),
+        ):
+            self.assertEqual(factory.source_ref(), "d" * 40)
+            self.assertEqual(factory.default_factory_repo(), "acme/f")
+            (self.target / "COMMIT").write_text("e" * 40 + "\n")
+            (self.target / "VERSION").write_text("0.1.0-dev\n")
+            self.assertEqual(factory.source_ref(), "e" * 40)
+            self.assertEqual(factory.cli(), "soc-factory")
+            self.assertEqual(quiet_main(["setup", "--harness", "codex"]), 1)
+
+    def upgrade(self, record, *extra, returncode=0):
+        done = subprocess.CompletedProcess([], returncode)
+        with (
+            mock.patch.object(factory, "PACKAGED", True),
+            mock.patch.object(factory, "install_record", return_value=record),
+            mock.patch.object(factory, "git", return_value="f" * 40 + "\tHEAD"),
+            mock.patch.object(factory, "version_line", return_value="v"),
+            mock.patch.object(factory.subprocess, "run", return_value=done) as ran,
+        ):
+            out = io.StringIO()
+            with contextlib.redirect_stderr(io.StringIO()):
+                args = factory.build_parser().parse_args(["upgrade", *extra])
+                try:
+                    rc = factory.cmd_upgrade(args, lambda line: out.write(line + "\n"))
+                except factory.FactoryError as exc:
+                    return 1, str(exc), ran
+        return rc, out.getvalue(), ran
+
+    def test_upgrade_installs_the_head_or_the_given_commit(self):
+        record = ("https://u:secret@github.com/acme/f", "d" * 40)
+        rc, out, ran = self.upgrade(record)
+        self.assertEqual(rc, 0)
+        self.assertEqual(ran.call_args[0][0][-1], "git+%s@%s" % (record[0], "f" * 40))
+        self.assertNotIn("secret", out)
+        rc, _, ran = self.upgrade(record, "--to", "a" * 40)
+        self.assertEqual(ran.call_args[0][0][-1], "git+%s@%s" % (record[0], "a" * 40))
+        for extra in (["--dry-run"], ["--to", "d" * 40]):
+            rc, _, ran = self.upgrade(record, *extra)
+            self.assertEqual((rc, ran.called), (0, False), extra)
+
+    def test_upgrade_refuses_a_branch_a_failure_and_a_non_git_install(self):
+        record = ("https://github.com/acme/f", "d" * 40)
+        rc, _, ran = self.upgrade(record, "--to", "main")
+        self.assertEqual((rc, ran.called), (1, False))
+        self.assertEqual(self.upgrade(record, returncode=2)[0], 1)
+        rc, message, ran = self.upgrade(("file:///tmp/clone", ""))
+        self.assertEqual((rc, ran.called), (1, False))
+        self.assertIn("installed from git", message)
 
     def test_factory_repo_and_sha_default_to_the_checkout(self):
         with (
             mock.patch.object(factory, "default_factory_repo", return_value="acme/f"),
             mock.patch.object(factory, "source_ref", return_value="c" * 40),
         ):
-            rc, lines = run("install", "--harness", "codex", "--target", str(self.target))
+            rc, lines = run("install", "--harness", "codex", "--target", str(self.target), "--pinned-actions")
         self.assertEqual(rc, 0)
         self.assertTrue(any("--factory-repo acme/f" in line for line in lines))
         workflow = (self.target / ".github/workflows/guardrails.yml").read_text()
@@ -1050,7 +1151,7 @@ class SkillTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as tmp:
                 rc, _ = run("install", "--harness", tool, "--target", tmp, "--no-ci")
                 self.assertEqual(rc, 0, tool)
-                self.assertIn("FACTORY_HOME", (Path(tmp) / path).read_text(), tool)
+                self.assertIn("soc-factory doctor", (Path(tmp) / path).read_text(), tool)
                 lock = json.loads((Path(tmp) / ".factory/lock.json").read_text())
                 self.assertIn(path, lock["files"])
 

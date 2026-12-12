@@ -51,15 +51,17 @@ request can also edit the workflow that calls the pinned actions.
 
 ### Life of an installed repository
 
-To be built **before** the first release, because it is written into target repositories:
+The first two points come with the package; the others can reach installed repositories later:
 
 - The command takes its version and commit from build metadata, never from the git repository that
   happens to surround it. The lock file gets a schema number.
 - `update` removes retired files when unmodified (the old `factory` skill), and reports them otherwise.
 - `update` refuses to go back to an older version unless asked explicitly.
 - Profile, code owner, level and the list of agents can be changed without deleting the lock file.
-- Upgrading means reinstalling the command at the new commit (`uv tool upgrade` does not move a
-  version-pinned git install), then `soc-factory update` in a pull request.
+- Upgrading takes two steps. `soc-factory upgrade` reinstalls the command at a commit (the one
+  given with `--to`, otherwise the head of the default branch, which it prints), because
+  `uv tool upgrade` does not move a commit-pinned install. Then `soc-factory update`, in a pull
+  request. Nothing updates a repository by itself: changes to the checks are reviewed.
 - `doctor` compares the installed checks with those shipped in the command, not only with the digests
   in the editable lock file.
 
@@ -87,8 +89,9 @@ installs pin a commit.
 - No owner or host name may be built into the tool. Today the code only recognises and prints
   `github.com` addresses, to fix for GitHub Enterprise. Documentation that names the repository is
   updated at the move.
-- Before the move, check on the organisation's side: that its GitHub accepts a SHA-256 repository
-  (this one is), which coding agents and CI actions are allowed, that `uv` and the package index
+- The repository must use SHA-1 object ids: `uv` (0.11.16) cannot install from a SHA-256 git
+  repository. It was converted from SHA-256 for that reason.
+- Before the move, check on the organisation's side: which coding agents and CI actions are allowed, that `uv` and the package index
   are available on workstations, and that its plan enforces rulesets (Team or Enterprise for a
   private repository: moving to a free organisation protects nothing).
 - The agent is the usual way to work after `init`, but every step (install, check, update) is also
@@ -122,12 +125,19 @@ A target repository can serve several agents (for example Claude Code and Codex 
 
 ## Order of work
 
-1. Lock schema (with the list of agents), retired files, version checks and reconfiguration, tested
-   from a clone. Remove the `github.com` assumption and the agent name in the `AGENTS.md` template.
-2. Package (assets, scripts, actions and templates shipped inside), with a CI job that installs the
-   built wheel outside the checkout.
-3. One `/soc-factory` skill; remove `factory-setup`, `factory.py setup` and `FACTORY_HOME`.
-4. First release, then the README.
+1. Package (assets, scripts, actions and templates shipped inside) with `soc-factory upgrade`, the
+   version and commit taken from build metadata, a schema number in the lock file, the refusal to
+   write over a newer install, checks copied by default, and a CI job that installs the built wheel
+   outside the checkout.
+2. One `/soc-factory` skill; remove `factory-setup`, `factory.py setup` and `FACTORY_HOME`, and
+   retire the old files in installed repositories.
+3. Several agents per repository, and reconfiguration without deleting the lock file. Remove the
+   `github.com` assumption and the agent name in the `AGENTS.md` template.
+4. First release.
+
+The package comes first: the lock file records what was installed, so a later command can migrate
+it. The one thing a later release cannot fix is an older command writing over a newer install, hence
+the refusal in step 1.
 
 ## Consequences
 

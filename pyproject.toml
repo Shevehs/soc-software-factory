@@ -1,4 +1,39 @@
-# Tooling configuration only: this repository is not a package (nothing is built or published).
+# `soc-factory`: the installer with the assets it installs (ADR 0002). No runtime dependency.
+[build-system]
+# pinned: a source install runs it on the workstation (ADR 0001); its own dependencies are not pinned.
+# 1.27.0 is the last to build on Python 3.9, the supported floor.
+requires = ["hatchling==1.27.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "soc-software-factory"
+dynamic = ["version"]
+description = "Install and check the SOC software factory guardrails in a repository"
+requires-python = ">=3.9"
+dependencies = []
+
+[project.scripts]
+soc-factory = "soc_factory.factory:main"
+
+[tool.hatch.version]
+path = "VERSION"
+pattern = "(?P<version>\\S+)"
+
+[tool.hatch.build.hooks.custom]   # hatch_build.py records the commit the package is built from
+
+[tool.hatch.build.targets.wheel]
+bypass-selection = true            # everything in the wheel is listed below
+
+[tool.hatch.build.targets.wheel.force-include]
+"scripts/factory.py" = "soc_factory/factory.py"
+"scripts/check_protected_tests.py" = "soc_factory/data/scripts/check_protected_tests.py"
+"scripts/check_trailers.py" = "soc_factory/data/scripts/check_trailers.py"
+"scripts/check_unicode.py" = "soc_factory/data/scripts/check_unicode.py"
+"assets" = "soc_factory/data/assets"
+"guardrails" = "soc_factory/data/guardrails"
+".github/actions" = "soc_factory/data/.github/actions"
+"VERSION" = "soc_factory/data/VERSION"
+
 [tool.ruff]
 target-version = "py39"   # supported floor of the scripts, see ADR 0001
 line-length = 110

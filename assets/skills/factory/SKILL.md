@@ -6,8 +6,8 @@ description: Check or update the SOC software factory guardrails of this reposit
 # Factory
 
 This repository has the SOC software factory guardrails installed (see `.factory/lock.json`).
-The tool lives in a clone of the factory repository: its path is in the environment variable `FACTORY_HOME`.
-If it is not set, ask the user for the path; do not guess it.
+The tool is the `soc-factory` command. If it is not on the PATH, ask the user to install it (see the factory's
+README); do not install it yourself.
 
 Rules:
 - Never approve or merge a pull request. The user does.
@@ -17,32 +17,31 @@ Rules:
 ## Check
 
 ```bash
-python3 "$FACTORY_HOME/scripts/factory.py" doctor --target . --repo OWNER/NAME
-python3 "$FACTORY_HOME/scripts/factory.py" verify --target .
+soc-factory doctor --target . --repo OWNER/NAME
+soc-factory verify --target .
 ```
 
 Report each `FAIL` and `WARN` line with its hint. `verify` lists installed files that are missing or modified.
 
 ## Update
 
-First bring the clone up to date, otherwise nothing new arrives:
+`soc-factory update` applies the files of the installed command: compare `soc-factory --version` with
+`.factory/lock.json`. If the user expects something newer, offer `soc-factory upgrade --dry-run` and, after a yes,
+`soc-factory upgrade --to <the commit that was shown>` (without `--to`, a newer commit could be installed): it changes the command on their workstation, not this repository.
+
+Preview:
 
 ```bash
-git -C "$FACTORY_HOME" pull --ff-only
+soc-factory update --target . --dry-run
 ```
 
-Then preview:
-
-```bash
-python3 "$FACTORY_HOME/scripts/factory.py" update --target . --dry-run
-```
-
-Show the preview. After a yes, run it without `--dry-run` (add `--sha <the clone's HEAD>` unless the CI was installed
-with `--vendor` or `--no-ci`). Commit on a branch with these two lines together in the last paragraph of the
-message, `Factory-Assisted: <tool>/D2` and `Change-Class: C3`, and tell the user to open a pull request. Files the user modified get a
-`<file>.factory-new` copy to merge by hand.
+Show the preview. After a yes, run it without `--dry-run`. If the workflow calls the factory's actions pinned to a
+commit (no `.github/factory/` folder), add `--sha <commit of the command>`. Never add `--allow-downgrade` without an
+explicit yes. Commit on a branch with these two lines together in the last paragraph of the message,
+`Factory-Assisted: <tool>/D2` and `Change-Class: C3`, and tell the user to open a pull request. Files the user modified
+get a `<file>.factory-new` copy to merge by hand.
 
 ## Ruleset
 
-`python3 "$FACTORY_HOME/scripts/factory.py" github-setup --repo OWNER/NAME` compares only. `--apply` changes the
-repository rules: run it only after an explicit yes.
+`soc-factory github-setup --repo OWNER/NAME` compares only. `--apply` changes the repository rules: run it only after
+an explicit yes.

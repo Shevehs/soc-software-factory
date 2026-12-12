@@ -5,7 +5,7 @@ CI guardrails, per-tool configuration, skills, sub-agents and templates, plus (l
 software-factory lane. Nothing is imposed except the security baseline (the *socle*); every other asset
 earns its status through use by more than one team.
 
-**Status: early (v0.1.0-dev).** The CI guardrails, the installer, a Python profile and two setup skills exist.
+**Status: early (v0.1.0-dev).** The CI guardrails, the `soc-factory` installer, a Python profile and two skills exist.
 The skill library, sub-agents, per-agent settings and the test bench are planned and their folders are placeholders.
 
 ## Concepts
@@ -25,56 +25,37 @@ The **target repository** is the one you want to protect; this repository is the
 
 | What | Where | Scope |
 | --- | --- | --- |
-| The factory tool | a clone of this repository on your workstation | used for every target |
-| The `factory-setup` skill (`factory.py setup`) | your agent's skill folder **in that clone**, ignored by git | that clone only |
-| Guardrails, `AGENTS.md`, the `/factory` skill (`init`, `install`) | the **target repository** | that repository only, committed and reviewed in a pull request |
+| The `soc-factory` command (`uv tool install`) | your user profile on the workstation | installed once, used for every target |
+| Guardrails, `AGENTS.md`, the `/factory` skill (`soc-factory init`) | the **target repository** | that repository only, committed and reviewed in a pull request |
 
-Nothing is written to your user configuration (`~/.claude`, `~/.codex`, ...).
+Nothing is written to your agent configuration (`~/.claude`, `~/.codex`, ...).
 
-A shorter path, one `soc-factory` command installed with `uv` and no clone, is proposed in
-[ADR 0002](docs/adr/0002-install-as-a-cli.md). **It is not implemented yet**: use the steps below.
+### Install the command
 
-### Quick start: ask your coding agent
-
-Requirements: Python 3.9+, `git` with a configured identity, and for GitHub steps the CLI `gh` logged in
-(`gh auth login`) with admin rights on the repository.
-
-Clone this repository, write the setup skill for the agent you use, and run it in that agent:
+Requirements: [`uv`](https://docs.astral.sh/uv/), `git` with a configured identity, and for GitHub steps the CLI `gh`
+logged in (`gh auth login`) with admin rights on the repository.
 
 ```bash
-git clone https://github.com/Shevehs/soc-software-factory.git
-cd soc-software-factory
-export FACTORY_HOME="$PWD"
-python3 scripts/factory.py setup --harness codex
+uv tool install git+https://github.com/Shevehs/soc-software-factory@<commit>
 ```
 
-`FACTORY_HOME` is how the installed `/factory` skill finds the tool. `--harness` is `codex`, `claude-code` or
-`copilot`.
+Use the full commit SHA you have reviewed (the head of `main` on GitHub), not a branch: until tags are protected, a
+commit is the only reference that cannot move. While the repository is private, `git` must be able to read it
+(`gh auth setup-git` if you use `gh`).
 
-| Agent | Command to run in the clone |
-| --- | --- |
-| Claude Code | `/factory-setup` |
-| Codex CLI | `$factory-setup` |
-| GitHub Copilot (CLI, VS Code) | `/factory-setup` |
+To upgrade, `soc-factory upgrade --dry-run` shows the installed commit and the head of `main`; review the changes,
+then run `soc-factory upgrade --to <commit>` with the commit you reviewed. `soc-factory --version` prints the version and the commit.
 
-It asks a few questions (target repository, agent, language profile, code owner), previews the files, installs
-them on a branch, waits for you to merge the pull request, then checks and applies the GitHub ruleset. It never
-merges or approves, and asks before every step that publishes or changes repository rules. The installed repository
-gets a `/factory` skill to check or update the setup later.
-
-`setup` writes the skill into your agent's own skill folder (`.claude/skills`, `.agents/skills` for Codex,
-`.github/skills`), which git ignores; the source is `assets/skills/`. So far `factory-setup` has been run in Claude Code only. The same steps by hand are below.
-
-### The same by command line
+### Install the guardrails
 
 The target must be a git repository (`git init` for a new one). Preview, then install and commit on a branch:
 
 ```bash
-python3 scripts/factory.py init --target ../my-repo --harness codex --vendor --codeowner @you --commit --dry-run
+soc-factory init --target ../my-repo --harness codex --codeowner @you --commit --dry-run
 ```
 
 ```bash
-python3 scripts/factory.py init --target ../my-repo --harness codex --vendor --codeowner @you --commit
+soc-factory init --target ../my-repo --harness codex --codeowner @you --commit
 ```
 
 `--commit` stops at a local commit. Push the branch and open the pull request yourself
@@ -90,11 +71,11 @@ push becomes the default branch and no pull request can be opened. It makes no n
 After the pull request is merged, create the ruleset that blocks merging, then check what is missing:
 
 ```bash
-python3 scripts/factory.py github-setup --repo OWNER/REPO --apply
+soc-factory github-setup --repo OWNER/REPO --apply
 ```
 
 ```bash
-python3 scripts/factory.py doctor --target ../my-repo --repo OWNER/REPO
+soc-factory doctor --target ../my-repo --repo OWNER/REPO
 ```
 
 With `--level starter`, skip `github-setup` and run `doctor` without `--repo`.
@@ -102,7 +83,8 @@ With `--level starter`, skip `github-setup` and run `doctor` without `--repo`.
 | Option of `install` / `init` | Effect |
 | --- | --- |
 | `--harness claude-code\|codex\|copilot` | Coding agent to write for: adapter file (`CLAUDE.md`, none for Codex, `.github/copilot-instructions.md`) and the `/factory` skill. |
-| `--vendor` | Copy the CI actions and their scripts into `.github/` of the target. No commit pin, and the target does not need access to this repository. Because the checks then live in the repository they check, a pull request could edit them: keep CODEOWNERS on `/.github/` (standard level; `doctor` checks it). Without it the workflow calls this repository at a pinned commit (`--sha` and `--factory-repo` default to this checkout; the repository must be reachable from the target's Actions). |
+| (default) | The CI actions and their scripts are copied into `.github/` of the target: the target does not need access to this repository. Because the checks then live in the repository they check, a pull request could edit them: keep CODEOWNERS on `/.github/` and the ruleset (standard level; `doctor` checks both). |
+| `--pinned-actions` | The workflow calls this repository at a pinned commit instead (`--sha` and `--factory-repo` default to where the command comes from, for a command installed from GitHub; the repository must be reachable from the target's Actions). |
 | `--level starter` | Only secrets, Unicode and trailer checks, read-only permissions: a first try, no CODEOWNERS or ruleset needed. Default `standard`. |
 | `--with-codeowners <org>` | `.github/CODEOWNERS` with teams `code-owners`, `test-owners`, `security-owners` under that org (they must exist). |
 | `--codeowner @user` (or `@org/team`) | `.github/CODEOWNERS` with that single owner on every rule. Fine for a test repository, not for real use. |
@@ -116,8 +98,12 @@ version is written next to them as `<file>.factory-new` and the command exits wi
 records the installed version and a hash of every file: `verify` lists missing or modified files, and `update`
 rewrites only the files you did not modify.
 
+After `soc-factory upgrade`, `soc-factory update --target ../my-repo` brings the target up to date, in a pull
+request (add `--sha <commit>` with `--pinned-actions`). It refuses a repository installed by a newer version unless
+you pass `--allow-downgrade`; until the first release all builds are `0.1.0-dev` and cannot be told apart this way.
+
 `update` keeps the options chosen at install. To change them (add a code owner, move from starter to standard),
-delete `.factory/lock.json`, run `install` again with the new options, and merge any `.factory-new` file.
+delete `.factory/lock.json`, run `soc-factory install` again with the new options, and merge any `.factory-new` file.
 
 Without a CODEOWNERS option, write `.github/CODEOWNERS` yourself. Each of these needs a **specific** owner (`*` does
 not count): `tests/`, `/.github/` (workflow, copied actions and scripts, CODEOWNERS itself), `/.factory/` and, with
@@ -182,6 +168,11 @@ The Python profile: [assets/profiles/python/README.md](assets/profiles/python/RE
 python3 -m unittest discover -s tests -v
 python3 scripts/check_unicode.py
 ```
+
+In a clone the installer also runs without being installed (`python3 scripts/factory.py`), and
+`python3 scripts/factory.py setup --harness <agent>` writes the `factory-setup` skill, which walks an agent through the
+installation. That skill is to be replaced by a single `/soc-factory` skill
+([ADR 0002](docs/adr/0002-install-as-a-cli.md)).
 
 Layout and conventions for agents: [AGENTS.md](AGENTS.md). Reference and research notes: [docs/README.md](docs/README.md);
 decisions: [docs/adr/](docs/adr/). Some documents are kept in local working copies only and are not part of the repository.
