@@ -1,0 +1,9 @@
+name: guardrail-unicode
+description: Socle rule 3 - invisible and bidirectional Unicode in tracked files.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        SCRIPT: ${{ github.action_path }}/../../../scripts/check_unicode.py
+      run: python3 "$SCRIPT"

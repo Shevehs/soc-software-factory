@@ -1,0 +1,203 @@
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
+
+import check_protected_tests as pt  # noqa: E402
+import check_trailers as tr  # noqa: E402
+import check_unicode as uc  # noqa: E402
+
+
+def msg(*trailers):
+    return "feat: subject\n\nbody text\n\n" + "\n".join(trailers)
+
+
+class TrailerTests(unittest.TestCase):
+    def test_valid_full(self):
+        m = msg("Factory-Assisted: claude-code/D2", "Change-Class: C3", "Ticket: SEC-123")
+        self.assertEqual(tr.check_message(m), [])
+
+    def test_no_trailer_ok_unless_required(self):
+        self.assertEqual(tr.check_message("fix: x\n\nbody"), [])
+        self.assertTrue(tr.check_message("fix: x\n\nbody", require=True))
+
+    def test_none_is_valid_when_required(self):
+        self.assertEqual(tr.check_message(msg("Factory-Assisted: none"), require=True), [])
+
+    def test_class_required_when_assisted(self):
+        self.assertTrue(tr.check_message(msg("Factory-Assisted: codex/D1")))
+
+    def test_bad_formats(self):
+        self.assertTrue(tr.check_message(msg("Factory-Assisted: claude-code/D5", "Change-Class: C1")))
+        self.assertTrue(tr.check_message(msg("Factory-Assisted: claude-code/D2", "Change-Class: C4")))
+        self.assertTrue(tr.check_message(msg("Factory-Assisted: none", "Ticket: sec-1")))
+
+    def test_rule_6_delegation_matrix(self):
+        for level, klass, ok in [("D2", "C3", True), ("D3", "C2", True), ("D3", "C3", False),
+                                 ("D4", "C1", True), ("D4", "C2", False), ("D4", "C3", False)]:
+            m = msg("Factory-Assisted: codex/%s" % level, "Change-Class: %s" % klass)
+            self.assertEqual(not tr.check_message(m), ok, (level, klass))
+
+    def test_duplicate_trailer(self):
+        m = msg("Factory-Assisted: codex/D1", "Factory-Assisted: codex/D2", "Change-Class: C1")
+        self.assertTrue(tr.check_message(m))
+
+    def test_subject_only_is_not_a_trailer_block(self):
+        self.assertEqual(tr.parse_trailers("Factory-Assisted: codex/D1"), {})
+
+    def test_keys_are_case_insensitive(self):
+        m = msg("factory-assisted: codex/D4", "change-class: C3")
+        self.assertTrue(tr.check_message(m))  # rule 6 still applies
+        self.assertEqual(tr.parse_trailers(m)["Factory-Assisted"], ["codex/D4"])
+
+    def test_trailers_survive_a_following_paragraph(self):
+        m = msg("Factory-Assisted: codex/D4", "Change-Class: C3") + "\n\nCo-Authored-By: Someone <a@b.c>"
+        self.assertTrue(tr.check_message(m))
+
+    def test_trailers_survive_prose_in_the_block(self):
+        m = msg("Factory-Assisted: codex/D4", "not a trailer", "Change-Class: C3")
+        self.assertTrue(tr.check_message(m))
+
+    def test_crlf_messages(self):
+        m = msg("Factory-Assisted: codex/D2", "Change-Class: C1").replace("\n", "\r\n")
+        self.assertEqual(tr.check_message(m), [])
+
+
+class UnicodeTests(unittest.TestCase):
+    def test_clean(self):
+        self.assertEqual(uc.scan_text("print('hi')\n", "a.py"), [])
+
+    def test_bidi_and_zero_width(self):
+        self.assertEqual(len(uc.scan_text("x = 1\u202e\n", "a.py")), 1)
+        self.assertEqual(len(uc.scan_text("a\u200bb\n", "a.py")), 1)
+
+    def test_tag_characters(self):
+        self.assertTrue(uc.scan_text("hi\U000E0041\n", "a.md"))
+
+    def test_zwj_tolerated_only_in_text(self):
+        self.assertEqual(uc.scan_text("\U0001F468\u200d\U0001F469\n", "a.md"), [])
+        self.assertTrue(uc.scan_text("\U0001F468\u200d\U0001F469\n", "a.py"))
+
+    def test_bom_only_at_start(self):
+        self.assertEqual(uc.scan_text("\ufeffabc\n", "a.py"), [])
+        self.assertTrue(uc.scan_text("abc\ufeff\n", "a.py"))
+
+
+class ProtectedTestsTests(unittest.TestCase):
+    RULES = pt.parse_codeowners(
+        "* @org/devs\n/tests/ @org/qa\n*.spec.js @org/qa # comment\n/docs/* @org/docs\n"
+    )
+    ALL = {"ignore_catch_all": False}
+
+    def test_test_file_detection(self):
+        for path in ["tests/a.py", "src/tests/b.py", "pkg/test_x.py", "web/a.spec.js", "x_test.go"]:
+            self.assertTrue(pt.is_test_file(path), path)
+        for path in ["src/app.py", "docs/testing.md"]:
+            self.assertFalse(pt.is_test_file(path), path)
+
+    def test_last_match_wins(self):
+        self.assertEqual(pt.owners_for("tests/a.py", self.RULES), ["@org/qa"])
+        self.assertEqual(pt.owners_for("src/app.py", self.RULES, **self.ALL), ["@org/devs"])
+        self.assertEqual(pt.owners_for("src/app.py", self.RULES), [])  # catch-all ignored by default
+        self.assertEqual(pt.owners_for("web/a.spec.js", self.RULES), ["@org/qa"])
+
+    def test_single_star_is_not_recursive(self):
+        self.assertEqual(pt.owners_for("docs/a.md", self.RULES), ["@org/docs"])
+        self.assertEqual(pt.owners_for("docs/sub/a.md", self.RULES, **self.ALL), ["@org/devs"])
+
+    def test_catch_all_after_tests_rule_owns_the_tests(self):
+        rules = pt.parse_codeowners("tests/ @o/qa\n* @o/all\n")
+        self.assertEqual(pt.owners_for("tests/a.py", rules), [])
+        self.assertEqual(pt.owners_for("tests/a.py", rules, ignore_catch_all=False), ["@o/all"])
+
+    def test_glob_star_slash_star_is_a_catch_all(self):
+        rules = pt.parse_codeowners("**/* @o/all\n")
+        self.assertEqual(pt.owners_for("tests/a.py", rules), [])
+
+    def test_unowned_when_no_rule(self):
+        self.assertEqual(pt.owners_for("tests/a.py", []), [])
+
+
+class UnicodeFileTests(unittest.TestCase):
+    def scan(self, raw, name="a.js"):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, name)
+            with open(path, "wb") as handle:
+                handle.write(raw)
+            return uc.scan_file(path)
+
+    def test_invalid_utf8_does_not_exempt_the_file(self):
+        self.assertTrue(self.scan(b"x\xff\xe2\x80\xae y\n"))
+
+    def test_nul_byte_does_not_exempt_the_file(self):
+        self.assertTrue(self.scan(b"\0 \xe2\x80\xab x\n"))
+
+    def test_utf16_with_bom_is_scanned(self):
+        self.assertTrue(self.scan("a\u200fb\n".encode("utf-16"), "a.md"))
+
+    def test_known_binary_extension_is_skipped(self):
+        self.assertEqual(self.scan(b"\0\xe2\x80\xae", "logo.png"), [])
+
+    def test_variation_selector_one_is_flagged(self):
+        self.assertTrue(uc.scan_text("a\ufe00b", "a.py"))
+
+    def test_line_separator_and_hangul_filler(self):
+        self.assertTrue(uc.scan_text("a\u2028b", "a.js"))
+        self.assertTrue(uc.scan_text("a\u3164b", "a.js"))
+
+
+def git(cwd, *args):
+    subprocess.run(["git", "-C", cwd] + list(args), check=True, capture_output=True)
+
+
+class ProtectedTestsGitTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.dir = self._tmp.name
+        self.addCleanup(self._tmp.cleanup)
+        git(self.dir, "init", "-q", "-b", "main")
+        git(self.dir, "config", "user.email", "t@t")
+        git(self.dir, "config", "user.name", "t")
+        self.cwd = os.getcwd()
+        os.chdir(self.dir)
+        self.addCleanup(os.chdir, self.cwd)
+
+    def commit(self, files, message):
+        for name, text in files.items():
+            os.makedirs(os.path.dirname(name) or ".", exist_ok=True)
+            with open(name, "w", encoding="utf-8") as handle:
+                handle.write(text)
+        git(self.dir, "add", "-A")
+        git(self.dir, "commit", "-qm", message)
+        return subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+
+    def test_non_ascii_test_name_is_not_missed(self):
+        base = self.commit({"tests/caf\u00e9.py": "a\n"}, "base")
+        head = self.commit({"tests/caf\u00e9.py": "b\n"}, "weaken")
+        self.assertEqual(pt.changed_existing_files(base, head), ["tests/caf\u00e9.py"])
+        self.assertEqual(pt.main(["--base", base, "--head", head]), 1)
+
+    def test_codeowners_is_read_from_the_base(self):
+        base = self.commit({"tests/a.py": "a\n"}, "base")
+        head = self.commit({"tests/a.py": "b\n", ".github/CODEOWNERS": "tests/ @me/anyone\n"}, "self-grant")
+        self.assertEqual(pt.main(["--base", base, "--head", head]), 1)
+
+    def test_covered_test_passes_and_catch_all_does_not_count(self):
+        base = self.commit({"tests/a.py": "a\n", ".github/CODEOWNERS": "* @o/devs\n"}, "base")
+        head = self.commit({"tests/a.py": "b\n"}, "change")
+        self.assertEqual(pt.main(["--base", base, "--head", head]), 1)
+        base = self.commit({".github/CODEOWNERS": "* @o/devs\ntests/ @o/qa\n"}, "owners")
+        head = self.commit({"tests/a.py": "c\n"}, "change again")
+        self.assertEqual(pt.main(["--base", base, "--head", head]), 0)
+
+    def test_new_test_files_are_not_checked(self):
+        base = self.commit({"README": "x\n"}, "base")
+        head = self.commit({"tests/new.py": "a\n"}, "add test")
+        self.assertEqual(pt.main(["--base", base, "--head", head]), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

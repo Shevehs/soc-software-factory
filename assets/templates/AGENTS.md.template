@@ -1,0 +1,27 @@
+# AGENTS.md
+
+Index for coding agents working in this repository. Keep it short: link to documents, do not copy them.
+Installed by soc-software-factory ({{TOOL}} adapter). Edit freely; `factory.py verify` reports local changes.
+
+## Hard rules
+
+- Work on a branch. Never push to the default branch, never approve or merge a pull request: humans do.
+- No production data in your context. Use aggregates, analyses, or masked data only.
+- Never read or print secrets. Do not weaken or delete existing tests without the agreement of their code owners.
+- Every commit made with agent help ends with trailers:
+
+  ```
+  Factory-Assisted: <tool>/<D0..D4>
+  Change-Class: C1 | C2 | C3
+  Ticket: ABC-123            (optional)
+  ```
+
+  Security-team code is C3 by default. D3 allows C1-C2 only, D4 allows C1 only.
+
+## Commands
+
+<!-- TODO: build, test and lint commands of this repository -->
+
+## Conventions and documents
+
+<!-- TODO: link architecture notes, ADRs (docs/adr/), contribution guide -->

@@ -1,0 +1,73 @@
+# platform/github — CI guardrails for code repositories
+
+Composite actions (`.github/actions/*`, GitHub requires them there) that a code repository
+calls from one `guardrails` job. Scripts live in `scripts/`, with tests in `tests/`.
+
+| Action | Socle rule | Default tool | Swappable |
+|---|---|---|---|
+| `secrets` | 3 (full Git history) | gitleaks | yes |
+| `deps` | 3 | dependency-review | yes |
+| `sast` | 3 | CodeQL | yes |
+| `unicode` | 3 (invisible / bidi Unicode) | `scripts/check_unicode.py` | — |
+| `protected-tests` | 4 (precondition: a specific CODEOWNERS rule, read at the base revision, covers every touched existing test) | `scripts/check_protected_tests.py` | — |
+| `trailers` | 6 (D3/D4 matrix) and 8 (trailers) | `scripts/check_trailers.py` | — |
+
+Replacing a tool with the organisation's own means replacing one `action.yml`; the caller
+workflow does not change.
+
+## Commit trailers
+
+```
+Factory-Assisted: claude-code/D2     <tool>/<D0..D4>, or "none"
+Change-Class: C3                     C1 | C2 | C3, required unless Factory-Assisted is "none"
+Ticket: SEC-123                      optional, key format checked when present
+```
+
+Rule 6 is enforced here: D3 allows C1–C2 only, D4 allows C1 only.
+
+Matching is case-insensitive and looks at every body line, not only the last paragraph, so a
+following `Co-Authored-By` paragraph cannot hide the trailers. The price: a prose line that starts
+with `Factory-Assisted:`, `Change-Class:` or `Ticket:` is always read as a trailer. Indented lines are not.
+
+## Adopting it in a code repository
+
+1. Copy `templates/guardrails.yml` to `.github/workflows/`, replace `OWNER`, pin `<SHA>`.
+2. Copy `codeowners/CODEOWNERS.template` to `.github/CODEOWNERS` with real teams.
+3. Import `rulesets/default-branch.json` (repository or organisation ruleset).
+
+Reaching this repository from the code repositories:
+
+- **Public repository**: works as is. The org admin allows it under Settings > Actions > General.
+- **Private or internal copy inside the org**: enable "Accessible from repositories in the
+  organization" in the repository's Actions settings. No second checkout is needed, as the scripts
+  travel with the composite action.
+
+## Known limits
+
+- Fork and Dependabot pull requests get a read-only token: the CodeQL upload of `sast` fails there.
+  Guard it with `github.event.pull_request.head.repo.fork == false`. `sast` has no build step,
+  so compiled languages are not supported as is.
+- The guardrails workflow can itself be edited by a PR. Protection relies on CODEOWNERS entries for
+  `/.github/` (and `scripts/` in this repository) and on the owning team existing; an organisation-level
+  required workflow is stronger.
+- Commits from bots or the GitHub web editor carry no factory trailers; use `require: "false"` (default)
+  unless those are exempted.
+- The default test patterns of `protected-tests` are a heuristic (`--pattern` overrides them); a
+  catch-all CODEOWNERS rule (`*`) deliberately does not count as ownership of a test.
+
+- Trailers are declared by the author. CI checks their format and consistency, never whether an
+  agent was really used, and a class declared too low is not detected.
+- Squash-merge drops intermediate commit trailers: keep them in the squash message or the PR body.
+- Rule 4 is only enforced through the ruleset's code-owner review; the script checks that the
+  review can happen.
+- Homoglyphs are not detected by `unicode`, nor is UTF-16 without a BOM; ZWJ and VS16 are tolerated in `.md`/`.txt`.
+
+## Not yet verified
+
+- None of the workflows has run on GitHub yet; only the scripts are tested (`python3 -m unittest discover -s tests`).
+- `actions/checkout` must be v6.0.3 or later in SHA-256 repositories (v4 fails to fetch the pull request commit).
+- Third-party actions use version tags (`@v3`, `@v4`) and the gitleaks tag in `secrets` is unverified:
+  pin them by SHA before any real use.
+- The required status check name in `rulesets/default-branch.json` (`guardrails`) must match the job name.
+  It is a plain status context without an `integration_id`; the JSON was not validated against the GitHub API.
+- `deps` needs the dependency graph, and on private repositories GitHub Advanced Security; `sast` likewise.

@@ -1,0 +1,13 @@
+name: guardrail-sast
+description: Socle rule 3 - static analysis (default tool CodeQL, swappable). The calling job needs security-events write.
+inputs:
+  languages:
+    description: Comma-separated CodeQL languages, e.g. python,javascript-typescript
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: github/codeql-action/init@v3
+      with:
+        languages: ${{ inputs.languages }}
+    - uses: github/codeql-action/analyze@v3

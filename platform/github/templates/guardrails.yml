@@ -1,0 +1,31 @@
+# Copy to .github/workflows/guardrails.yml in a code repository.
+# Replace OWNER and pin <SHA> (a full commit SHA of soc-software-factory, never a branch).
+name: guardrails
+on:
+  pull_request:
+permissions:
+  contents: read
+
+jobs:
+  guardrails:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write   # CodeQL upload; drop with the sast step if the org SAST tool differs
+      actions: read            # CodeQL on private repositories
+      pull-requests: read      # dependency-review
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: OWNER/soc-software-factory/.github/actions/secrets@<SHA>
+      - uses: OWNER/soc-software-factory/.github/actions/unicode@<SHA>
+      - uses: OWNER/soc-software-factory/.github/actions/trailers@<SHA>
+      - uses: OWNER/soc-software-factory/.github/actions/protected-tests@<SHA>
+      - uses: OWNER/soc-software-factory/.github/actions/deps@<SHA>
+      # sast: pull requests from forks and Dependabot get a read-only token, so the CodeQL upload fails there.
+      # Guard with: if: github.event.pull_request.head.repo.fork == false  (and no build step: interpreted languages only)
+      - uses: OWNER/soc-software-factory/.github/actions/sast@<SHA>
+        with:
+          languages: python   # adapt to the repository

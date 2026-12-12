@@ -1,0 +1,25 @@
+name: guardrail-trailers
+description: Socle rules 6 and 8 - factory commit trailers and the D3/D4 delegation matrix.
+inputs:
+  base:
+    description: Base commit of the pull request
+    default: ${{ github.event.pull_request.base.sha }}
+  head:
+    description: Head commit of the pull request
+    default: ${{ github.event.pull_request.head.sha }}
+  require:
+    description: "'true' = every commit must carry Factory-Assisted ('none' is valid)"
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        BASE: ${{ inputs.base }}
+        HEAD: ${{ inputs.head }}
+        REQUIRE: ${{ inputs.require }}
+        SCRIPT: ${{ github.action_path }}/../../../scripts/check_trailers.py
+      run: |
+        flags=()
+        [ "$REQUIRE" = "true" ] && flags+=(--require)
+        python3 "$SCRIPT" --range "$BASE..$HEAD" "${flags[@]}"
