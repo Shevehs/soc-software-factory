@@ -5,6 +5,10 @@ CI guardrails, per-tool configuration, skills, sub-agents and templates, plus (l
 software-factory lane. Nothing is imposed except the security baseline (the *socle*); every other asset
 earns its status through use by more than one team.
 
+The factory is made for security teams, not for software development in general: it will carry a **SOC semantic layer**,
+the shared definitions an agent needs to do this work (data sources, fields, vocabulary, detection conventions),
+reviewed like code and installed with the guardrails. **Planned: not designed or built yet.**
+
 **Status: early (v0.1.0-dev).** The CI guardrails, the `soc-factory` installer, a Python profile and two skills exist.
 The skill library, sub-agents, per-agent settings and the test bench are planned and their folders are placeholders.
 
@@ -17,34 +21,31 @@ The skill library, sub-agents, per-agent settings and the test bench are planned
 - **Commit trailers** on every commit: `Factory-Assisted: <tool>/<D0..D4>`, or `Factory-Assisted: none`. Agent-assisted
   commits also carry `Change-Class: C1|C2|C3`. `Ticket: ABC-123` is optional. All of them go in the last paragraph.
 
-## Use it in a repository (new or existing)
+## Install the command
 
-### What gets installed where
-
-The **target repository** is the one you want to protect; this repository is the factory.
-
-| What | Where | Scope |
-| --- | --- | --- |
-| The `soc-factory` command (`uv tool install`) | your user profile on the workstation | installed once, used for every target |
-| Guardrails, `AGENTS.md`, the `/factory` skill (`soc-factory init`) | the **target repository** | that repository only, committed and reviewed in a pull request |
-
-Nothing is written to your agent configuration (`~/.claude`, `~/.codex`, ...).
-
-### Install the command
-
-Requirements: [`uv`](https://docs.astral.sh/uv/), `git` with a configured identity, and for GitHub steps the CLI `gh`
-logged in (`gh auth login`) with admin rights on the repository.
+Once per workstation, from any folder. Requirements: [`uv`](https://docs.astral.sh/uv/) and `git`. It installs
+`soc-factory` in your user profile and changes no repository. If the shell does not find `soc-factory` afterwards, run
+`uv tool update-shell` and open a new terminal.
 
 ```bash
-uv tool install git+https://github.com/Shevehs/soc-software-factory@<commit>
+uv tool install git+https://github.com/Shevehs/soc-software-factory
 ```
 
-Use the full commit SHA you have reviewed (the head of `main` on GitHub), not a branch: until tags are protected, a
-commit is the only reference that cannot move. While the repository is private, `git` must be able to read it
+This installs the current head of `main`, and the command records which commit that was. To choose the commit, for
+example so that a team runs the same one, add `@<full commit SHA>`. While the repository is private, `git` must be able to read it
 (`gh auth setup-git` if you use `gh`).
 
-To upgrade, `soc-factory upgrade --dry-run` shows the installed commit and the head of `main`; review the changes,
-then run `soc-factory upgrade --to <commit>` with the commit you reviewed. `soc-factory --version` prints the version and the commit.
+`soc-factory upgrade` moves to the current head of `main`; `--dry-run` only shows the two commits, and
+`--to <commit>` chooses one. `soc-factory --version` prints the version and the commit.
+
+## Use it in a repository (new or existing)
+
+The **target repository** is the one you want to protect. `soc-factory init` writes the guardrails, `AGENTS.md` and the
+`/factory` skill into it, and only there: they are committed and reviewed in a pull request. Nothing is written to your
+agent configuration (`~/.claude`, `~/.codex`, ...).
+
+Requirements: the command above, `git` with a configured identity, and for GitHub steps the CLI `gh` logged in
+(`gh auth login`) with admin rights on the repository.
 
 ### Install the guardrails
 

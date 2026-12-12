@@ -1,7 +1,7 @@
 # AGENTS.md
 
 Index for coding agents working in this repository. Keep it short: link to documents, do not copy them.
-Installed by soc-software-factory ({{TOOL}} adapter). Edit freely; `factory.py verify` reports local changes.
+Installed by soc-software-factory ({{TOOL}} adapter). Edit freely; `soc-factory verify` reports local changes.
 
 ## Hard rules
 

@@ -14,7 +14,7 @@ showed the path is too long.
 ### Install and use
 
 - The factory is a Python package with no runtime dependency, providing one command, `soc-factory`,
-  installed with `uv`: `uv tool install git+https://github.com/<owner>/soc-software-factory@<commit>`.
+  installed with `uv`: `uv tool install git+https://github.com/<owner>/soc-software-factory`.
 - In the target repository, `soc-factory init --harness <agent>` installs the files and one skill
   (for each chosen agent, see below).
   The usual way after that is the agent opened in that repository:
@@ -42,7 +42,10 @@ request can also edit the workflow that calls the pinned actions.
 
 ### Supply chain
 
-- Install by full commit SHA until the tags of this repository are protected. A tag can be moved.
+- The documented install takes the head of `main`, so that nobody has to look up a commit. The commit is
+  recorded, and can be chosen with `@<full commit SHA>`. Trade-off: it trusts whatever is on `main`, which is
+  not protected while the repository is private on a free account. Before a team relies on it, protect
+  `main` (ruleset) or publish releases; a tag alone is not enough, since it can be moved.
 - The build backend is pinned exactly (ADR 0001): a source install runs it on the workstation.
 - No `curl | sh` installer. Nothing is published to a public package index without a new decision.
 - With an internal index, use `--default-index` (or `UV_DEFAULT_INDEX`), never `--index`: `--index`
@@ -60,7 +63,7 @@ The first two points come with the package; the others can reach installed repos
 - Profile, code owner, level and the list of agents can be changed without deleting the lock file.
 - Upgrading takes two steps. `soc-factory upgrade` reinstalls the command at a commit (the one
   given with `--to`, otherwise the head of the default branch, which it prints), because
-  `uv tool upgrade` does not move a commit-pinned install. Then `soc-factory update`, in a pull
+  `uv tool upgrade` does not move a commit-pinned install, and moves an unpinned one without showing the commits. Then `soc-factory update`, in a pull
   request. Nothing updates a repository by itself: changes to the checks are reviewed.
 - `doctor` compares the installed checks with those shipped in the command, not only with the digests
   in the editable lock file.
@@ -83,8 +86,8 @@ installs without a build step, offline.
 ### Hosting
 
 The repository stays on a personal account for now and moves to the organisation's GitHub later.
-Until then, neither its branch nor its tags are protected (private repository on a free account), so
-installs pin a commit.
+Until then, neither its branch nor its tags are protected (private repository on a free account); see
+"Supply chain" for what an install trusts.
 
 - No owner or host name may be built into the tool. Today the code only recognises and prints
   `github.com` addresses, to fix for GitHub Enterprise. Documentation that names the repository is

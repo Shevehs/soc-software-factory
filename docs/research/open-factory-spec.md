@@ -26,7 +26,7 @@ product implements it; wider governance is announced "over time" without a date.
 
 | Open Factory Spec | This repository | Comment |
 | --- | --- | --- |
-| `factory.yaml` | `factory/` design (no execution) | Same idea, one declarative root. |
+| `factory.yaml` | [Factory lane](../factory-lane.md) design (no execution) | Same idea, one declarative root. |
 | Foreman + specialist workers | Sub-agents in `assets/agents/` | Judging agents here are read-only; the spec has per-worker `spawnableBy` instead. |
 | Blueprint stages | The 8 stages of the referential | Spec example: triage, spec, implement, handoff. Ours is routed by change class. |
 | Gate (human pause) | Human gates, steps 2, 3 and 6 | See "Gaps": no approver identity or record. |
@@ -72,7 +72,7 @@ product implements it; wider governance is announced "over time" without a date.
 
 1. **Use as a reference, not a dependency**, consistent with the decision of no dependency on an existing
    framework (OpenSpec being a reference for the bench).
-2. **For `factory/` (design only, no execution)**, use its vocabulary as a comparison grid for the threat
+2. **For the factory lane (design only, no execution)**, use its vocabulary as a comparison grid for the threat
    model and the executor definitions, and add what it lacks: change class and delegation level on every
    automation, deterministic transitions, gates recording identity, timestamp and artifact hash.
 3. **CI checks that would apply to any declarative factory definition**, ours or imported:
@@ -86,7 +86,7 @@ product implements it; wider governance is announced "over time" without a date.
 
 ## Open questions [ouvert]
 
-- Should `factory/` be import/export compatible with this spec, or only inspired by it?
+- Should the factory lane be import/export compatible with this spec, or only inspired by it?
 - Should our asset front matter (status, change class, delegation level) get a JSON Schema validated in CI?
   This would reuse the schema-first practice above.
 - Is a runtime-agnostic definition a goal at all, given that the factory lane is one loop in one non-sensitive repository?

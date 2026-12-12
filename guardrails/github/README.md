@@ -37,11 +37,11 @@ By hand instead of the installer: copy `templates/guardrails.yml` to `.github/wo
 `<SHA>`), copy `codeowners/CODEOWNERS.template` to `.github/CODEOWNERS` with real owners, then apply
 `rulesets/default-branch.json` **through the API** (see "Known limits").
 
-Reaching this repository from the code repositories:
+Reaching this repository from the code repositories is needed only with `--pinned-actions` or the by-hand setup; the
+default install copies the actions and scripts into the repository. When it is needed:
 
 - **Public repository**: works as is, unless the organisation restricts which actions may run
   (Settings > Actions > General).
-- **No access possible**: keep the default, which copies the actions and scripts into the repository.
 - **Private or internal copy inside the org**: enable "Accessible from repositories in the
   organization" in the repository's Actions settings. No second checkout is needed, as the scripts
   travel with the composite action.
