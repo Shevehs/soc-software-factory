@@ -1,6 +1,6 @@
 # 0001. Third-party dependencies and package index
 
-Status: proposed
+Status: accepted (2026-12-12)
 
 ## Context
 
@@ -15,7 +15,8 @@ index (Artifactory, Nexus), so this restriction has no security benefit and limi
 - The package index is configurable (`PIP_INDEX_URL`, `pip.conf`, or the `index-url` input of the
   actions), never hard-coded. The default is pip's own configuration.
 - Kept as rules: no telemetry, and no network access the user did not configure. `install`, `update` and
-  `verify` make none; `init --push`, `github-setup` and `doctor --repo` use it only when asked.
+  `verify` make none; `init --push`, `github-setup`, `doctor --repo` and `upgrade` use it only when
+  asked.
 - The Python floor for the scripts (3.9 today) is a separate decision, to confirm against what the
   organisation deploys.
 
