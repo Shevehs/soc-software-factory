@@ -16,8 +16,16 @@ showed the path is too long.
 - In the target repository, `soc-factory init --harness <agent>` installs the files and one skill.
   Everything after that happens in the agent opened in that repository:
   `/soc-factory setup | doctor | update` (`$soc-factory` in Codex).
-- Installation stays local to the repository: nothing is written to the user's agent configuration,
-  and the skill is versioned and reviewed in the pull request.
+- There are two installations, with different scopes:
+
+  | What | Where | Scope |
+  |---|---|---|
+  | The `soc-factory` command (`uv tool install`) | the user's profile on the workstation | installed once, used for every repository |
+  | The files and the `/soc-factory` skill (`soc-factory init`) | the target repository | that repository only, versioned and reviewed in a pull request |
+
+  Nothing is written to the user's agent configuration (`~/.claude`, `~/.codex`, ...). A colleague who
+  clones the target gets the files and the skill without installing anything; the command is only
+  needed to run `doctor` and `update`.
 - The CI checks are copied into the target by default (today's `--vendor`), since there is no clone
   to pin. Pinning a commit of this repository stays available with `--factory-repo` and `--sha`.
 - Releases are tagged. The lock file records the version that installed each repository.

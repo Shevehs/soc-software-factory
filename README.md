@@ -5,8 +5,8 @@ CI guardrails, per-tool configuration, skills, sub-agents and templates, plus (l
 software-factory lane. Nothing is imposed except the security baseline (the *socle*); every other asset
 earns its status through use by more than one team.
 
-**Status: early (v0.1.0-dev).** Only the CI guardrails, the installer and a Python profile exist. Skills,
-sub-agents, per-tool settings and the test bench are planned and their folders are placeholders.
+**Status: early (v0.1.0-dev).** The CI guardrails, the installer, a Python profile and two setup skills exist.
+The skill library, sub-agents, per-agent settings and the test bench are planned and their folders are placeholders.
 
 ## Concepts
 
@@ -18,6 +18,21 @@ sub-agents, per-tool settings and the test bench are planned and their folders a
   `Factory-Assisted: <tool>/<D0..D4>` (or `none`), `Change-Class: C1|C2|C3`, optional `Ticket: ABC-123`.
 
 ## Use it in a repository (new or existing)
+
+### What gets installed where
+
+The **target repository** is the one you want to protect; this repository is the factory.
+
+| What | Where | Scope |
+| --- | --- | --- |
+| The factory tool | a clone of this repository on your workstation | used for every target |
+| The `factory-setup` skill (`factory.py setup`) | your agent's skill folder **in that clone**, ignored by git | that clone only |
+| Guardrails, `AGENTS.md`, the `/factory` skill (`init`, `install`) | the **target repository** | that repository only, committed and reviewed in a pull request |
+
+Nothing is written to your user configuration (`~/.claude`, `~/.codex`, ...).
+
+A shorter path, one `soc-factory` command installed with `uv` and no clone, is proposed in
+[ADR 0002](docs/adr/0002-install-as-a-cli.md). **It is not implemented yet**: use the steps below.
 
 ### Quick start: ask your coding agent
 
@@ -41,7 +56,7 @@ merges or approves, and asks before every step that publishes or changes reposit
 gets a `/factory` skill to check or update the setup later.
 
 `setup` writes the skill into your agent's own skill folder (`.claude/skills`, `.agents/skills` for Codex,
-`.github/skills`), which git ignores; the source is `assets/skills/`. The skills have not yet been run in every agent. The same steps by hand are below. Requirements: Python 3.9+, `git`, and for GitHub steps the CLI `gh` logged in
+`.github/skills`), which git ignores; the source is `assets/skills/`. So far `factory-setup` has been run in Claude Code only. The same steps by hand are below. Requirements: Python 3.9+, `git`, and for GitHub steps the CLI `gh` logged in
 (`gh auth login`) with admin rights on the repository.
 
 ### The same by command line
