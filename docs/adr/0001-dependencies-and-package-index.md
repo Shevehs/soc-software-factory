@@ -14,8 +14,8 @@ index (Artifactory, Nexus), so this restriction has no security benefit and limi
   pinned to an exact version (hashes where the index supports them).
 - The package index is configurable (`PIP_INDEX_URL`, `pip.conf`, or the `index-url` input of the
   actions), never hard-coded. The default is pip's own configuration.
-- Kept as rules: no telemetry, and no network access the user did not configure. The installer still
-  makes none.
+- Kept as rules: no telemetry, and no network access the user did not configure. `install`, `update` and
+  `verify` make none; `init --push`, `github-setup` and `doctor --repo` use it only when asked.
 - The Python floor for the scripts (3.9 today) is a separate decision, to confirm against what the
   organisation deploys.
 

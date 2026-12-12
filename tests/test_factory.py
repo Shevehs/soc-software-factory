@@ -3,6 +3,7 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -682,6 +683,38 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertTrue(any("check_unicode.py" in line for line in lines))
 
+    def test_every_file_that_decides_the_checks_needs_an_owner(self):
+        self.install("--codeowner", "@alice")
+        owners = self.target / ".github/CODEOWNERS"
+        self.assertEqual(self.doctor()[0], 0)
+        for gone in ("/.factory/", "/.github/"):
+            text = owners.read_text()
+            owners.write_text("\n".join(x for x in text.split("\n") if not x.startswith(gone)))
+            rc, lines = self.doctor()
+            self.assertEqual(rc, 1, gone)
+            self.assertTrue(any("no specific CODEOWNERS owner" in line for line in lines), gone)
+            owners.write_text(text)
+
+    def test_each_required_path_is_checked_on_its_own(self):
+        for flags in (("--vendor",), ("--factory-repo", "acme/f", "--sha", "a" * 40)):
+            with tempfile.TemporaryDirectory() as tmp:
+                target = Path(tmp)
+                run("install", "--harness", "codex", "--target", tmp, "--codeowner", "@alice", *flags)
+                owners = target / ".github/CODEOWNERS"
+                text = owners.read_text()
+                required = [".github/workflows/guardrails.yml", ".factory/lock.json", ".github/CODEOWNERS"]
+                if "--vendor" in flags:
+                    required.append(".github/factory/actions/secrets/action.yml")
+                    required.append(".github/scripts/check_trailers.py")
+                for path in required:
+                    # a later catch-all for this one path removes its specific owner
+                    owners.write_text(text + "\n/%s\n" % path)
+                    rc, lines = run("doctor", "--target", tmp)
+                    self.assertEqual(rc, 1, (flags[0], path))
+                    self.assertTrue(any(path in line for line in lines), (flags[0], path))
+                    owners.write_text(text)
+                self.assertEqual(run("doctor", "--target", tmp)[0], 0)
+
     def test_starter_workflow_has_least_privilege(self):
         self.install("--level", "starter")
         text = (self.target / ".github/workflows/guardrails.yml").read_text()
@@ -741,6 +774,76 @@ class InitTests(unittest.TestCase):
         self.assertEqual(rc, 0, lines)
         self.assertTrue(any("base trunk" in line for line in lines))
         self.assertEqual(self.git("rev-list", "--count", "trunk..HEAD"), "1")
+
+    def test_next_steps_without_commit_are_commands_that_work(self):
+        self.git("init", "-q", "-b", "main")
+        rc, lines = self.init()
+        self.assertEqual(rc, 0)
+        text = "\n".join(lines)
+        self.assertNotIn("re-run with --commit", text)
+        for needle in ("checkout -b chore/install-factory", "Factory-Assisted: none", "push -u origin"):
+            self.assertIn(needle, text)
+
+    def follow(self, lines, remote):
+        """Run the printed git commands, with the remote URL replaced by a local bare repository."""
+        pushed = []
+        for line in lines:
+            if not line.startswith("     git -C"):
+                continue
+            command = shlex.split(line)
+            if command[3:6] == ["remote", "add", "origin"]:
+                command[6] = remote
+            if command[3] == "push":
+                pushed.append(command[-1])
+            subprocess.run(command, check=True, capture_output=True)
+        return pushed
+
+    def test_printed_steps_publish_main_before_the_install_branch(self):
+        for extra in (("--commit",), ()):
+            with tempfile.TemporaryDirectory() as tmp:
+                remote, target = Path(tmp) / "o.git", Path(tmp) / "a"
+                target.mkdir()
+                factory.git(Path(tmp), "init", "-q", "--bare", str(remote))
+                factory.git(target, "init", "-q")
+                rc, lines = run("init", "--harness", "codex", "--target", str(target), "--vendor", *extra)
+                self.assertEqual(rc, 0)
+                self.assertEqual(self.follow(lines, str(remote)), ["main", "chore/install-factory"], extra)
+                self.assertEqual(factory.git(remote, "log", "--format=%s", "main"), "chore: initial commit")
+                gh = next(line for line in lines if "gh pr create" in line)
+                self.assertIn("--base main", gh)
+
+    def test_local_history_and_empty_remote_push_main_first(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            remote = Path(tmp) / "o.git"
+            factory.git(Path(tmp), "init", "-q", "--bare", str(remote))
+            self.git("init", "-q", "-b", "main")
+            (self.target / "README.md").write_text("hi\n")
+            self.git("add", "README.md")
+            self.git("commit", "-q", "-m", "first")
+            rc, lines = self.init("--commit")
+            self.assertTrue(any("only if the GitHub repository is still empty" in line for line in lines))
+            self.git("checkout", "-q", "main")
+            self.git("branch", "-q", "-D", "chore/install-factory")
+            for name in (".factory", ".github", ".agents"):
+                shutil.rmtree(self.target / name, ignore_errors=True)
+            self.git("clean", "-qfd")
+            self.git("remote", "add", "origin", str(remote))
+            fake_gh = mock.Mock(returncode=0, stdout="url", stderr="")
+            with mock.patch.object(
+                factory.subprocess,
+                "run",
+                side_effect=lambda cmd, **kw: fake_gh if cmd[0] == "gh" else real_run(cmd, **kw),
+            ):
+                rc, lines = self.init("--push")
+            self.assertEqual(rc, 0, lines)
+            heads = factory.git(remote, "for-each-ref", "--format=%(refname:short)", "refs/heads")
+            self.assertEqual(sorted(heads.split()), ["chore/install-factory", "main"])
+
+    def test_an_origin_that_is_not_on_github_com_is_not_added_twice(self):
+        self.git("init", "-q", "-b", "main")
+        self.git("remote", "add", "origin", "git@github-work:o/r.git")
+        _, lines = self.init()
+        self.assertFalse(any("remote add origin" in line for line in lines))
 
     def test_dry_run_and_non_git_target(self):
         rc, _ = self.init("--dry-run", "--commit")
@@ -855,12 +958,24 @@ class VendorLintTests(unittest.TestCase):
             proc = subprocess.run([ruff, *args], cwd=str(target), capture_output=True, text=True)
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
+    @unittest.skipUnless(shutil.which(os.environ.get("RUFF", "ruff")), "ruff not available")
+    def test_files_passed_by_name_are_excluded_too(self):
+        """An existing repository lints the changed files by name, which includes the copied scripts."""
+        target = self.install("--vendor")
+        ruff = shutil.which(os.environ.get("RUFF", "ruff"))
+        files = sorted(str(p.relative_to(target)) for p in (target / ".github/scripts").glob("*.py"))
+        self.assertTrue(files)
+        for args in (["check"], ["format", "--check"]):
+            proc = subprocess.run([ruff, *args, *files], cwd=str(target), capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+
 
 class SecretScanScopeTests(unittest.TestCase):
     def log_opts(self):
         text = (factory.ROOT / ".github/actions/secrets/action.yml").read_text()
-        self.assertIn("--redact", text)  # values never reach the CI log
-        self.assertIn("--verbose", text)  # but the file and commit do
+        command = next(line for line in text.splitlines() if "ghcr.io/gitleaks/" in line)
+        self.assertIn("--redact", command)  # values never reach the CI log
+        self.assertIn("--verbose", command)  # but the file and commit do
         return re.search(r'--log-opts="([^"]+)"', text).group(1).split()
 
     def test_history_of_head_only_not_every_branch(self):
@@ -886,6 +1001,15 @@ class SecretScanScopeTests(unittest.TestCase):
             commit("mine")
             seen = git("log", "--format=%s", *self.log_opts()).stdout.split()
         self.assertEqual(sorted(seen), ["base", "mine"])
+
+
+class RulesetConditionTests(unittest.TestCase):
+    def test_an_excluded_branch_is_drift(self):
+        wanted = json.loads((factory.ROOT / factory.RULESET_PATH).read_text())
+        actual = json.loads(json.dumps(wanted))
+        self.assertEqual(factory.ruleset_drift(wanted, actual), [])
+        actual["conditions"]["ref_name"]["exclude"] = ["refs/heads/main"]
+        self.assertTrue(any("conditions" in line for line in factory.ruleset_drift(wanted, actual)))
 
 
 class SkillTests(unittest.TestCase):

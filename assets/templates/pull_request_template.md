@@ -6,7 +6,7 @@
 
 - Change-Class: C1 / C2 / C3 (security-team code is C3 by default)
 - Delegation level used: D0 / D1 / D2 / D3 / D4 / none
-- [ ] Every commit made with agent help ends with the `Factory-Assisted` and `Change-Class` trailers
+- [ ] Every commit carries `Factory-Assisted` (`none` if no agent), and `Change-Class` when an agent helped
 
 ## Checks
 

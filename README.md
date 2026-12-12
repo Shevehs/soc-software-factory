@@ -14,20 +14,27 @@ sub-agents, per-tool settings and the test bench are planned and their folders a
   in security; tests validated before code). Security-team code is C3 by default.
 - **Delegation level**: D0 completion, D1 assistant, D2 supervised agent, D3 background agent (C1-C2 only),
   D4 scheduled loop (C1 only). The agent never approves or merges.
-- **Commit trailers** on every commit made with agent help:
-  `Factory-Assisted: <tool>/<D0..D4>` (or `none`), `Change-Class: C1|C2|C3`, optional `Ticket: ABC-123`.
+- **Commit trailers** on every commit: `Factory-Assisted: <tool>/<D0..D4>`, or `Factory-Assisted: none`. Agent-assisted
+  commits also carry `Change-Class: C1|C2|C3`. `Ticket: ABC-123` is optional. All of them go in the last paragraph.
 
 ## Use it in a repository (new or existing)
 
 ### Quick start: ask your coding agent
 
+Requirements: Python 3.9+, `git` with a configured identity, and for GitHub steps the CLI `gh` logged in
+(`gh auth login`) with admin rights on the repository.
+
 Clone this repository, write the setup skill for the agent you use, and run it in that agent:
 
 ```bash
-git clone <this repository> && cd soc-software-factory
-export FACTORY_HOME=$PWD      # the installed /factory skill finds the tool here
-python3 scripts/factory.py setup --harness codex     # or claude-code, copilot
+git clone https://github.com/Shevehs/soc-software-factory.git
+cd soc-software-factory
+export FACTORY_HOME="$PWD"
+python3 scripts/factory.py setup --harness codex
 ```
+
+`FACTORY_HOME` is how the installed `/factory` skill finds the tool. `--harness` is `codex`, `claude-code` or
+`copilot`.
 
 | Agent | Command to run in the clone |
 | --- | --- |
@@ -41,15 +48,23 @@ merges or approves, and asks before every step that publishes or changes reposit
 gets a `/factory` skill to check or update the setup later.
 
 `setup` writes the skill into your agent's own skill folder (`.claude/skills`, `.agents/skills` for Codex,
-`.github/skills`), which git ignores; the source is `assets/skills/`. The skills have not yet been run in every agent. The same steps by hand are below. Requirements: Python 3.9+, `git`, and for GitHub steps the CLI `gh` logged in
-(`gh auth login`) with admin rights on the repository.
+`.github/skills`), which git ignores; the source is `assets/skills/`. So far `factory-setup` has been run in Claude Code only. The same steps by hand are below.
 
 ### The same by command line
 
+The target must be a git repository (`git init` for a new one). Preview, then install and commit on a branch:
+
 ```bash
-python3 scripts/factory.py init --target ../my-repo --harness codex --vendor --commit --dry-run   # preview
-python3 scripts/factory.py init --target ../my-repo --harness codex --vendor --commit             # install + commit on a branch
+python3 scripts/factory.py init --target ../my-repo --harness codex --vendor --codeowner @you --commit --dry-run
 ```
+
+```bash
+python3 scripts/factory.py init --target ../my-repo --harness codex --vendor --codeowner @you --commit
+```
+
+`--commit` stops at a local commit. Push the branch and open the pull request yourself
+(`git push -u origin chore/install-factory`, then `gh pr create`), or use `--push` instead of `--commit` on the first
+run. In a repository that was empty, push `main` first.
 
 `init` installs, optionally commits on a branch (`--commit`) or pushes it and opens the pull request (`--push`),
 and prints what comes next. It refuses before writing anything if the index holds staged files, the branch name is
@@ -57,12 +72,17 @@ invalid or taken, or `--push` has no `origin`. Commits carry `Factory-Assisted: 
 `--assisted codex/D2` (or its own tool and level). In an empty repository it first creates `main`, because otherwise the first branch you
 push becomes the default branch and no pull request can be opened. It makes no network access unless you pass `--push`.
 
-After the pull request is merged:
+After the pull request is merged, create the ruleset that blocks merging, then check what is missing:
 
 ```bash
-python3 scripts/factory.py github-setup --repo OWNER/REPO --apply   # the ruleset that blocks merging
-python3 scripts/factory.py doctor --target ../my-repo --repo OWNER/REPO   # what is still missing
+python3 scripts/factory.py github-setup --repo OWNER/REPO --apply
 ```
+
+```bash
+python3 scripts/factory.py doctor --target ../my-repo --repo OWNER/REPO
+```
+
+With `--level starter`, skip `github-setup` and run `doctor` without `--repo`.
 
 | Option of `install` / `init` | Effect |
 | --- | --- |
@@ -81,8 +101,12 @@ version is written next to them as `<file>.factory-new` and the command exits wi
 records the installed version and a hash of every file: `verify` lists missing or modified files, and `update`
 rewrites only the files you did not modify.
 
-Without a CODEOWNERS option, write `.github/CODEOWNERS` yourself: rule 4 needs a **specific** owner (not only
-`*`) for `tests/` and, with the Python profile, for `/ruff.toml` and `/Makefile`. `doctor` tells you if it is missing.
+`update` keeps the options chosen at install. To change them (add a code owner, move from starter to standard),
+delete `.factory/lock.json`, run `install` again with the new options, and merge any `.factory-new` file.
+
+Without a CODEOWNERS option, write `.github/CODEOWNERS` yourself. Each of these needs a **specific** owner (`*` does
+not count): `tests/`, `/.github/` (workflow, copied actions and scripts, CODEOWNERS itself), `/.factory/` and, with
+the Python profile, `/ruff.toml` and `/Makefile`. `doctor` names what is missing.
 
 Every commit needs the trailers (`Factory-Assisted: none` is valid); `init --commit` adds them.
 
@@ -100,20 +124,39 @@ Stays manual:
 - `deps` (dependency review) and `sast` (CodeQL) need GitHub Advanced Security on private repositories. They are
   **commented out** in the installed workflow; uncomment them where available, or use the organisation's tools.
 - Complete `AGENTS.md`.
-- With a ruleset and a single code owner, nobody can merge their own pull request: a second account is needed.
+- With a ruleset and a single code owner, that owner's own pull requests cannot be merged: nobody else can give the
+  code-owner review. Name a team or a second code owner, or have a second account author the pull requests.
+- The ruleset asks for one approval. The second, security reviewer of a C3 change is not enforced.
 
-## What the socle enforces today
+## The socle: eight security rules
 
-| Socle rule | Mechanism | State |
+The only rules imposed on a team that uses a coding agent.
+
+1. No production data in a coding agent's context: analyses and aggregates only, at worst tokenised or masked data.
+2. An agent never approves or merges; merges are approved by human code owners.
+3. Secrets are detected before the commit; secrets, dependencies, SAST and invisible Unicode are scanned on every
+   pull request.
+4. Existing tests change only with their owners' agreement (CODEOWNERS).
+5. The agent runs sandboxed, with command approval, restricted network access and secret reads denied (the
+   delegation level from which this applies, D2 or D3, is still to be confirmed).
+6. No D3 or D4 work on C3 changes, without exception.
+7. Skills, sub-agents and MCP servers come from an approved registry, with pinned versions and a security review.
+8. Contributions produced with an agent at D2 and above carry a commit trailer (the installed workflow asks for
+   one on every commit, `none` included).
+
+### What is enforced today
+
+| Rule | Mechanism | State |
 | --- | --- | --- |
-| Agent never approves or merges | Ruleset applied by `github-setup` | checked on a test repository: merge blocked without a second approver. A bot that is itself a code owner could still approve: keep agent identities out of CODEOWNERS |
-| Secrets and invisible Unicode on every PR | `secrets`, `unicode` actions | run on GitHub, failing cases checked |
-| Dependencies and SAST on every PR | `deps`, `sast` actions | need GHAS on private repositories, commented out by default |
-| Existing tests change only with their owners | CODEOWNERS plus the ruleset's code-owner review; `protected-tests` checks a specific owner exists at the base revision | run on GitHub, failing case checked |
-| No D3/D4 on C3; trailers on commits | `trailers` action (`require: "true"` in the installed workflow) | run on GitHub, rule 6 case checked |
-| Sandbox, command approval, restricted network, secret reads denied | `harnesses/claude-code/`, `codex/`, `copilot/` | **planned** |
-| No production data in agent context | policy, covered by the settings above | **planned** |
-| Approved registry for skills, sub-agents, MCP servers | `assets/STATUS.md` | **planned** |
+| 2. Agent never approves or merges | Ruleset applied by `github-setup` | checked on a test repository: merge blocked without a second approver. A bot that is itself a code owner could still approve: keep agent identities out of CODEOWNERS |
+| 3. Secrets detected before the commit | none yet | **planned** |
+| 3. Secrets and invisible Unicode on every PR | `secrets`, `unicode` actions | run on GitHub, failing cases checked |
+| 3. Dependencies and SAST on every PR | `deps`, `sast` actions | need GHAS on private repositories, commented out by default |
+| 4. Existing tests change only with their owners | CODEOWNERS plus the ruleset's code-owner review; `protected-tests` checks a specific owner exists at the base revision | run on GitHub, failing case checked |
+| 6 and 8. No D3/D4 on C3; trailers on commits | `trailers` action (`require: "true"` in the installed workflow) | run on GitHub, rule 6 case checked |
+| 5. Sandbox, command approval, restricted network, secret reads denied | `harnesses/claude-code/`, `codex/`, `copilot/` | **planned** |
+| 1. No production data in agent context | policy, covered by the settings above | **planned** |
+| 7. Approved registry for skills, sub-agents, MCP servers | `assets/STATUS.md` | **planned** |
 
 Details and known limits of each check: [platform/github/README.md](platform/github/README.md).
 The Python profile: [assets/profiles/python/README.md](assets/profiles/python/README.md).

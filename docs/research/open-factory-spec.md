@@ -89,4 +89,4 @@ product implements it; wider governance is announced "over time" without a date.
 - Should `factory/` be import/export compatible with this spec, or only inspired by it?
 - Should our asset front matter (status, change class, delegation level) get a JSON Schema validated in CI?
   This would reuse the schema-first practice above.
-- Is a runtime-agnostic definition a goal at all, given that the factory lane is one loop in one non-sensitive repository (HANDOFF §1)?
+- Is a runtime-agnostic definition a goal at all, given that the factory lane is one loop in one non-sensitive repository?

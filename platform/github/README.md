@@ -39,7 +39,9 @@ By hand instead of the installer: copy `templates/guardrails.yml` to `.github/wo
 
 Reaching this repository from the code repositories:
 
-- **Public repository**: works as is. The org admin allows it under Settings > Actions > General.
+- **Public repository**: works as is, unless the organisation restricts which actions may run
+  (Settings > Actions > General).
+- **No access possible**: install with `--vendor`; the actions and scripts are copied into the repository.
 - **Private or internal copy inside the org**: enable "Accessible from repositories in the
   organization" in the repository's Actions settings. No second checkout is needed, as the scripts
   travel with the composite action.
@@ -80,8 +82,12 @@ Reaching this repository from the code repositories:
 - `actions/checkout` must be v6.0.3 or later in SHA-256 repositories (v4 fails to fetch the pull request commit).
 - `secrets` does not scan branches that have no pull request: rely on GitHub push protection or a scheduled scan
   of all refs for those.
-- Third-party actions use version tags (`@v3`, `@v4`) and the gitleaks tag in `secrets` is unverified:
-  pin them by SHA before any real use.
+- `secrets` has known blind spots: content added only while resolving a merge commit is not read, and a pull
+  request can silence findings with `.gitattributes` (`-diff`), `.gitleaks.toml`, `.gitleaksignore` or a
+  `gitleaks:allow` comment. The CODEOWNERS template protects the two gitleaks files; review the rest.
+- The ruleset requires one approval for every change: the second reviewer of C3 is not enforced.
+- Third-party actions use version tags (`@v3`, `@v4`, `@v6`) and the gitleaks image in `secrets` is pinned by tag,
+  not by digest: pin them by SHA or digest before any real use.
 - The required status check name in `rulesets/default-branch.json` (`guardrails`) must match the job name.
   It is a plain status context without an `integration_id`. The ruleset was applied to the test repository (merge
   blocked without a second approver, `guardrails` accepted as required check); see the import limit above.
