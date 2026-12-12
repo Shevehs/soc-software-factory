@@ -19,33 +19,53 @@ sub-agents, per-tool settings and the test bench are planned and their folders a
 
 ## Use it in a repository (new or existing)
 
-Four steps. Steps 1 and 2 are scripts, step 3 is a normal pull request, step 4 is GitHub configuration
-(partly scripted, see what stays manual at the end).
+### Quick start: ask your coding agent
 
-**Before you start**
-- Python 3.9+, `git`, and the GitHub CLI `gh` logged in (`gh auth login`) for step 4.
-- The factory repository must be reachable from the target repository's Actions: public, or private/internal
-  with *Settings > Actions > General > Access* set to "Accessible from repositories in the organization"
-  (or "owned by the user" on a personal account). Without it the target's CI fails at once.
-
-### 1. Install the files
+Clone this repository, open your coding agent in the clone, and run the setup skill:
 
 ```bash
 git clone <this repository> && cd soc-software-factory
-SHA=$(git rev-parse HEAD)   # pin: full commit SHA (40 hex, or 64 in a SHA-256 repository), never a branch or tag
-
-python3 scripts/factory.py install --tool codex --target ../my-repo \
-    --factory-repo my-org/soc-software-factory --sha "$SHA" --dry-run      # preview, writes nothing
-python3 scripts/factory.py install --tool codex --target ../my-repo \
-    --factory-repo my-org/soc-software-factory --sha "$SHA"
+export FACTORY_HOME=$PWD      # the installed /factory skill finds the tool here
 ```
 
-It writes `AGENTS.md` (an index you complete), a pull request template, the tool adapter and
-`.github/workflows/guardrails.yml` pinned to your SHA. It makes no network access and sends no telemetry.
-
-| Option | Effect |
+| Agent | Command to run in the clone |
 | --- | --- |
-| `--tool claude-code\|codex\|copilot` | Which adapter file to write (`CLAUDE.md`, none for Codex, `.github/copilot-instructions.md`). |
+| Claude Code | `/factory-setup` |
+| Codex CLI | `$factory-setup` |
+| GitHub Copilot (CLI, VS Code) | `/factory-setup` |
+
+It asks a few questions (target repository, agent, language profile, code owner), previews the files, installs
+them on a branch, waits for you to merge the pull request, then checks and applies the GitHub ruleset. It never
+merges or approves, and asks before every step that publishes or changes repository rules. The installed repository
+gets a `/factory` skill to check or update the setup later.
+
+The skills use each agent's documented skill folder (`.claude/skills`, `.agents/skills`, `.github/skills`); they
+have not yet been run in every agent. The same steps by hand are below. Requirements: Python 3.9+, `git`, and for GitHub steps the CLI `gh` logged in
+(`gh auth login`) with admin rights on the repository.
+
+### The same by command line
+
+```bash
+python3 scripts/factory.py init --target ../my-repo --harness codex --vendor --commit --dry-run   # preview
+python3 scripts/factory.py init --target ../my-repo --harness codex --vendor --commit             # install + commit on a branch
+```
+
+`init` installs, optionally commits on a branch (`--commit`) or pushes it and opens the pull request (`--push`),
+and prints what comes next. In an empty repository it first creates `main`, because otherwise the first branch you
+push becomes the default branch and no pull request can be opened. It makes no network access unless you pass `--push`.
+
+After the pull request is merged:
+
+```bash
+python3 scripts/factory.py github-setup --repo OWNER/REPO --apply   # the ruleset that blocks merging
+python3 scripts/factory.py doctor --target ../my-repo --repo OWNER/REPO   # what is still missing
+```
+
+| Option of `install` / `init` | Effect |
+| --- | --- |
+| `--harness claude-code\|codex\|copilot` | Coding agent to write for: adapter file (`CLAUDE.md`, none for Codex, `.github/copilot-instructions.md`) and the `/factory` skill. |
+| `--vendor` | Copy the CI actions and their scripts into `.github/` of the target. No commit pin, and the target does not need access to this repository. Without it the workflow calls this repository at a pinned commit (`--sha` and `--factory-repo` default to this checkout; the repository must be reachable from the target's Actions). |
+| `--level starter` | Only secrets, Unicode and trailer checks: a first try, no CODEOWNERS or ruleset needed. Default `standard`. |
 | `--with-codeowners <org>` | `.github/CODEOWNERS` with teams `code-owners`, `test-owners`, `security-owners` under that org (they must exist). |
 | `--codeowner @user` (or `@org/team`) | `.github/CODEOWNERS` with that single owner on every rule. Fine for a test repository, not for real use. |
 | `--profile python` | Uniform `ruff.toml` and `Makefile` (`make check`), a lint step in the CI, both files protected like tests. |
@@ -53,55 +73,26 @@ It writes `AGENTS.md` (an index you complete), a pull request template, the tool
 | `--python-target py311` | Python target of the profile (default `py311`). |
 | `--no-ci` | Skip the workflow. |
 
-Without a CODEOWNERS option, write `.github/CODEOWNERS` yourself: rule 4 needs a **specific** owner
-(not only `*`) for `tests/` and, with the Python profile, for `/ruff.toml` and `/Makefile`.
+Everything is written as files you review in the pull request. Existing files are never overwritten: the new
+version is written next to them as `<file>.factory-new` and the command exits with code 2. `.factory/lock.json`
+records the installed version and a hash of every file: `verify` lists missing or modified files, and `update`
+rewrites only the files you did not modify.
 
-Existing files are never overwritten: the new version is written next to them as `<file>.factory-new` and the
-command exits with code 2, so you merge by hand.
+Without a CODEOWNERS option, write `.github/CODEOWNERS` yourself: rule 4 needs a **specific** owner (not only
+`*`) for `tests/` and, with the Python profile, for `/ruff.toml` and `/Makefile`. `doctor` tells you if it is missing.
 
-### 2. Check and keep it up to date
+Every commit needs the trailers (`Factory-Assisted: none` is valid); `init --commit` adds them.
 
-```bash
-python3 scripts/factory.py verify --target ../my-repo                  # missing or locally modified files
-python3 scripts/factory.py update --target ../my-repo --sha <new SHA>  # only rewrites files you did not modify
-```
-
-`.factory/lock.json` records the installed version and a hash of every file.
-
-### 3. Open a pull request with the result
-
-Commit on a branch, push, open a PR. **Every commit needs the trailers** (`Factory-Assisted: none` is valid):
-
-```bash
-git commit -m "chore: install factory guardrails" -m "Factory-Assisted: none"
-```
-
-The `guardrails` check must be green before step 4. Then complete the `TODO` sections of `AGENTS.md`.
-
-A brand-new empty repository has no default branch yet: push an initial commit to `main` first, otherwise the
-first branch you push becomes the default and no pull request can be opened.
-
-### 4. Apply the GitHub settings
+### What the ruleset is, and what stays manual
 
 The ruleset (`platform/github/rulesets/default-branch.json`) is what actually **blocks** merging: one approval,
 review by a code owner, approval by someone other than the last pusher, `guardrails` required, no bypass actor.
-Without it the CI only reports.
+Without it the CI only reports. Use `github-setup`, **not** *Import a ruleset* in the web interface: on a test
+repository the import silently left "Require review from Code Owners" off, which disables rule 4. Without `--apply`
+it only compares and lists what differs; with `--apply` it creates or fixes the ruleset and reads it back, failing if
+GitHub did not keep a setting. Rulesets on private repositories need a paid GitHub plan.
 
-Let the script do it, **not** *Import a ruleset* in the web interface: on a test repository the import silently
-left "Require review from Code Owners" off, which disables rule 4.
-
-```bash
-python3 scripts/factory.py github-setup --repo OWNER/REPO            # check only: lists what differs, changes nothing
-python3 scripts/factory.py github-setup --repo OWNER/REPO --apply    # create or fix the ruleset, then read it back
-```
-
-It needs `gh` logged in with admin rights on the repository. `--apply` reads the ruleset back and fails if GitHub
-did not keep a setting (`require_code_owner_review`, no bypass actor, required check). Run the check again
-whenever you want to know whether someone changed the rules. Plans differ: rulesets on private repositories need a
-paid GitHub plan.
-
-### What stays manual
-
+Stays manual:
 - Decide who the code owners are, and create the teams for `--with-codeowners`.
 - `deps` (dependency review) and `sast` (CodeQL) need GitHub Advanced Security on private repositories. They are
   **commented out** in the installed workflow; uncomment them where available, or use the organisation's tools.
@@ -117,7 +108,7 @@ paid GitHub plan.
 | Dependencies and SAST on every PR | `deps`, `sast` actions | need GHAS on private repositories, commented out by default |
 | Existing tests change only with their owners | CODEOWNERS plus the ruleset's code-owner review; `protected-tests` checks a specific owner exists at the base revision | run on GitHub, failing case checked |
 | No D3/D4 on C3; trailers on commits | `trailers` action (`require: "true"` in the installed workflow) | run on GitHub, rule 6 case checked |
-| Sandbox, command approval, restricted network, secret reads denied | `platform/claude-code/`, `codex/`, `copilot/` | **planned** |
+| Sandbox, command approval, restricted network, secret reads denied | `harnesses/claude-code/`, `codex/`, `copilot/` | **planned** |
 | No production data in agent context | policy, covered by the settings above | **planned** |
 | Approved registry for skills, sub-agents, MCP servers | `assets/STATUS.md` | **planned** |
 

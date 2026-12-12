@@ -5,6 +5,8 @@
         --factory-repo my-org/soc-software-factory --sha <40-hex commit>
     factory.py verify  --target ../repo
     factory.py update  --target ../repo [--sha <new commit>]
+    factory.py init    --target ../repo --harness codex [--commit] [--push]
+    factory.py doctor  --target ../repo [--repo OWNER/NAME]
     factory.py github-setup --repo OWNER/NAME [--apply]
 
 Design: no telemetry, no hidden network access (docs/adr/0001). Files are copied or
@@ -37,6 +39,11 @@ TARGET_RE = re.compile(r"^py3\d{1,2}$")
 PROFILES = {"python": {"dir": "assets/profiles/python", "protect": "ruff.toml Makefile"}}
 RUFF_VERSION = "0.17.7"  # pinned; bump with a reviewed change
 RULESET_PATH = "platform/github/rulesets/default-branch.json"
+LEVELS = ("standard", "starter")
+SKILL_DIRS = {"claude-code": ".claude/skills", "codex": ".agents/skills", "copilot": ".github/skills"}
+STARTER_ACTIONS = ("secrets", "unicode", "trailers")  # what the starter level runs
+VENDOR_ACTIONS = "./.github/factory/actions"  # actions copied into the target with --vendor
+VENDOR_SCRIPTS = ".github/scripts"  # where the copied actions find ../../../scripts/<name>
 
 
 class FactoryError(Exception):
@@ -84,10 +91,36 @@ def source_ref():
         return "unknown"
 
 
+REMOTE_RE = re.compile(
+    r"github\.com[:/]([A-Za-z0-9_.-]+)/([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*?)(?:\.git)?/?$"
+)
+
+
+def default_factory_repo():
+    """OWNER/NAME from the factory checkout's `origin` remote, or None."""
+    try:
+        url = subprocess.run(
+            ["git", "-C", str(ROOT), "remote", "get-url", "origin"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    match = REMOTE_RE.search(url)
+    return "%s/%s" % match.groups() if match else None
+
+
 def validate(params):
     if params["tool"] not in TOOLS:
         raise FactoryError("unknown tool %r (choose from %s)" % (params["tool"], ", ".join(TOOLS)))
-    if not params.get("no_ci"):
+    if params.get("level", "standard") not in LEVELS:
+        raise FactoryError("--level must be one of %s" % ", ".join(LEVELS))
+    if params.get("level") == "starter" and params.get("profile"):
+        raise FactoryError("--level starter does not use a language profile")
+    if params.get("vendor") and params.get("no_ci"):
+        raise FactoryError("--vendor copies the CI actions: it cannot be combined with --no-ci")
+    if not params.get("no_ci") and not params.get("vendor"):
         if (
             not params.get("factory_repo")
             or not REPO_RE.fullmatch(params["factory_repo"])
@@ -145,20 +178,31 @@ def profile_files(params):
     return files
 
 
+def action_ref(params, name):
+    """`uses:` value of a factory action: the copy in the target, or the pinned factory repository."""
+    if params.get("vendor"):
+        return "%s/%s" % (VENDOR_ACTIONS, name)
+    return "%s/.github/actions/%s@%s" % (params["factory_repo"], name, params["sha"])
+
+
 def finish_workflow(text, params):
     """Replace the template markers with the profile's steps, or drop them."""
     profile = params.get("profile")
+    starter = params.get("level") == "starter"
     out = []
     for line in text.split("\n"):
         marker = line.strip()
+        if starter and marker.startswith("- uses:"):
+            match = re.search(r"/actions/([a-z-]+)(?:@|$)", line)
+            if match and match.group(1) not in STARTER_ACTIONS and match.group(1) != "checkout":
+                continue  # starter level: no protected-tests (it needs CODEOWNERS)
         if marker == "# {{PROTECT}}":
             if profile:
                 out += ["        with:", '          protect: "%s"' % PROFILES[profile]["protect"]]
         elif marker == "# {{PROFILE_STEPS}}":
             if profile:
                 out += [
-                    "      - uses: %s/.github/actions/lint-python@%s"
-                    % (params["factory_repo"], params["sha"]),
+                    "      - uses: %s" % action_ref(params, "lint-python"),
                     "        with:",
                     "          scope: %s" % ("all" if params.get("scaffold") else "changed"),
                     '          ruff-version: "%s"' % RUFF_VERSION,
@@ -190,6 +234,7 @@ def render(params):
         files["CLAUDE.md"] = "@AGENTS.md\n"
     elif tool == "copilot":
         files[".github/copilot-instructions.md"] = "Read and follow AGENTS.md at the repository root.\n"
+    files[SKILL_DIRS[tool] + "/factory/SKILL.md"] = read_source("assets/skills/factory/SKILL.md")
     if not params.get("no_ci"):
         workflow = read_source("platform/github/templates/guardrails.yml")
         workflow = "\n".join(
@@ -197,16 +242,49 @@ def render(params):
             for line in workflow.split("\n")
             if not line.startswith("# Copy to") and not line.startswith("# Replace OWNER")
         )
+        where = (
+            "The factory actions are copied under .github/factory/ and .github/scripts/;\n"
+            if params.get("vendor")
+            else "The factory actions are pinned to a commit SHA;\n"
+        )
         workflow = (
             "# Installed by soc-software-factory (scripts/factory.py). "
-            "The factory actions are pinned to a commit SHA;\n"
-            "# the third-party actions they call still use version tags until the factory pins them.\n"
+            + where
+            + "# the third-party actions they call still use version tags until the factory pins them.\n"
         ) + workflow.lstrip("\n")
-        workflow = workflow.replace("OWNER/soc-software-factory", params["factory_repo"])
-        workflow = workflow.replace("@<SHA>", "@" + params["sha"])
+        workflow = re.sub(
+            r"OWNER/soc-software-factory/\.github/actions/([a-z-]+)@<SHA>",
+            lambda m: action_ref(params, m.group(1)),
+            workflow,
+        )
         files[".github/workflows/guardrails.yml"] = finish_workflow(workflow, params)
+        if params.get("vendor"):
+            files.update(vendor_files(params))
     if params.get("codeowners_org") or params.get("codeowner"):
         files[".github/CODEOWNERS"] = codeowners_text(params, tool)
+    return files
+
+
+def vendor_files(params):
+    """Copies of the CI actions and of the scripts they call, for --vendor."""
+    starter = params.get("level") == "starter"
+    names = STARTER_ACTIONS if starter else sorted(p.name for p in (ROOT / ".github/actions").iterdir())
+    files = {}
+    for name in names:
+        files["%s/%s/action.yml" % (VENDOR_ACTIONS[2:], name)] = read_source(
+            ".github/actions/%s/action.yml" % name
+        )
+    scripts = (
+        ("check_unicode.py", "check_trailers.py")
+        if starter
+        else (
+            "check_unicode.py",
+            "check_trailers.py",
+            "check_protected_tests.py",
+        )
+    )
+    for script in scripts:
+        files["%s/%s" % (VENDOR_SCRIPTS, script)] = read_source("scripts/%s" % script)
     return files
 
 
@@ -221,7 +299,9 @@ def codeowners_text(params, tool):
     guard = "@ORG/security-owners"
     extra = []
     if tool == "claude-code":
-        extra.append(("/CLAUDE.md", guard))
+        extra.extend([("/CLAUDE.md", guard), ("/.claude/", guard)])
+    elif tool == "codex":
+        extra.append(("/.agents/", guard))
     if params.get("profile"):
         extra.extend(("/" + name, guard) for name in PROFILES[params["profile"]]["protect"].split())
     for path, owner in extra:
@@ -359,6 +439,21 @@ def checkout_warnings(params):
             "warning: --sha differs from this checkout (%s): the files come from the "
             "checkout, the workflow pins your SHA" % ref
         )
+    if params.get("sha") and params["sha"] == ref:
+        try:
+            remote = subprocess.run(
+                ["git", "-C", str(ROOT), "branch", "-r", "--contains", ref],
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout.strip()
+            if not remote:
+                warnings.append(
+                    "warning: this commit is on no remote branch: push it, "
+                    "or the target's CI cannot fetch the actions"
+                )
+        except (OSError, subprocess.CalledProcessError):
+            pass
     try:
         dirty = subprocess.run(
             ["git", "-C", str(ROOT), "status", "--porcelain"], capture_output=True, text=True, check=True
@@ -377,17 +472,26 @@ def target_dir(arg):
     return target
 
 
-def params_from_args(args):
+def params_from_args(args, log=print):
+    factory_repo, sha = args.factory_repo, args.sha
+    if not args.no_ci and not args.vendor:
+        if not factory_repo and (factory_repo := default_factory_repo()):
+            log("using --factory-repo %s (origin of this checkout)" % factory_repo)
+        if not sha and SHA_RE.fullmatch(source_ref()):
+            sha = source_ref()
+            log("using --sha %s (HEAD of this checkout)" % sha)
     return {
         "tool": args.tool,
-        "factory_repo": args.factory_repo,
-        "sha": args.sha,
+        "factory_repo": factory_repo,
+        "sha": sha,
         "no_ci": args.no_ci,
         "codeowners_org": args.with_codeowners,
         "codeowner": args.codeowner,
         "profile": args.profile,
         "scaffold": args.scaffold,
         "python_target": args.python_target,
+        "vendor": args.vendor,
+        "level": args.level,
     }
 
 
@@ -396,7 +500,7 @@ def cmd_install(args, log=print):
     target = target_dir(args.target)
     if load_lock(target) is not None:
         raise FactoryError("already installed here: use `update`")
-    params = params_from_args(args)
+    params = params_from_args(args, log)
     files = render(params)
     for warning in checkout_warnings(params):
         log(warning)
@@ -532,15 +636,230 @@ def cmd_github_setup(args, log=print):
     return 0
 
 
-def build_parser():
-    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    sub = parser.add_subparsers(dest="command", required=True)
+def git(target, *args):
+    """Run git in the target repository and return its output."""
+    try:
+        proc = subprocess.run(["git", "-C", str(target), *args], capture_output=True, text=True)
+    except FileNotFoundError:
+        raise FactoryError("git is not installed or not on PATH") from None
+    if proc.returncode != 0:
+        raise FactoryError("git %s failed: %s" % (" ".join(args), (proc.stderr or proc.stdout).strip()))
+    return proc.stdout.strip()
 
-    install = sub.add_parser("install", help="install assets into a target repository")
-    install.add_argument("--tool", required=True, choices=TOOLS)
+
+def cmd_init(args, log=print):
+    """Install, then (optionally) commit on a branch and open the pull request; print what comes next."""
+    if (args.commit or args.push) and not args.dry_run and not (target_dir(args.target) / ".git").exists():
+        raise FactoryError("--commit needs a git repository in the target (run `git init`)")
+    rc = cmd_install(args, log)
+    if args.dry_run or rc != 0:
+        if rc == 2:
+            log("conflicts: merge the .factory-new files by hand, then commit")
+        return rc
+    target = target_dir(args.target)
+    remote = None
+    if (target / ".git").exists():
+        try:
+            match = REMOTE_RE.search(git(target, "remote", "get-url", "origin"))
+            remote = "%s/%s" % match.groups() if match else None
+        except FactoryError:
+            pass
+    repo = remote or "OWNER/NAME"
+    if args.commit or args.push:
+        created_base = False
+        try:
+            git(target, "rev-parse", "--verify", "HEAD")
+        except FactoryError:
+            # An empty repository: the first branch pushed would become its default branch.
+            git(target, "symbolic-ref", "HEAD", "refs/heads/main")
+            git(
+                target,
+                "commit",
+                "-q",
+                "--allow-empty",
+                "-m",
+                "chore: initial commit",
+                "-m",
+                "Factory-Assisted: none",
+            )
+            created_base = True
+        base = git(target, "rev-parse", "--abbrev-ref", "HEAD")
+        git(target, "checkout", "-q", "-b", args.branch)
+        lock = load_lock(target)
+        git(target, "add", "--", LOCK_PATH, *sorted(lock["files"]))
+        git(
+            target,
+            "commit",
+            "-q",
+            "-m",
+            "chore: install factory guardrails",
+            "-m",
+            "Factory-Assisted: none",
+        )
+        log("committed on branch %s (base %s)" % (args.branch, base))
+        if args.push:
+            if created_base:
+                git(target, "push", "-q", "origin", base)
+            git(target, "push", "-q", "-u", "origin", args.branch)
+            try:
+                proc = subprocess.run(
+                    ["gh", "pr", "create", "--fill", "--base", base, "--head", args.branch],
+                    cwd=str(target),
+                    capture_output=True,
+                    text=True,
+                )
+                log(proc.stdout.strip() or proc.stderr.strip())
+            except FileNotFoundError:
+                log("gh not found: open the pull request from the branch %s on GitHub" % args.branch)
+    else:
+        log("review the files, then commit them on a branch (or re-run with --commit)")
+    log("next:")
+    log("  1. get the pull request reviewed and merged (the guardrails check must be green)")
+    log("  2. factory.py github-setup --repo %s --apply     # the ruleset that blocks merging" % repo)
+    log("  3. factory.py doctor --target %s --repo %s     # what is still missing" % (args.target, repo))
+    return 0
+
+
+def cmd_doctor(args, log=print):
+    """Say what is missing or wrong in an installed repository; exit 1 when something must be fixed."""
+    from check_protected_tests import owners_for, parse_codeowners
+
+    target = target_dir(args.target)
+    failures = 0
+
+    def report(level, text, hint=None):
+        nonlocal failures
+        log("%-4s  %s" % (level, text))
+        if hint:
+            log("      -> %s" % hint)
+        failures += level == "FAIL"
+
+    lock = load_lock(target)
+    if lock is None:
+        report(
+            "FAIL",
+            "factory not installed here",
+            "run: factory.py install --harness <tool> --target %s" % target,
+        )
+        return 1
+    params = lock["params"]
+    drift = [rel for rel, digest_ in sorted(lock["files"].items()) if not (target / rel).is_file()]
+    changed = [
+        rel
+        for rel, digest_ in sorted(lock["files"].items())
+        if (target / rel).is_file() and file_digest(target / rel) != digest_
+    ]
+    if drift:
+        report(
+            "FAIL", "installed files are missing: %s" % ", ".join(drift), "run: factory.py update --restore"
+        )
+    else:
+        report(
+            "ok", "%d installed files present (factory %s)" % (len(lock["files"]), lock["factory_version"])
+        )
+    if changed:
+        report("WARN", "locally modified: %s" % ", ".join(changed), "expected if you edited them on purpose")
+    if params.get("no_ci"):
+        report("WARN", "installed with --no-ci: nothing runs the guardrails")
+    elif not (target / ".github/workflows/guardrails.yml").is_file():
+        report("FAIL", "no .github/workflows/guardrails.yml", "run: factory.py update --restore")
+    todo = (
+        (target / "AGENTS.md").read_text(encoding="utf-8", errors="replace")
+        if (target / "AGENTS.md").is_file()
+        else ""
+    )
+    if "TODO" in todo:
+        report(
+            "WARN",
+            "AGENTS.md still has TODO sections",
+            "complete them (build, test and lint commands, architecture)",
+        )
+    if params.get("level") != "starter" and not params.get("no_ci"):
+        owners_file = next(
+            (
+                target / n
+                for n in (".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS")
+                if (target / n).is_file()
+            ),
+            None,
+        )
+        if owners_file is None:
+            report(
+                "FAIL",
+                "no CODEOWNERS file",
+                "rule 4 needs a specific owner: reinstall with --codeowner @user or write it",
+            )
+        else:
+            rules = parse_codeowners(owners_file.read_text(encoding="utf-8", errors="replace"))
+            paths = ["tests/test_example.py"] + [
+                "/" + n for n in PROFILES.get(params.get("profile"), {}).get("protect", "").split()
+            ]
+            missing = [p.lstrip("/") for p in paths if not owners_for(p.lstrip("/"), rules)]
+            if missing:
+                report(
+                    "FAIL",
+                    "no specific CODEOWNERS owner for: %s" % ", ".join(missing),
+                    "add a rule for each (a `*` rule does not count)",
+                )
+            else:
+                report("ok", "CODEOWNERS has a specific owner for tests and protected files")
+    if args.repo:
+        if not REPO_RE.fullmatch(args.repo):
+            raise FactoryError("--repo must look like OWNER/NAME")
+        try:
+            wanted = json.loads(read_source(RULESET_PATH))
+            found = next(
+                (
+                    r
+                    for r in gh_api(["repos/%s/rulesets" % args.repo]) or []
+                    if r.get("name") == wanted["name"]
+                ),
+                None,
+            )
+            if found is None:
+                report(
+                    "FAIL",
+                    "no ruleset %s on %s" % (wanted["name"], args.repo),
+                    "run: factory.py github-setup --repo %s --apply" % args.repo,
+                )
+            else:
+                problems = ruleset_drift(wanted, gh_api(["repos/%s/rulesets/%s" % (args.repo, found["id"])]))
+                if problems:
+                    report(
+                        "FAIL",
+                        "ruleset differs: %s" % "; ".join(problems),
+                        "run: factory.py github-setup --repo %s --apply" % args.repo,
+                    )
+                else:
+                    report("ok", "ruleset %s matches" % wanted["name"])
+        except FactoryError as exc:
+            report("WARN", "could not check the ruleset (%s)" % exc)
+    else:
+        report(
+            "WARN", "GitHub ruleset not checked", "add --repo OWNER/NAME (the ruleset is what blocks merging)"
+        )
+    log("%s" % ("not ready: fix the FAIL lines above" if failures else "ready"))
+    return 1 if failures else 0
+
+
+def add_install_arguments(install):
+    """Arguments shared by `install` and `init`."""
+    install.add_argument(
+        "--harness",
+        "--tool",
+        dest="tool",
+        required=True,
+        choices=TOOLS,
+        help="coding agent to write the adapter for",
+    )
     install.add_argument("--target", required=True)
-    install.add_argument("--factory-repo", help="OWNER/NAME of the repository holding the CI actions")
-    install.add_argument("--sha", help="full commit SHA of the factory repository to pin")
+    install.add_argument(
+        "--factory-repo",
+        help="OWNER/NAME of the repository holding the CI actions (default: origin of this checkout)",
+    )
+    install.add_argument(
+        "--sha", help="full commit SHA of the factory repository to pin (default: HEAD of this checkout)"
+    )
     install.add_argument("--no-ci", action="store_true", help="skip the guardrails workflow")
     install.add_argument(
         "--with-codeowners",
@@ -561,7 +880,26 @@ def build_parser():
         help="with --profile: also create the directory layout (new repositories)",
     )
     install.add_argument("--python-target", default="py311", help="Python target for the python profile")
+    install.add_argument(
+        "--vendor",
+        action="store_true",
+        help="copy the CI actions and scripts into the target (no SHA pin, no access to this repository)",
+    )
+    install.add_argument(
+        "--level",
+        choices=LEVELS,
+        default="standard",
+        help="starter = secrets, Unicode and trailers only; standard = everything (default)",
+    )
     install.add_argument("--dry-run", action="store_true")
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    install = sub.add_parser("install", help="install assets into a target repository")
+    add_install_arguments(install)
     install.set_defaults(func=cmd_install)
 
     update = sub.add_parser("update", help="re-render with the locked parameters")
@@ -575,6 +913,22 @@ def build_parser():
     verify = sub.add_parser("verify", help="report missing or locally modified files")
     verify.add_argument("--target", required=True)
     verify.set_defaults(func=cmd_verify)
+
+    init = sub.add_parser(
+        "init", help="install, optionally commit and open the pull request, say what is next"
+    )
+    add_install_arguments(init)
+    init.add_argument("--commit", action="store_true", help="commit the installed files on a new branch")
+    init.add_argument(
+        "--push", action="store_true", help="push the branch and open a pull request (implies --commit)"
+    )
+    init.add_argument("--branch", default="chore/install-factory", help="branch name (default: %(default)s)")
+    init.set_defaults(func=cmd_init)
+
+    doctor = sub.add_parser("doctor", help="say what is missing in an installed repository")
+    doctor.add_argument("--target", required=True)
+    doctor.add_argument("--repo", help="OWNER/NAME on GitHub: also check the ruleset")
+    doctor.set_defaults(func=cmd_doctor)
 
     setup = sub.add_parser("github-setup", help="check or apply the GitHub ruleset of a repository")
     setup.add_argument("--repo", required=True, help="OWNER/NAME of the code repository")
