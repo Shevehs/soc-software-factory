@@ -15,8 +15,9 @@ showed the path is too long.
 
 - The factory is a Python package with no runtime dependency, providing one command, `soc-factory`,
   installed with `uv`: `uv tool install git+https://github.com/<owner>/soc-software-factory@<commit>`.
-- In the target repository, `soc-factory init --harness <agent>` installs the files and one skill.
-  Everything after that happens in the agent opened in that repository:
+- In the target repository, `soc-factory init --harness <agent>` installs the files and one skill
+  (for each chosen agent, see below).
+  The usual way after that is the agent opened in that repository:
   `/soc-factory setup | doctor | update` (`$soc-factory` in Codex). The skill stays thin: the logic
   is in the command.
 - There are two installations, with different scopes:
@@ -56,7 +57,7 @@ To be built **before** the first release, because it is written into target repo
   happens to surround it. The lock file gets a schema number.
 - `update` removes retired files when unmodified (the old `factory` skill), and reports them otherwise.
 - `update` refuses to go back to an older version unless asked explicitly.
-- Profile, code owner and level can be changed without deleting the lock file.
+- Profile, code owner, level and the list of agents can be changed without deleting the lock file.
 - Upgrading means reinstalling the command at the new commit (`uv tool upgrade` does not move a
   version-pinned git install), then `soc-factory update` in a pull request.
 - `doctor` compares the installed checks with those shipped in the command, not only with the digests
@@ -77,13 +78,36 @@ So the default path does **not** serve the factory through Artifactory. An organ
 it publishes the wheel to its internal PyPI repository, or mirrors the git repository. A wheel also
 installs without a build step, offline.
 
-## To decide before coding
+### Hosting
 
-1. **Where this repository lives.** Private on a free account, neither its branch nor its tags can be
-   protected by a ruleset. Options: public (with a license, there is none today) or a paid plan
-   (personal Pro, or organisation Team; a free organisation is not enough).
-2. **One agent per repository, or several** (for example Claude Code and Codex in one team). The lock
-   file holds one today.
+The repository stays on a personal account for now and moves to the organisation's GitHub later.
+Until then, neither its branch nor its tags are protected (private repository on a free account), so
+installs pin a commit.
+
+- No owner or host name may be built into the tool. Today the code only recognises and prints
+  `github.com` addresses, to fix for GitHub Enterprise. Documentation that names the repository is
+  updated at the move.
+- Before the move, check on the organisation's side: that its GitHub accepts a SHA-256 repository
+  (this one is), which coding agents and CI actions are allowed, that `uv` and the package index
+  are available on workstations, and that its plan enforces rulesets (Team or Enterprise for a
+  private repository: moving to a free organisation protects nothing).
+- The agent is the usual way to work after `init`, but every step (install, check, update) is also
+  a command: no coding agent is needed to run the factory.
+
+### Several agents per repository
+
+A target repository can serve several agents (for example Claude Code and Codex in one team).
+
+- `init` accepts `--harness` more than once. Later, `update --add-harness <agent>` and
+  `update --remove-harness <agent>` change the list; removing one retires its files like any other
+  retired file (deleted if unmodified, reported otherwise).
+- The lock file records a list. Each chosen agent gets its adapter file and its copy of the
+  `/soc-factory` skill. `AGENTS.md` is common: its template must stop naming an agent, otherwise
+  changing the list rewrites a file teams are expected to edit.
+- CODEOWNERS covers the adapter and skill folders of every chosen agent (today: of the single one),
+  and `doctor` checks that they have an owner (today it does not).
+- Lock files written today hold one value: `update` reads it as a list of one.
+- Commit trailers keep naming the agent that did the work, per commit.
 
 ## Alternatives considered
 
@@ -98,7 +122,8 @@ installs without a build step, offline.
 
 ## Order of work
 
-1. Lock schema, retired files, version checks and reconfiguration, tested from a clone.
+1. Lock schema (with the list of agents), retired files, version checks and reconfiguration, tested
+   from a clone. Remove the `github.com` assumption and the agent name in the `AGENTS.md` template.
 2. Package (assets, scripts, actions and templates shipped inside), with a CI job that installs the
    built wheel outside the checkout.
 3. One `/soc-factory` skill; remove `factory-setup`, `factory.py setup` and `FACTORY_HOME`.
