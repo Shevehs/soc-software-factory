@@ -44,5 +44,5 @@ the `.factory-new` file and run `soc-factory update --keep <file>`.
 
 ## Ruleset
 
-`soc-factory github-setup --repo OWNER/NAME` compares only. `--apply` changes the repository rules: run it only after
-an explicit yes.
+`soc-factory github-setup --repo OWNER/NAME` compares only. `--apply` changes the repository rules (it adds and tightens,
+and removes bypass actors and excluded branches): run it only after an explicit yes.
