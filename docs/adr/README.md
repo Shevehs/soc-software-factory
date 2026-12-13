@@ -10,3 +10,4 @@ The ADR template and the `rediger-adr` skill are still to write.
 | [0003](0003-find-prove-fix-review.md) | Review team: find a bug, demonstrate it with a test, propose a fix | proposed |
 | [0004](0004-local-check-command.md) | A local command that runs the checks before the push | proposed |
 | [0005](0005-sync-command.md) | One command to bring a repository up to date | accepted |
+| [0006](0006-conventions-and-first-assets.md) | Conventions, and a first set of skills and sub-agents | proposed |
