@@ -207,6 +207,11 @@ def git_output(cwd, *args):
     return proc.stdout.strip() if proc.returncode == 0 else None
 
 
+def readable(folder):
+    """True when the text says which folder it is: not `cd -`, a variable or a substitution."""
+    return folder != "-" and "$" not in folder
+
+
 def switched_to(command, args, cwd):
     """The branch `git switch` or `git checkout` moves to; None when it does not change or cannot be told."""
     for flag, value in zip(args, args[1:]):
@@ -280,16 +285,17 @@ def reason(text, cwd):
     except ValueError:  # unterminated quote: still judge what came before, the shell runs it
         pass
     branch = None  # the branch the line has switched to
+    lost = False  # a `cd` went somewhere the text does not say: what it led to stays in its subshell
     outside = []  # where the shell was before each open subshell
     for words in found:
         if words == "(":
-            outside.append((cwd, branch))
+            outside.append((cwd, branch, lost))
             continue
         if words == ")":
             if outside:
                 before = outside.pop()
-                if before[0] != cwd:  # a `cd` stays inside, a branch switch does not
-                    cwd, branch = before
+                if (before[0], before[2]) != (cwd, lost):  # a `cd` stays inside, a branch switch does not
+                    cwd, branch, lost = before
             continue
         words = unwrap(words)
         if not words:
@@ -297,18 +303,25 @@ def reason(text, cwd):
         name, args = os.path.basename(words[0]), words[1:]
         why = None
         if name == "cd":
-            where = after_options(args, ())
-            cwd = os.path.join(cwd, os.path.expanduser(where[0] if where else "~"))
-            branch = None
+            where = ["-"] if "-" in args else after_options(args, ())
+            target = where[0] if where else "~"
+            if readable(target):  # otherwise judge the rest where the line already is
+                cwd = os.path.join(cwd, os.path.expanduser(target))
+                branch = None
+                lost = lost and not target.startswith(("/", "~"))
+            else:
+                lost = True
         elif name == "git":
-            there = cwd
+            there, unknown = cwd, False
             for flag, value in zip(args, args[1:]):
-                if flag == "-C":
+                if flag == "-C" and readable(value):
                     there = os.path.join(there, os.path.expanduser(value))
+                elif flag == "-C":
+                    unknown = True
             args = after_options(args, ("-C", "-c", "--git-dir", "--work-tree", "--namespace"))
             if args[:1] == ["push"]:
                 why = push_reason(args[1:], there, branch if there == cwd else None)
-            elif args[:1] in (["switch"], ["checkout"]) and there == cwd:
+            elif args[:1] in (["switch"], ["checkout"]) and there == cwd and not unknown:
                 branch = switched_to(args[0], args[1:], cwd) or branch
         elif name == "gh":
             why = gh_reason(args)

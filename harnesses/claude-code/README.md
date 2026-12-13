@@ -1,8 +1,10 @@
 # harnesses/claude-code
 
 `soc-factory init --harness claude-code` installs two files. With `--codeowner` or `--with-codeowners`, the security owners own them (`/.claude/`).
-A repository that already has a `settings.json` keeps it: merge the `hooks` entry from `settings.json.factory-new`,
-or the guard does not run.
+A repository that already has a `settings.json` keeps it: merge the `permissions`, `sandbox` and `hooks` entries from
+`settings.json.factory-new`. Without them there is no denied secret file, no sandbox and no guard; `doctor` fails until
+the sandbox is on, each of the factory's deny rules is there as written (a broader rule of yours does not count)
+and the guard runs.
 
 | File | What it does |
 | --- | --- |

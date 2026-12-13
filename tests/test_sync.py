@@ -206,6 +206,18 @@ class ClaudeCodeTests(SyncCase):
         self.expect(1, "does not run the command guard", "add the factory's hooks entry")
 
 
+class ClaudeCodeSettingsTests(SyncCase):
+    HARNESS = "claude-code"
+
+    def test_settings_without_the_sandbox_are_a_step(self):
+        path = self.repo / factory.CLAUDE_SETTINGS
+        data = json.loads(path.read_text())
+        del data["sandbox"]
+        path.write_text(json.dumps(data))
+        self.push("no sandbox")
+        self.expect(1, "sandbox")
+
+
 class ClaudeCodeWithoutCiTests(SyncCase):
     HARNESS = "claude-code"
     INSTALL = ("--codeowner", "@alice", "--no-ci")

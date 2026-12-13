@@ -344,6 +344,32 @@ class GuardTests(HarnessCase):
             "git switch -qc x && git push",
         )
 
+    def test_assessment_2_a_folder_the_guard_cannot_work_out(self):
+        self.passes('git -C "$PWD" push', "cd - && git push")
+        self.on_main()
+        self.refused(
+            'git -C "$PWD" push',
+            "cd $PWD && git push",
+            'cd "$(git rev-parse --show-toplevel)" && git push',
+            "cd - && git push",
+            "cd -P - && git push",
+            'git -C "$OTHER" switch -c x && git push',
+            '(cd "$OTHER" && git switch -c x) && git push',
+            "(cd - && git checkout -b x); git push",
+            'x=$(cd "$OTHER" && git switch -c x); git push',
+        )
+        self.passes(
+            "git switch -c y && cd $PWD && git push",
+            'cd "$(git rev-parse --show-toplevel)" && git switch -c feat/x && git push -u origin HEAD',
+            'cd "$OTHER" && git switch -c x && git push',
+        )
+        subprocess.run(["git", "-C", str(self.target), "checkout", "-q", "-b", "feature"], check=True)
+        self.passes('git -C "$OTHER" switch main && git push')
+        self.refused(
+            'cd "$PWD" && git switch main && git push',
+            'cd "$(git rev-parse --show-toplevel)" && git checkout main; git push origin HEAD',
+        )
+
     def test_fix_7_a_crashing_guard_lets_the_command_through(self):
         for stdin in ("not json", "{}", '{"tool_input": {"command": 3}}'):
             proc = subprocess.run(
