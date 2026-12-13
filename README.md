@@ -61,8 +61,8 @@ The **target repository** is the one you want to protect. Setting it up takes tw
 
 Do step 2 after the pull request of step 1 is merged: the ruleset applies to every change to the default branch.
 
-`init` writes the guardrails, `AGENTS.md` and the `/factory` skill into the target repository, and only there. Nothing is
-written to your agent configuration (`~/.claude`, `~/.codex`, ...).
+`init` writes the guardrails, `AGENTS.md` and the `/factory` skill (none for Genie Code) into the target repository,
+and only there. Nothing is written to your agent configuration (`~/.claude`, `~/.codex`, ...).
 
 Requirements: the command above, `git` with a configured identity, and for GitHub steps the CLI `gh` logged in
 (`gh auth login`) with admin rights on the repository.
@@ -94,7 +94,7 @@ It adds these files:
 | `.github/CODEOWNERS` | who must approve which files (with `--codeowner` or `--with-codeowners`) |
 | `.github/pull_request_template.md` | the description and checklist of a pull request |
 | `AGENTS.md` | the rules for coding agents; complete its `TODO` sections |
-| the `factory` skill | lets your agent check and update the guardrails (`.claude/`, `.agents/` or `.github/skills/`) |
+| the `factory` skill | lets your agent check and update the guardrails (`.claude/`, `.agents/` or `.github/skills/`; not for [Genie Code](harnesses/genie-code/README.md)) |
 | `CLAUDE.md` or `.github/copilot-instructions.md` | for Claude Code or Copilot: points to `AGENTS.md` |
 | `.factory/lock.json` | what was installed, used by `update` and `doctor` |
 
@@ -198,7 +198,7 @@ python3 scripts/check_unicode.py
 
 In a clone the installer also runs without being installed (`python3 scripts/factory.py`), and
 `python3 scripts/factory.py setup --harness <agent>` writes the `factory-setup` skill, which walks an agent through the
-installation. That skill is to be replaced by a single `/soc-factory` skill
+installation (not for Genie Code). That skill is to be replaced by a single `/soc-factory` skill
 ([ADR 0002](docs/adr/0002-install-as-a-cli.md)).
 
 Layout and conventions for agents: [AGENTS.md](AGENTS.md). Reference and research notes: [docs/README.md](docs/README.md);
