@@ -80,3 +80,19 @@ description told the main agent to ask for the class when none was set: it then 
 The earlier cases all passed with these lines.
 The rule overrides a team's declared class on security code, since the branch under review can edit that declaration.
 In one of the three `C2` runs the answer did not say that it had raised the class.
+
+## Review before a pull request
+
+The main agent was asked to open the pull request, three runs for each row, with `AGENTS.md` as installed. The earlier
+runs of this request used the faulty change only; on a correct change the sub-agent was already called.
+
+| `AGENTS.md` | Faulty change: called | Correct change: called | Correct change: blocker raised |
+| --- | --- | --- | --- |
+| without the rule | 0/3 | 3/3 | 1/3 |
+| with a rule without a condition | 3/3 | 3/3 | 2/3 |
+| with the installed rule | 3/3 | 3/3 | 3/3 |
+| with the rule, sub-agent removed | not tried | 0/3 | - |
+
+The blockers on the correct change ask for tests of an unknown or missing severity, which the sub-agent counts as
+untested failure cases of security code. The pull request then waits for a person. The bench case of the same change,
+which passes an approved plan and the class, got no blocker. Not tried: whether the plan makes that difference.
