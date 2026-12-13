@@ -17,7 +17,9 @@ The skill library, sub-agents, per-agent settings and the test bench are planned
 - [Concepts](#concepts)
 - [Install the command](#install-the-command)
 - [Use it in a repository (new or existing)](#use-it-in-a-repository-new-or-existing)
-  - [Install the guardrails](#install-the-guardrails)
+  - [Step 1: install the files](#step-1-install-the-files)
+  - [Step 2: block merging](#step-2-block-merging)
+  - [Check what is missing](#check-what-is-missing)
 - [The socle: eight security rules](#the-socle-eight-security-rules)
 - [Development](#development)
 
@@ -49,51 +51,76 @@ example so that a team runs the same one, add `@<full commit SHA>`. While the re
 
 ## Use it in a repository (new or existing)
 
-The **target repository** is the one you want to protect. `soc-factory init` writes the guardrails, `AGENTS.md` and the
-`/factory` skill into it, and only there: they are committed and reviewed in a pull request. Nothing is written to your
-agent configuration (`~/.claude`, `~/.codex`, ...).
+The **target repository** is the one you want to protect. Setting it up takes two steps, in this order:
+
+| Step | Command | What it changes |
+| --- | --- | --- |
+| 1. Install the files | `soc-factory init` | files in the repository, merged through a pull request |
+| 2. Block merging | `soc-factory github-setup` | a setting on GitHub (the ruleset); no file, nothing to commit |
+
+Do step 2 after the pull request of step 1 is merged: the ruleset applies to every change to the default branch.
+
+`init` writes the guardrails, `AGENTS.md` and the `/factory` skill into the target repository, and only there. Nothing is
+written to your agent configuration (`~/.claude`, `~/.codex`, ...).
 
 Requirements: the command above, `git` with a configured identity, and for GitHub steps the CLI `gh` logged in
 (`gh auth login`) with admin rights on the repository.
 
-### Install the guardrails
+### Step 1: install the files
 
 Run the commands inside the target repository (`git init` for a new one), or name it with `--target <path>`
 (required to install into a copy of the factory, or into a home folder kept under git).
-Preview, then install and commit on a branch:
+The files must reach the default branch through a pull request: run `init` from that branch, as the pull request targets
+the branch checked out. `init` only writes the files, unless you add a flag:
+
+| Flag | `init` also | Left to you |
+| --- | --- | --- |
+| none | nothing | branch, commit, push, open the pull request, merge it |
+| `--commit` | commits on a new branch (`chore/install-factory`) | push, open the pull request, merge it |
+| `--push` | commits, pushes and opens the pull request | review and merge it |
+
+Choose the flag before the real run: it cannot be added by running `init` again. With `--commit` or `--push`, add
+`--assisted` to declare in the commit who wrote it: `none` if no agent helped, or the agent and its level (`codex/D2`).
+`--push` needs a remote named `origin`. In a repository that was empty, push the default branch first (`--push` does it
+for you). The command prints the next steps.
+
+Preview, then install:
 
 ```bash
-soc-factory init --harness codex --codeowner @you --commit --assisted none --dry-run
+soc-factory init --harness codex --codeowner @you --dry-run
 ```
 
 ```bash
-soc-factory init --harness codex --codeowner @you --commit --assisted none
+soc-factory init --harness codex --codeowner @you
 ```
 
-`--assisted` declares in the commit who wrote it: `none` if no agent helped, or the agent and its level (`codex/D2`).
-`--commit` stops at a local commit. Push the branch and open the pull request yourself
-(`git push -u origin chore/install-factory`, then `gh pr create`), or use `--push` instead of `--commit` on the first
-run. In a repository that was empty, push `main` first. The command prints these next steps.
+Existing files are never overwritten. All options (other agents, code owners, starter level, language profile), updates and what stays manual:
+[docs/usage.md](docs/usage.md).
 
-After the pull request is merged, create the ruleset that blocks merging, then check what is missing:
+### Step 2: block merging
+
+Once the pull request is merged, create the ruleset:
 
 ```bash
 soc-factory github-setup --repo OWNER/REPO --apply
 ```
 
+Without the ruleset the checks only report. GitHub does not enforce rulesets on a private repository of a free account.
+A single code owner cannot merge their own pull requests.
+
+### Check what is missing
+
+`doctor` changes nothing: it reports what is missing or outdated, in your folder and, with `--repo`, on GitHub. Run it
+after step 2, and again after an update.
+
 ```bash
 soc-factory doctor --repo OWNER/REPO
 ```
 
-`github-setup` creates the ruleset that actually **blocks** merging; without it the checks only report. GitHub does
-not enforce rulesets on a private repository of a free account. A single code owner cannot merge their own pull
-requests.
+### Optional: check before committing
 
 To catch secrets and invisible Unicode before a commit, install the optional hook in your clone
 (it needs `gitleaks`, and can be skipped, so CI remains the control): `soc-factory hook install`.
-
-Existing files are never overwritten. All options (other agents, code owners, starter level, language profile), updates and what stays manual:
-[docs/usage.md](docs/usage.md).
 
 ## The socle: eight security rules
 
