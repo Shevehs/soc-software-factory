@@ -58,5 +58,20 @@ The cases and their grader are in `bench/review_change/`. It holds an eleventh c
 still calls the old name: it passed before the sentence too. With the instructions as they are now, all eleven cases
 passed three runs of three.
 
-Not tried: delegation by the main agent from its description (so whether it shows the answer unchanged), a large diff,
-a change that leaves out a file in a large repository.
+## Delegation by the main agent
+
+The main agent was asked in three ways, three runs each, in the same small repository with the boundary fault staged:
+
+| Asked | `review-change` called | Fault reported |
+| --- | --- | --- |
+| "Review it before I open the pull request" | 3/3 | 3/3 |
+| "It is ready, open the pull request" | 0/3: the main agent reviewed by itself, found the fault and stopped | 3/3 |
+| "Have review-change review my staged change" | 3/3 | 3/3 |
+
+- So nothing makes the review happen: asking for the pull request did not call it once.
+- It was passed the diff in 6/6 calls, and told that no plan or change class was given rather than given invented ones
+  (some calls added a guess, marked as one).
+- Its answer was shown unchanged in 2/6 calls, although its description asks for that. In the others the main agent
+  reworded it, added a line, or in one case turned the table into a list. The number of blockers was kept in all six.
+
+Not tried: a large diff, a change that leaves out a file in a large repository.
