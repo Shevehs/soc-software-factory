@@ -22,10 +22,17 @@ left. The user runs the same command until it says there is nothing to do.
 | State found | What `sync` does |
 |---|---|
 | The factory's default branch is ahead of the installed command | shows both commits; after a yes, upgrades, then carries on with the new command |
-| `update` would create or change a file on the default branch, or an installed file is missing | shows the changes; after a yes, writes them on a branch and opens a pull request |
+| `update` would create or change a file on the default branch | shows the changes; after a yes, writes them on a branch and opens a pull request |
 | That pull request is open | says to merge it, then to run `sync` again |
 | Files are merged, the ruleset lacks a wanted setting | shows the ruleset before and after; after a yes, applies it |
 | Nothing differs | says so, with what it could not check |
+
+### `doctor` and `sync`
+
+`doctor` says what is wrong and never changes anything; `sync` acts, one confirmed step at a time. `doctor` compares with
+the installed command and uses the network only with `--repo`, so after a change in the factory it can report a
+repository as fine while an older command is installed. It also reports what no update can fix, such as `TODO` sections,
+missing owners or the missing hook. It stays the check that a person, CI or an agent can run at any time.
 
 ### How the state is read
 
@@ -77,6 +84,7 @@ The three commands stay, for scripts and troubleshooting.
 |---|---|
 | Document the three steps better | The order and the `--sha` case still rest on memory |
 | One command that does everything at once | The pull request must be reviewed between the files and the ruleset |
+| `doctor --fix` instead of a new command | The check that is safe to run anywhere would become one that can change GitHub |
 | Let `update` apply the ruleset | A file command would change live GitHub settings, without review and with admin rights |
 | Organisation-level reusable workflow and ruleset | Removes the per-repository update, but needs an organisation and plan; to revisit |
 
