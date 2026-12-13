@@ -1357,6 +1357,114 @@ class RulesetConditionTests(unittest.TestCase):
         self.assertTrue(any("conditions" in line for line in factory.ruleset_drift(wanted, actual)))
 
 
+class HardeningTests(unittest.TestCase):
+    """What the CI runs is fixed by digest, and the secret scan can neither write nor call out."""
+
+    USES = re.compile(r"^\s*(?:#\s*)?(?:-\s+)?uses:\s*(\S+)(.*)$", re.MULTILINE)
+    PINNED = re.compile(r"@[0-9a-f]{40}$")
+
+    def third_party(self, text):
+        return [(ref, rest) for ref, rest in self.USES.findall(text) if not ref.startswith(("./", "OWNER/"))]
+
+    def sources(self):
+        root = factory.ROOT
+        return [
+            *sorted((root / ".github").rglob("*.yml")),
+            root / "guardrails/github/templates/guardrails.yml",
+        ]
+
+    def test_1_shipped_actions_are_pinned_to_a_commit_with_their_version(self):
+        seen = 0
+        for path in self.sources():
+            for ref, rest in self.third_party(path.read_text()):
+                seen += 1
+                self.assertRegex(ref, self.PINNED, path.name)
+                self.assertRegex(rest.strip(), r"^# v\d+\.\d+\.\d+$", "%s %s" % (path.name, ref))
+        self.assertGreater(seen, 8)
+
+    def test_2_generated_workflows_and_copied_actions_are_pinned(self):
+        for extra in (
+            (),
+            ("--level", "starter"),
+            ("--profile", "python"),
+            ("--vendor",),
+            ("--vendor", "--profile", "python"),
+        ):
+            with tempfile.TemporaryDirectory() as tmp:
+                rc, lines = run(
+                    "install",
+                    "--harness",
+                    "codex",
+                    "--target",
+                    tmp,
+                    "--factory-repo",
+                    "acme/soc-software-factory",
+                    "--sha",
+                    SHA1,
+                    *extra,
+                )
+                self.assertEqual(rc, 0, lines)
+                for path in (Path(tmp) / ".github").rglob("*.yml"):
+                    for ref, _ in self.third_party(path.read_text()):
+                        self.assertRegex(ref, self.PINNED, "%s %s" % (extra, path.name))
+                workflow = (Path(tmp) / ".github/workflows/guardrails.yml").read_text()
+                claim = "are pinned to commits too" if "--vendor" in extra else "factory had at that commit"
+                self.assertIn(claim, workflow)
+
+    def secrets_action(self):
+        return (factory.ROOT / ".github/actions/secrets/action.yml").read_text()
+
+    def test_3_the_scanner_image_is_pinned_by_digest(self):
+        self.assertRegex(self.secrets_action(), r"default: v\d+\.\d+\.\d+@sha256:[0-9a-f]{64}\n")
+
+    def test_4_the_scan_has_no_network_and_a_read_only_repository(self):
+        text = self.secrets_action()
+        self.assertIn("docker run --rm --network none ", text)
+        self.assertIn('-v "$PWD:/repo:ro"', text)
+
+    def test_6_the_required_check_must_come_from_github_actions(self):
+        wanted = json.loads((factory.ROOT / factory.RULESET_PATH).read_text())
+        rule = next(r for r in wanted["rules"] if r["type"] == "required_status_checks")
+        checks = rule["parameters"]["required_status_checks"]
+        self.assertEqual(checks, [{"context": "guardrails", "integration_id": 15368}])
+
+    def test_7_a_ruleset_accepting_any_source_is_reported_and_fixed(self):
+        wanted = json.loads((factory.ROOT / factory.RULESET_PATH).read_text())
+        for source in (None, 1):
+            stored = json.loads(json.dumps(wanted))
+            check = stored["rules"][3]["parameters"]["required_status_checks"][0]
+            check.pop("integration_id", None)
+            if source:
+                check["integration_id"] = source
+            fake = FakeGitHub(stored)
+            with mock.patch.object(factory, "gh_api", fake):
+                lines = []
+                args = factory.build_parser().parse_args(["github-setup", "--repo", "acme/code"])
+                self.assertEqual(factory.cmd_github_setup(args, lines.append), 1, lines)
+                self.assertTrue(any("required_status_checks" in line for line in lines), lines)
+                self.assertEqual(fake.writes, [])
+                args = factory.build_parser().parse_args(["github-setup", "--repo", "acme/code", "--apply"])
+                self.assertEqual(factory.cmd_github_setup(args, lines.append), 0, lines)
+                self.assertEqual(fake.writes, [("PUT", "repos/acme/code/rulesets/7")])
+
+    def test_8_doctor_reports_an_unpinned_workflow_and_update_replaces_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp)
+            run("install", "--harness", "codex", "--target", tmp, "--vendor", "--codeowner", "@alice")
+            workflow = target / ".github/workflows/guardrails.yml"
+            old = re.sub(r"(actions/checkout)@[0-9a-f]{40}.*", r"\1@v6", workflow.read_text())
+            self.assertIn("actions/checkout@v6\n", old)
+            workflow.write_text(old)
+            lock_path = target / ".factory/lock.json"
+            lock = json.loads(lock_path.read_text())
+            lock["files"][".github/workflows/guardrails.yml"] = factory.file_digest(workflow)
+            lock_path.write_text(json.dumps(lock))
+            self.assertEqual(run("doctor", "--target", tmp)[0], 1)
+            self.assertEqual(run("update", "--target", tmp)[0], 0)
+            self.assertRegex(workflow.read_text(), r"actions/checkout@[0-9a-f]{40} # v")
+            self.assertEqual(run("doctor", "--target", tmp)[0], 0)
+
+
 class SkillTests(unittest.TestCase):
     def test_setup_writes_the_skill_for_one_agent_only(self):
         with (

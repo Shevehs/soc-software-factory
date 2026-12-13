@@ -89,16 +89,21 @@ default install copies the actions and scripts into the repository. When it is n
   request can silence findings with `.gitattributes` (`-diff`), `.gitleaks.toml`, `.gitleaksignore` or a
   `gitleaks:allow` comment. The CODEOWNERS template protects the two gitleaks files; review the rest.
 - The ruleset requires one approval for every change: the second reviewer of C3 is not enforced.
-- Third-party actions use version tags (`@v3`, `@v4`, `@v6`) and the gitleaks image in `secrets` is pinned by tag,
-  not by digest: pin them by SHA or digest before any real use.
-- The required status check name in `rulesets/default-branch.json` (`guardrails`) must match the job name.
-  It is a plain status context without an `integration_id`. The ruleset was applied to the test repository (merge
-  blocked without a second approver, `guardrails` accepted as required check); see the import limit above.
+- Third-party actions are pinned to a commit and the gitleaks image in `secrets` to a digest. The actions run on Node 24, which needs a
+  runner 2.327.1 or later on self-hosted runners. Nothing raises those pins by itself: review and update them here. In a repository, upgrade the command, run `update` (with
+  `--sha <new commit>` if it was installed with `--pinned-actions`, or it keeps calling the old actions, and `doctor`
+  does not report it), then `github-setup --apply` if the ruleset changed.
+- The required status check name in `rulesets/default-branch.json` (`guardrails`) must match the job name. It is
+  accepted from GitHub Actions only (`integration_id` 15368, its app on github.com; check the id on GitHub Enterprise
+  Server). The ruleset was applied to the test repositories (merge blocked without a second approver, `guardrails`
+  accepted as required check; the `integration_id` was stored, rejection of another source was not tried); see the
+  import limit above.
 - `deps` is commented out in the installed workflow. Seen on a private test repository (2026-12-12): the step fails with
   "Dependency review is not supported on this repository. Please ensure that Dependency graph is enabled along with
   GitHub Advanced Security", which turns the whole `guardrails` check red. Uncomment it where GHAS is available, or
   replace it with another tool (open-source options such as pip-audit or OSV-Scanner, not written yet). Rule 3 is
-  therefore not covered for dependencies by default.
+  therefore not covered for dependencies by default. On a public repository
+  with the dependency graph on, dependency review v5 passed a clean change and blocked a vulnerable package (2026-12-12).
 - `sast` (CodeQL) is commented out too, for the same reason. Seen on the same private test repository: the analysis runs, then the
-  upload fails with "Code scanning is not enabled for this repository" (GHAS). It also warns that CodeQL Action v3
-  is deprecated in December 2026 (move to v4) and that an `on.push` trigger is needed to see alerts on the default branch.
+  upload fails with "Code scanning is not enabled for this repository" (GHAS). An `on.push` trigger is needed to see
+  alerts on the default branch. On a public repository, CodeQL v4 ran and uploaded its results (2026-12-12).
