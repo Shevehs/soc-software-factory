@@ -1,3 +1,5 @@
 # assets/agents
 
-Sub-agents per tool. Planned: `revue-securite` (read-only, publishes verified blockers only, never approves). Empty for now.
+Sub-agents, one file each, installed for Claude Code into `.claude/agents/`. Codex and Copilot adapters are not written.
+
+- `review-change.md`: read-only review of a change before its pull request; never edits or approves.

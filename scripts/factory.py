@@ -284,6 +284,11 @@ def installed_skills():
     return sorted(name for name in found if name != SETUP_SKILL)
 
 
+def installed_agents():
+    """Sub-agents copied into a Claude Code repository: each file of assets/agents but its README."""
+    return sorted(path.name for path in (ROOT / "assets/agents").glob("*.md") if path.name != "README.md")
+
+
 def render(params):
     """Return {relative path: content} for the given parameters."""
     validate(params)
@@ -305,6 +310,8 @@ def render(params):
     if tool == "claude-code":
         files["CLAUDE.md"] = "@AGENTS.md\n"
         files.update(claude_files(params))
+        for name in installed_agents():
+            files[".claude/agents/" + name] = read_source("assets/agents/" + name)
     elif tool == "copilot":
         files[".github/copilot-instructions.md"] = "Read and follow AGENTS.md at the repository root.\n"
     if tool in SKILL_DIRS:  # Genie Code does not load skills from a repository

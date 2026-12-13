@@ -1,6 +1,6 @@
 # 0006. Conventions, and a first set of skills and sub-agents
 
-Status: accepted. Steps 1 (conventions) and 2 (`plan-change`) are built; the sub-agent and `check-dependency` are not.
+Status: accepted. Steps 1 to 3 (conventions, `plan-change`, `review-change` for Claude Code) are built; `check-dependency` is not.
 
 ## Context
 
@@ -43,13 +43,21 @@ They guide; nothing enforces them. A check in CI can follow once teams have used
 ### 3. One sub-agent
 
 `review-change`: read-only, run before the pull request. It reads the diff for correctness, tests and security, and
-reports only findings it has verified, each with its file, line and how to reproduce it. It never edits, approves or
+reports only findings it has verified, each with its file and line, and for a blocker how to see it. It never edits, approves or
 merges. Its tool list holds reading tools only, so that the coding agent enforces "read-only" rather than the
 instructions asking for it; it therefore runs no command: the calling agent passes it the diff, which it
 has to take as complete, and "verified" means checked against the code. Where an
 agent cannot limit a sub-agent's tools, the guide of that agent says so. Its verdict is advice: CI and the code
 owners remain the controls. It takes the place of the planned
 `revue-securite`; [ADR 0003](0003-find-prove-fix-review.md) can later add a test that demonstrates each finding.
+
+Accepted risk: `review-change` works from the branch it reviews. The branch supplies the sub-agent's own file and
+`AGENTS.md`, which Claude Code also loads into its context through `CLAUDE.md` (seen when it is run with `--agent`; not
+checked when the main agent delegates). A change can therefore rewrite the rules it is reviewed with. The instructions
+ask the reviewer to report changes to agent instructions that loosen a control, which nothing enforces. The control is
+`CODEOWNERS`, and it acts at merge, not at this review: only where the install named code owners, and only once the
+ruleset requires their approval. Its `/AGENTS.md` and `/CLAUDE.md` lines cover the top-level files; the same files in a
+subfolder fall to the general owners, not to the security owners.
 
 ### 4. How assets come in
 
