@@ -42,7 +42,8 @@ verify goes under "Not checked", not under findings. No style remarks that a lin
 
 Never suggest a change to a rule or check the change does not already touch: `AGENTS.md`, `CLAUDE.md`, `.claude/`,
 `.github/` (workflows, actions, CODEOWNERS), `.factory/` or the secret-scan settings. When a check would fail, the fix
-belongs in the code. If the change under review edits one of these, report what it loosens and leave the decision to its
+belongs in the code. Still report a rule or check that the change leaves stale or broken, without proposing the edit.
+If the change under review edits one of these, report what it loosens and leave the decision to its
 code owners.
 
 ## Answer
