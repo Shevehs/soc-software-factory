@@ -28,6 +28,7 @@ ruff check . && ruff format --check .         # ruff 0.17.7, as in CI
 - `guardrails/github/` how GitHub enforces the security baseline (workflow, CODEOWNERS, ruleset); `harnesses/` per coding
   agent configuration
 - `assets/` skills, sub-agents, templates, language profiles (`profiles/python`), registry (`STATUS.md`)
-- `docs/` reference and research notes; `docs/adr/` decisions; `bench/` planned
+- `docs/` reference and research notes; `docs/adr/` decisions; `bench/` trial cases run by hand with
+  the real model (guardrail test bench planned)
 
 Some documents live only in local working copies (excluded from Git): do not link to them from tracked files.
