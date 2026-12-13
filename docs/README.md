@@ -13,4 +13,4 @@
 | [research/agentic-sdlc-practices.md](research/agentic-sdlc-practices.md) | What Anthropic, Netflix, Uber and others do, and the directions for us |
 | [research/outils-agents-artefacts-soc.md](research/outils-agents-artefacts-soc.md) | Published agent tools for SOC artefacts |
 
-The research notes are dated: check them again before drawing a decision from them. Most are in French.
+The research notes are dated: check them again before drawing a decision from them. Some are in French.

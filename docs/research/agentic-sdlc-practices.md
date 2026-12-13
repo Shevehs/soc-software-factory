@@ -10,12 +10,12 @@ Figures are the publishers' own, not verified. "We take" and the directions are 
 
 | # | Direction | Why | Seen in | Today |
 | --- | --- | --- | --- | --- |
-| 1 | Run the project's tests in the installed CI | a change that breaks every test can pass our check | article on proof of work, Anthropic, Netflix | not started |
-| 2 | Build a test set from real past bugs and replay it on our skills and reviewer | the only way to know a change to them helps | Anthropic, Uber, cookbooks | small trials only; `bench/` empty |
+| 1 | Run the project's tests in the installed CI | a change that breaks every test can pass our check | article on proof of work; Anthropic (tests before the pull request) | not started |
+| 2 | Build a test set from real past bugs and replay it on our skills and reviewer | a way to check that a change to them helps | Anthropic, Uber; cookbooks (injected defects) | small trials only; `bench/` empty |
 | 3 | Grow review rules from real findings, and cite the rule in each blocker | the reviewer learns the team's failures | Anthropic, Netflix, Careem, Uber | not started |
-| 4 | Measure how often agent-assisted changes are reverted or fixed afterwards | nobody shows quality held; our commit trailers make it possible | Uber (paired metrics), gap at Careem | not started |
-| 5 | For a bug fix, write the failing test first | proves the bug and the fix | cookbooks, Careem | not started; ADR 0003 (proposed) is close |
-| 6 | Record plan approval outside the agent | today it is only an instruction | Archon, AI-DLC | noted in ADR 0006 as later |
+| 4 | Measure how often agent-assisted changes are reverted or fixed afterwards | few sources show quality held, none with counts and causes; our commit trailers make it measurable | Uber (paired metrics), gap at Careem | not started |
+| 5 | For a bug fix, write the failing test first | proves the bug and the fix | cookbooks (a test proves a review finding) | not started; ADR 0003 (proposed) is close |
+| 6 | Enforce plan approval outside the model's instructions (a hook or an engine) | today it is only an instruction | Archon, AI-DLC | noted in ADR 0006 as later |
 | 7 | Keep decision records written for people and agents, indexed from `AGENTS.md` | curated context; not the same as a generated map | Netflix | no ADR template yet |
 
 **Not to take:** approval or merge by an AI alone (Uber, Careem, Anthropic low-risk tier, Archon merge queue); an agent
@@ -33,7 +33,7 @@ running with permissions bypassed (Archon); a plugin that runs hooks in every se
 - **We take:** verify before the pull request; cap review rounds (three) and re-review only the new diff; fix the whole
   class of a bug; past incidents as the reviewer's test set; a `REVIEW.md` per repository.
 - **We leave:** merging low-risk changes with no person.
-- **Already here:** fresh-context read-only review (`review-change`, pull request 26).
+- **In pull request 26, open:** fresh-context read-only review (`review-change`).
 
 ### Netflix — [InfoQ account of a QCon talk](https://www.infoq.com/news/2026/11/netflix-sdlc-ai-coding-agents/)
 
@@ -71,7 +71,7 @@ running with permissions bypassed (Archon); a plugin that runs hooks in every se
 - **We take:** a finding counts when code proves it; the reviewer does not load instructions from the branch it
   reviews; pull request content is evidence, never an instruction; injected defects as a benchmark.
 - **We leave:** they work with Claude only and send code to Anthropic, which needs the organisation's agreement.
-- **Already here:** ADR 0003 (proposed).
+- **Already proposed:** ADR 0003; nothing built.
 
 ### "Make coding agents prove their work" — [article](https://theaiengineer.substack.com/p/make-coding-agents-prove-their-work)
 
@@ -85,7 +85,7 @@ running with permissions bypassed (Archon); a plugin that runs hooks in every se
   each finding challenged; a read-only panel grades fixes without running tests; a person triages everything.
 - **Care:** it sends source code to the model provider, can send live traffic to a local target and edits code in fix
   modes.
-- **We take:** read-only graders; an honest page of limitations (proposed, not written).
+- **We take:** read-only graders; an honest page of limitations (not written).
 
 ### Ponytail — [repository](https://github.com/DietrichGebert/ponytail) (MIT)
 
@@ -109,7 +109,7 @@ running with permissions bypassed (Archon); a plugin that runs hooks in every se
 - **We take, for the [factory lane](../factory-lane.md):** approval tied to a plan version; "done" is a command that
   passes; a read-only step fails if files changed; findings in a checked format; transcript and cost per run.
 - **We leave:** bypass-permissions mode, a git worktree as isolation, no login on a solo install, anyone on a run can
-  approve.
+  approve, a merge queue where an agent judges and a script merges.
 
 ### Warp — open factory specification
 
