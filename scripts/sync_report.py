@@ -209,6 +209,18 @@ def check_files(factory, clone, lock, commit, repo, target, log):
             log("files: %s: %s" % factory.guard_missing_message())
             return "step"
 
+    settings = factory.CLAUDE_SETTINGS
+    # an untouched file is left to `update`, advised below
+    if (
+        settings in locked
+        and settings in shipped
+        and factory.file_digest(clone / settings) != locked[settings]
+    ):
+        gaps = factory.settings_gaps(clone, shipped[factory.CLAUDE_SETTINGS])
+        if gaps:
+            log("files: %s: %s" % factory.settings_gaps_message(gaps))
+            return "step"
+
     # an older workflow with optional trailers no longer compares as such with the shipped one
     relaxed = documented and 'require: "false"' in (clone / workflow).read_text("utf-8", "replace")
     if relaxed or (

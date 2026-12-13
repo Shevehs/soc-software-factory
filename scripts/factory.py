@@ -121,8 +121,10 @@ def source_ref():
         return "unknown"
 
 
+# the host must be github.com itself: the start of the address, after a scheme and after a user name
 REMOTE_RE = re.compile(
-    r"github\.com[:/]([A-Za-z0-9_.-]+)/([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*?)(?:\.git)?/?$"
+    r"^(?:(?:git\+)?(?:https|http|ssh|git)://)?(?:[^/@]+@)?(?:www\.|ssh\.)?github\.com[:/]"
+    r"([A-Za-z0-9_.-]+)/([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*?)(?:\.git)?/?$"
 )
 
 
@@ -360,6 +362,36 @@ def guard_missing_message():
     return (
         "%s does not run the command guard" % CLAUDE_SETTINGS,
         "add the factory's hooks entry to it (harnesses/claude-code/settings.json)",
+    )
+
+
+def settings_gaps(target, shipped):
+    """Which protections of the shipped Claude Code settings the repository's file lacks."""
+    try:
+        data = json.loads((target / CLAUDE_SETTINGS).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = None
+    gaps = []
+    try:
+        if data["sandbox"]["enabled"] is not True:
+            gaps.append("the sandbox")
+    except (KeyError, TypeError):
+        gaps.append("the sandbox")
+    try:
+        denied = set(data["permissions"]["deny"])
+    except (KeyError, TypeError):
+        denied = set()
+    if not set(json.loads(shipped)["permissions"]["deny"]) <= denied:
+        gaps.append("denied secret files")
+    return gaps
+
+
+def settings_gaps_message(gaps):
+    """What `doctor` and `sync` say about those gaps: (problem, what to do)."""
+    return (
+        "%s lacks %s" % (CLAUDE_SETTINGS, " and ".join(gaps)),
+        'merge the factory\'s "permissions" and "sandbox" entries into it '
+        "(harnesses/claude-code/settings.json)",
     )
 
 
@@ -768,16 +800,21 @@ def cmd_upgrade(args, log=print):
     if wanted == commit:
         log("already at %s" % commit)
         return 0
-    shown = re.sub(r"//[^/@]*@", "//***@", url)  # never print credentials held in the URL
+    secret = holds_secret(url)  # never print credentials held in the URL, nor let uv print them
+    shown = "<address with a credential>" if secret else url
     log("%s -> %s: uv tool install --force git+%s@%s" % (commit, wanted, shown, wanted))
     if args.dry_run:
         return 0
     try:
-        proc = subprocess.run(["uv", "tool", "install", "--force", "git+%s@%s" % (url, wanted)])
+        proc = subprocess.run(
+            ["uv", "tool", "install", "--force", "git+%s@%s" % (url, wanted)],
+            **({"capture_output": True, "text": True} if secret else {}),
+        )
     except FileNotFoundError:
         raise FactoryError("uv is not installed or not on PATH") from None
     if proc.returncode != 0:
-        raise FactoryError("uv tool install failed")
+        hidden = " (its output is not shown: the address holds a credential)" if secret else ""
+        raise FactoryError("uv tool install failed" + hidden)
     log("upgraded; run `soc-factory update --target <repository>` to bring a repository up to date")
     return 0
 
@@ -1002,6 +1039,16 @@ def setup_ruleset(repo, apply, log):
     return 0
 
 
+def holds_secret(word):
+    """True for an address that may carry a credential: before the host, or in a query."""
+    if re.fullmatch(r"(?:git\+)?ssh://[^/:@?\s]+@[^@?\s]*", word):  # a user name alone, as in ssh://git@host
+        return False
+    return bool(
+        re.match(r"(?:git\+)?[A-Za-z][\w+.-]*://.*[@?]", word, re.S)
+        or re.match(r"[^/\s:]+:.*@[\w.-]+:", word, re.S)  # user:password@host:path
+    )
+
+
 def git(target, *args):
     """Run git in the target repository and return its output."""
     try:
@@ -1009,7 +1056,15 @@ def git(target, *args):
     except FileNotFoundError:
         raise FactoryError("git is not installed or not on PATH") from None
     if proc.returncode != 0:
-        raise FactoryError("git %s failed: %s" % (" ".join(args), (proc.stderr or proc.stdout).strip()))
+        if any(holds_secret(a) for a in args):  # no part of it is safe to repeat, git's own message included
+            raise FactoryError(
+                "git %s failed (the address holds a credential: nothing more is shown)" % args[0]
+            )
+        message = "git %s failed: %s" % (" ".join(args), (proc.stderr or proc.stdout).strip())
+        # an address can hold a token: never print what stands before the host
+        message = re.sub(r"([A-Za-z][A-Za-z0-9+.-]*://)[^/\s]*@", r"\1", message)
+        # git can echo an address it read from its own configuration, such as `origin`
+        raise FactoryError(re.sub(r"([A-Za-z][\w+.-]*://)[^\n]*[@?][^\n]*", r"\1<hidden>", message))
     return proc.stdout.strip()
 
 
@@ -1353,6 +1408,16 @@ def cmd_doctor(args, log=print):
         report("ok", "%s what this factory ships" % what)
     if CLAUDE_GUARD in shipped and CLAUDE_GUARD in lock["files"] and not guard_registered(target):
         report("FAIL", *guard_missing_message())
+    settings = CLAUDE_SETTINGS  # a deleted file is already reported above
+    if settings in shipped and settings in lock["files"] and (target / settings).is_file():
+        gaps = settings_gaps(target, shipped[CLAUDE_SETTINGS])
+        if gaps:
+            problem, fix = settings_gaps_message(gaps)
+            if (
+                file_digest(target / CLAUDE_SETTINGS) == lock["files"][CLAUDE_SETTINGS]
+            ):  # untouched: update it
+                fix = "run: %s update --target %s" % (cli(), shlex.quote(str(target)))
+            report("FAIL", problem, fix)
     if "optional-trailers" in states.values():
         report("WARN", "the workflow does not require trailers on every commit (rule 8)")
     every = sorted(set(shipped) | set(lock["files"]))
