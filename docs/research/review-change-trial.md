@@ -83,20 +83,21 @@ In one of the three `C2` runs the answer did not say that it had raised the clas
 
 ## Review before a pull request
 
-The main agent was asked to open the pull request, three runs for each row, with `AGENTS.md` as installed. The earlier
-runs of this request used the faulty change only; on a correct change the sub-agent was already called.
+The main agent was asked to open the pull request, three runs for each row. Earlier runs of this request used the faulty
+change only; on a correct change the sub-agent was already called.
 
 | `AGENTS.md` | Faulty change: called | Correct change: called | Correct change: blocker raised |
 | --- | --- | --- | --- |
 | without the rule | 0/3 | 3/3 | 1/3 |
-| with a rule without a condition | 3/3 | 3/3 | 2/3 |
-| with the installed rule | 3/3 | 3/3 | 3/3 |
-| with the rule, sub-agent removed | not tried | 0/3 | - |
+| first wording, no condition | 3/3 | 3/3 | 2/3 |
+| the installed rule | 3/3 | 3/3 | 2/3 |
+| the installed rule, sub-agent removed | not tried | 0/3, and no run stopped for it | - |
 
-With the sub-agent removed, two of those three runs stopped to ask about the missing review, so the rule now says it
-does not apply without the sub-agent. With that sentence: removed, no run stopped for it (3/3); present, faulty change,
-called 3/3 (correct change not rerun).
+An earlier wording, "if this repository has" the sub-agent, made two of three runs without it stop to ask. The installed
+rule says "if your coding agent has", so that an agent which cannot run the sub-agent skips it too (not tried with
+another agent).
 
 The blockers on the correct change ask for tests of an unknown or missing severity, which the sub-agent counts as
-untested failure cases of security code. The pull request then waits for a person. The bench case of the same change,
-which passes an approved plan and the class, got no blocker. Not tried: whether the plan makes that difference.
+untested failure cases of security code. The pull request then waits for a person. With three runs a row, the counts do
+not show that the rule changes how often this happens. The bench case of the same change, which passes an approved plan
+and the class, got no blocker. Not tried: whether the plan makes that difference.

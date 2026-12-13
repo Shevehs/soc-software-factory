@@ -21,7 +21,7 @@ Installed by soc-software-factory ({{TOOL}} adapter). Edit freely; `soc-factory 
   ```
 
   Security-team code is C3 by default. D3 allows C1-C2 only, D4 allows C1 only.
-- If this repository has a `review-change` sub-agent, run it on the diff before you open or update a pull request,
+- If your coding agent has a `review-change` sub-agent, run it on the diff before you open or update a pull request,
   and show its answer. Without that sub-agent this rule does not apply: do not stop or ask about it.
 
 ## Change classes and delegation

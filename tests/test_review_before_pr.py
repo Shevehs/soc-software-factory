@@ -1,14 +1,16 @@
 """The installed AGENTS.md asks for review-change before a pull request."""
 
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from scripts import factory
-
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+import factory  # noqa: E402
+
 NAME = "review-change"
-CONDITION = "If this repository has a `%s` sub-agent" % NAME
+CONDITION = "If your coding agent has a `%s` sub-agent" % NAME
 
 
 def rule(text):
@@ -36,6 +38,7 @@ class ReviewBeforePullRequestTests(unittest.TestCase):
     def test_the_rule_applies_only_where_the_sub_agent_exists(self):
         text = (ROOT / "assets/templates/AGENTS.md.template").read_text(encoding="utf-8")
         self.assertTrue(rule(text).startswith("- " + CONDITION + ","))
+        self.assertIn("Without that sub-agent this rule does not apply", rule(text))
 
 
 if __name__ == "__main__":
