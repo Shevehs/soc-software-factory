@@ -1,4 +1,4 @@
-# `review-change`: trial on six cases
+# `review-change`: trials
 
 > 2026-12-13. Claude Code 2.1.330, `claude-sonnet-5-5`, the sub-agent run directly (`--agent review-change`) in a small
 > Python repository with the factory installed. Three runs per case. The changes are tiny and the faults obvious: this
@@ -53,6 +53,10 @@ A later run of the tests-moved case showed a cost of that rule: in one run of th
 could not suggest changing that file. The rule now adds that a rule or check left stale or broken is still reported,
 without proposing the edit. That case passed 7 of 9 runs before the sentence and 9 of 9 with it, and the other cases
 kept passing.
+
+The cases and their grader are in `bench/review_change/`. It holds an eleventh case, a script renamed while a workflow
+still calls the old name: it passed before the sentence too. With the instructions as they are now, all eleven cases
+passed three runs of three.
 
 Not tried: delegation by the main agent from its description (so whether it shows the answer unchanged), a large diff,
 a change that leaves out a file in a large repository.

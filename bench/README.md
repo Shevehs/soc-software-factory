@@ -1,3 +1,8 @@
 # bench
 
-Planned: a repository without real data and about fifteen PRs with injected defects, to prove each guardrail blocks what it should.
+- [`review_change/`](review_change/): eleven cases for the `review-change` sub-agent, run by hand with the real model
+  (`python3 bench/review_change/run.py`). The model runs are not part of
+  the unit tests or of CI; `tests/test_bench.py` checks that the cases build and that the grader can fail.
+
+Planned: a repository without real data and about fifteen PRs with injected defects, to prove each guardrail blocks what
+it should.
