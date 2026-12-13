@@ -78,6 +78,8 @@ class FactoryTests(unittest.TestCase):
             {
                 "AGENTS.md",
                 "CLAUDE.md",
+                ".claude/hooks/guard.py",
+                ".claude/settings.json",
                 ".claude/skills/factory/SKILL.md",
                 ".github/pull_request_template.md",
                 ".github/workflows/guardrails.yml",

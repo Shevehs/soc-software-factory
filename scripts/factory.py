@@ -38,6 +38,8 @@ PACKAGED = (HERE / "data" / "VERSION").is_file()  # installed as `soc-factory`, 
 ROOT = HERE / "data" if PACKAGED else HERE.parent
 LOCK_PATH = ".factory/lock.json"
 WORKFLOW_PATH = ".github/workflows/guardrails.yml"
+CLAUDE_SETTINGS = ".claude/settings.json"
+CLAUDE_GUARD = ".claude/hooks/guard.py"
 LOCK_SCHEMA = 1  # raise when a lock file can no longer be understood by older commands
 VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)(-dev)?$")
 TOOLS = ("claude-code", "codex", "copilot", "genie-code")
@@ -293,6 +295,7 @@ def render(params):
         files.update(profile_files(params))
     if tool == "claude-code":
         files["CLAUDE.md"] = "@AGENTS.md\n"
+        files.update(claude_files(params))
     elif tool == "copilot":
         files[".github/copilot-instructions.md"] = "Read and follow AGENTS.md at the repository root.\n"
     if tool in SKILL_DIRS:  # Genie Code does not load skills from a repository
@@ -325,6 +328,39 @@ def render(params):
     if params.get("codeowners_org") or params.get("codeowner"):
         files[".github/CODEOWNERS"] = codeowners_text(params, tool)
     return files
+
+
+def claude_files(params):
+    """The Claude Code settings of the repository and the command guard they register."""
+    settings = json.loads(read_source("harnesses/claude-code/settings.json"))
+    if params.get("profile") == "python":
+        settings["sandbox"]["network"]["allowedDomains"] += ["pypi.org", "files.pythonhosted.org"]
+    return {
+        CLAUDE_SETTINGS: json.dumps(settings, indent=2) + "\n",
+        CLAUDE_GUARD: read_source("harnesses/claude-code/guard.py"),
+    }
+
+
+def guard_registered(target):
+    """True when the repository's Claude Code settings run the command guard before Bash."""
+    try:
+        data = json.loads((target / CLAUDE_SETTINGS).read_text(encoding="utf-8"))
+        return any(
+            # no matcher and "*" both mean every tool
+            {"Bash", "*", ""} & set((entry.get("matcher") or "").split("|"))
+            and any(CLAUDE_GUARD in h.get("command", "") for h in entry["hooks"])
+            for entry in data["hooks"]["PreToolUse"]
+        )
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return False
+
+
+def guard_missing_message():
+    """What `doctor` and `sync` say when the settings do not run the guard: (problem, what to do)."""
+    return (
+        "%s does not run the command guard" % CLAUDE_SETTINGS,
+        "add the factory's hooks entry to it (harnesses/claude-code/settings.json)",
+    )
 
 
 def vendor_files(params):
@@ -373,8 +409,8 @@ def codeowners_text(params, tool):
 
 
 def is_check_file(rel):
-    """True for the installed files that decide what the CI checks: the workflow and the copied checks."""
-    return rel == WORKFLOW_PATH or rel.startswith((".github/factory/", VENDOR_SCRIPTS + "/"))
+    """True for the installed files that are controls: the workflow, the copied checks, the command guard."""
+    return rel in (WORKFLOW_PATH, CLAUDE_GUARD) or rel.startswith((".github/factory/", VENDOR_SCRIPTS + "/"))
 
 
 def significant_lines(text):
@@ -1313,7 +1349,10 @@ def cmd_doctor(args, log=print):
             % (cli(), shlex.quote(str(target))),
         )
     elif states:
-        report("ok", "workflow and checks match what this factory ships")
+        what = "command guard matches" if set(states) == {CLAUDE_GUARD} else "workflow and checks match"
+        report("ok", "%s what this factory ships" % what)
+    if CLAUDE_GUARD in shipped and CLAUDE_GUARD in lock["files"] and not guard_registered(target):
+        report("FAIL", *guard_missing_message())
     if "optional-trailers" in states.values():
         report("WARN", "the workflow does not require trailers on every commit (rule 8)")
     every = sorted(set(shipped) | set(lock["files"]))

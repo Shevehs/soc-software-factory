@@ -26,7 +26,7 @@ ruff check . && ruff format --check .         # ruff 0.17.7, as in CI
 - `scripts/` guardrail checks and the installer; `tests/` their tests
 - `.github/actions/` composite actions called by code repositories; `.github/workflows/ci.yml` this repository's CI
 - `guardrails/github/` how GitHub enforces the security baseline (workflow, CODEOWNERS, ruleset); `harnesses/` per coding
-  agent configuration (planned)
+  agent configuration
 - `assets/` skills, sub-agents, templates, language profiles (`profiles/python`), registry (`STATUS.md`)
 - `docs/` reference and research notes; `docs/adr/` decisions; `bench/` planned
 

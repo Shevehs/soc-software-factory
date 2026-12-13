@@ -1,3 +1,41 @@
 # harnesses/claude-code
 
-Planned: managed settings (sandbox, command approval, restricted network, secret reads denied) and the test-protection hook. Socle rules 1 and 5.
+`soc-factory init --harness claude-code` installs two files. With `--codeowner` or `--with-codeowners`, the security owners own them (`/.claude/`).
+A repository that already has a `settings.json` keeps it: merge the `hooks` entry from `settings.json.factory-new`,
+or the guard does not run.
+
+| File | What it does |
+| --- | --- |
+| `.claude/settings.json` | sandbox on; secret files denied; "bypass permissions" mode disabled; editing `.github/`, `.factory/` or `.claude/` asks first |
+| `.claude/hooks/guard.py` | refuses force pushes, pushes to `main` or `master`, `gh pr merge` and `gh pr review --approve` |
+
+Sources: [settings.json](settings.json), [guard.py](guard.py). The Python profile adds `pypi.org` and
+`files.pythonhosted.org` to the allowed domains.
+
+Tried on macOS with Claude Code 2.1.330: reading `.env` was refused to the file tool, `cat` and a Python script, an
+unlisted host and a write outside the folder were blocked, the guard refused a force push and `gh pr merge`, and edits
+under `.github/`, `.factory/` and `.claude/` asked first. Not tried: Linux, WSL2, `git push` over SSH, `docker`.
+
+## What this does not guarantee
+
+- **A developer can loosen the repository file** with their own local settings. Only managed settings are enforced.
+- **The sandbox covers shell commands only** (`Bash`, `PowerShell`, `Monitor`). File reads by Claude's own tools rely
+  on the deny rules. Where the [sandbox](https://code.claude.com/docs/en/sandboxing) cannot start, commands run without
+  it; a blocked command can be retried outside it with an approval, which auto mode may give by itself.
+- **`gh`, `docker` and `git push`, `fetch`, `pull` run outside the sandbox**, with no file or network limit; repository
+  git hooks started by those commands do too. `docker` gives wide access to the machine. According to the settings
+  reference, a line that chains one of them with another command stays in the sandbox.
+- **The guard reads the text of a `Bash` command.** A script, an alias, a variable, `eval` or `xargs` can get around
+  it; `gh api` is not looked at. It judges a push on the branch the line switches to, even if that switch fails. It lets
+  the command through if it fails, or if `python3` is missing. The GitHub ruleset is what blocks a merge.
+- Test files are protected by CODEOWNERS and CI, not by a hook.
+
+## For an organisation
+
+[managed-settings.json](managed-settings.json) holds the same sandbox and permission settings, for an administrator
+to deploy (macOS: `/Library/Application Support/ClaudeCode/`, Linux and WSL: `/etc/claude-code/`, Windows:
+`C:\Program Files\ClaudeCode\`). Developers then cannot switch the sandbox off or remove a deny rule. They can still
+add to the lists: commands excluded from the sandbox, allowed domains, writable paths
+([how to lock those](https://code.claude.com/docs/en/sandbox-admin-config)). It does not install the guard. For a stricter
+policy, see `sandbox.failIfUnavailable` (refuse to start without a sandbox) and `sandbox.allowUnsandboxedCommands`
+(set to `false`: no retry outside it) in the [settings reference](https://code.claude.com/docs/en/settings-reference).
