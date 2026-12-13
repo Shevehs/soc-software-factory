@@ -161,7 +161,8 @@ def check_files(factory, clone, lock, commit, repo, target, log):
 
     # as `doctor` does: a lock claiming "no CI" must not hide the guardrail files from the comparison
     guards = (factory.WORKFLOW_PATH, ".github/factory")
-    listed = any(factory.is_check_file(r) for r in lock["files"])  # a real --no-ci install lists none
+    # a real --no-ci install lists none
+    listed = any(factory.is_check_file(r) and r.startswith(".github/") for r in lock["files"])
     if params.get("no_ci") and (listed or any(os.path.lexists(clone / n) for n in guards)):
         log(
             "files: %s says no CI, but guardrail files are listed or present: review the lock file"
@@ -202,6 +203,11 @@ def check_files(factory, clone, lock, commit, repo, target, log):
         log("files: checks were edited: %s" % ", ".join(factory.clean(r) for r in edited))
         log("       undo the edit, or delete the file and run %s --restore, in a pull request" % update)
         return "step"
+
+    if factory.CLAUDE_GUARD in locked and factory.CLAUDE_GUARD in shipped:
+        if not factory.guard_registered(clone):
+            log("files: %s: %s" % factory.guard_missing_message())
+            return "step"
 
     # an older workflow with optional trailers no longer compares as such with the shipped one
     relaxed = documented and 'require: "false"' in (clone / workflow).read_text("utf-8", "replace")

@@ -96,6 +96,7 @@ It adds these files:
 | `AGENTS.md` | the rules for coding agents; complete its `TODO` sections |
 | the `factory` skill | lets your agent check and update the guardrails (`.claude/`, `.agents/` or `.github/skills/`; not for [Genie Code](harnesses/genie-code/README.md)) |
 | `CLAUDE.md` or `.github/copilot-instructions.md` | for Claude Code or Copilot: points to `AGENTS.md` |
+| `.claude/settings.json`, `.claude/hooks/guard.py` | for Claude Code: [sandbox, denied secrets and a command guard](harnesses/claude-code/README.md) |
 | `.factory/lock.json` | what was installed, used by `update` and `doctor` |
 
 A language profile (`--profile python`) adds its own configuration, such as `ruff.toml` and `Makefile`.

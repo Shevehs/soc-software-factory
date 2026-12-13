@@ -1,0 +1,54 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(.env)",
+      "Read(.env.local)",
+      "Read(.env.*.local)",
+      "Read(.env.production)",
+      "Read(*.pem)",
+      "Read(*.key)",
+      "Read(~/.ssh/**)",
+      "Read(~/.aws/**)",
+      "Read(~/.azure/**)",
+      "Read(~/.config/gcloud/**)",
+      "Read(~/.databrickscfg)",
+      "Read(~/.netrc)"
+    ],
+    "ask": [
+      "Edit(.github/**)",
+      "Edit(.factory/**)",
+      "Edit(.claude/**)"
+    ],
+    "disableBypassPermissionsMode": "disable"
+  },
+  "sandbox": {
+    "enabled": true,
+    "excludedCommands": [
+      "gh *",
+      "docker *",
+      "git push *",
+      "git fetch *",
+      "git pull *"
+    ],
+    "network": {
+      "allowedDomains": [
+        "github.com",
+        "api.github.com"
+      ]
+    }
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$CLAUDE_PROJECT_DIR/.claude/hooks/guard.py\"; [ ! -f \"$f\" ] || python3 -I \"$f\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

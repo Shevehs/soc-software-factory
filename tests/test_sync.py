@@ -54,6 +54,7 @@ class SyncCase(unittest.TestCase):
     """A factory history (first, second), a remote repository installed at `first` and its clone."""
 
     INSTALL = ("--vendor", "--codeowner", "@alice")
+    HARNESS = "codex"
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -79,7 +80,9 @@ class SyncCase(unittest.TestCase):
         self.repo = self.tmp / "code"
         self.git(self.tmp, "init", "-q", str(self.repo))
         with mock.patch.object(factory, "source_ref", return_value=self.first):
-            rc = factory.main(["install", "--harness", "codex", "--target", str(self.repo), *self.INSTALL])
+            rc = factory.main(
+                ["install", "--harness", self.HARNESS, "--target", str(self.repo), *self.INSTALL]
+            )
         self.assertEqual(rc, 0)
         self.git(self.repo, "remote", "add", "origin", URL)
         self.push("install")
@@ -188,6 +191,27 @@ class NextStepTests(SyncCase):
 
     def test_8_nothing_differs(self):
         self.expect(0, "nothing to do")
+
+
+class ClaudeCodeTests(SyncCase):
+    HARNESS = "claude-code"
+
+    def test_a_missing_guard_entry_is_a_step(self):
+        self.expect(0, "nothing to do")
+        path = self.repo / factory.CLAUDE_SETTINGS
+        data = json.loads(path.read_text())
+        del data["hooks"]
+        path.write_text(json.dumps(data))
+        self.push("no hook")
+        self.expect(1, "does not run the command guard", "add the factory's hooks entry")
+
+
+class ClaudeCodeWithoutCiTests(SyncCase):
+    HARNESS = "claude-code"
+    INSTALL = ("--codeowner", "@alice", "--no-ci")
+
+    def test_the_guard_is_not_a_ci_file(self):
+        self.assertNotIn("says no CI", self.sync()[1])
 
 
 class MisreportTests(SyncCase):
