@@ -69,4 +69,5 @@ A correct change whose test misses the boundary, three runs each. On a C3 change
 A first wording, "security code" without saying what it is, left the `C1` runs at 0/3. A first version of the
 description told the main agent to ask for the class when none was set: it then did not call `review-change` at all
 (0/3). Told to call it anyway, it did (3/3). With a `Change-Class` trailer on the commit it passed that class (3/3).
+The earlier cases all passed with these lines.
 
