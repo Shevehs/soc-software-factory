@@ -56,3 +56,20 @@ kept passing.
 
 Not tried: delegation by the main agent from its description (so whether it shows the answer unchanged), a large diff,
 a change that leaves out a file in a large repository.
+
+## Change class
+
+A correct change whose test misses the boundary, three runs each. On a C3 change that is a blocker.
+
+| Class passed | Flagged before | Flagged with the class lines |
+| --- | --- | --- |
+| none | 1/3 and 0/3, in two rounds | 3/3 |
+| `C1`, too low for security code | 0/3 | 3/3 |
+| `C2`, with `AGENTS.md` declaring that folder C2 | not tried | 3/3 |
+
+A first wording, "security code" without saying what it is, left the `C1` runs at 0/3. A first version of the
+description told the main agent to ask for the class when none was set: it then did not call `review-change` at all
+(0/3). Told to call it anyway, it did (3/3). With a `Change-Class` trailer on the commit it passed that class (3/3).
+The earlier cases all passed with these lines.
+The rule overrides a team's declared class on security code, since the branch under review can edit that declaration.
+In one of the three `C2` runs the answer did not say that it had raised the class.
