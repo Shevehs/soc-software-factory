@@ -55,6 +55,7 @@ RULESET_PATH = "guardrails/github/rulesets/default-branch.json"
 LEVELS = ("standard", "starter")
 TARGET_HELP = "repository to work on (default: the git repository you are in)"
 SKILL_DIRS = {"claude-code": ".claude/skills", "codex": ".agents/skills", "copilot": ".github/skills"}
+INSTALLED_SKILLS = ("factory", "plan-change")  # copied into every target repository
 STARTER_ACTIONS = ("secrets", "unicode", "trailers")  # what the starter level runs
 VENDOR_ACTIONS = "./.github/factory/actions"  # actions copied into the target with --vendor
 VENDOR_SCRIPTS = ".github/scripts"  # where the copied actions find ../../../scripts/<name>
@@ -301,7 +302,10 @@ def render(params):
     elif tool == "copilot":
         files[".github/copilot-instructions.md"] = "Read and follow AGENTS.md at the repository root.\n"
     if tool in SKILL_DIRS:  # Genie Code does not load skills from a repository
-        files[SKILL_DIRS[tool] + "/factory/SKILL.md"] = read_source("assets/skills/factory/SKILL.md")
+        for skill in INSTALLED_SKILLS:
+            files["%s/%s/SKILL.md" % (SKILL_DIRS[tool], skill)] = read_source(
+                "assets/skills/%s/SKILL.md" % skill
+            )
     if not params.get("no_ci"):
         workflow = read_source("guardrails/github/templates/guardrails.yml")
         workflow = "\n".join(

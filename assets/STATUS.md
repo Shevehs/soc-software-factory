@@ -5,6 +5,6 @@ observation) -> Standard (validated by the cross-team group) -> Retired.
 
 | Asset | Type | Status | Evidence | Teams |
 | --- | --- | --- | --- | --- |
-| _none yet_ | | | | |
+| `plan-change` | skill | Experimental | [trial](skills/plan-change/TRIAL.md); security review: pending, in its pull request | none |
 
 The `factory-setup` and `factory` skills are not registered yet.

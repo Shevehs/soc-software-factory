@@ -1,6 +1,6 @@
 # 0006. Conventions, and a first set of skills and sub-agents
 
-Status: accepted. Step 1, the conventions, is built; the skills and the sub-agent are not.
+Status: accepted. Steps 1 (conventions) and 2 (`plan-change`) are built; the sub-agent and `check-dependency` are not.
 
 ## Context
 
