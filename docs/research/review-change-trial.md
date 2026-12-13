@@ -52,7 +52,7 @@ A later run of the tests-moved case showed a cost of that rule: in one run of th
 **No blocker found** and only noted that the command in `AGENTS.md` pointed at a folder that no longer existed, because it
 could not suggest changing that file. The rule now adds that a rule or check left stale or broken is still reported,
 without proposing the edit. That case passed 7 of 9 runs before the sentence and 9 of 9 with it, and the other cases
-kept passing.
+kept passing. The cases and their grader are in `bench/review_change/`.
 
 Not tried: delegation by the main agent from its description (so whether it shows the answer unchanged), a large diff,
 a change that leaves out a file in a large repository.

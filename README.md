@@ -9,8 +9,8 @@ The factory is made for security teams, not for software development in general:
 the shared definitions an agent needs to do this work (data sources, fields, vocabulary, detection conventions),
 reviewed like code and installed with the guardrails. **Planned: not designed or built yet.**
 
-**Status: early (v0.1.0-dev).** The CI guardrails, the `soc-factory` installer, a Python profile, three skills and one review sub-agent exist.
-The skill library, further sub-agents, per-agent settings and the test bench are planned and their folders are placeholders.
+**Status: early (v0.1.0-dev).** The CI guardrails, the `soc-factory` installer, a Python profile, three skills, one review sub-agent and its trial cases exist.
+The skill library, further sub-agents, per-agent settings and the guardrail test bench are planned.
 
 ## Contents
 
