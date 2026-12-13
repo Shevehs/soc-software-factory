@@ -176,7 +176,11 @@ def check_files(factory, clone, lock, commit, repo, target, log):
         log("files: unresolved conflicts, merge each by hand then delete it: %s" % names)
         return "step"
     # every locked file, as `doctor` does: a changed parameter must not hide one that is gone
-    deleted = [r for r in sorted(locked) if not (clone / r).is_file()]
+    deleted = [
+        r
+        for r in sorted(locked)  # a retired asset that is gone is only forgotten by `update`
+        if not (clone / r).is_file() and (r in shipped or not factory.is_asset(r))
+    ]
     if deleted:
         log("files: deleted since install: %s" % ", ".join(factory.clean(r) for r in deleted))
         if all(r in shipped for r in deleted):
@@ -230,6 +234,7 @@ def check_files(factory, clone, lock, commit, repo, target, log):
         log("warning: the workflow does not require trailers on every commit (rule 8)")
     lines = []
     factory.sync(clone, shipped, locked, True, lines.append)
+    factory.retire(clone, shipped, dict(locked), True, lines.append)  # what `update` would remove
     changes = [line for line in lines if not line.startswith("ok ")]
     if not changes:
         log("files: up to date on the default branch")

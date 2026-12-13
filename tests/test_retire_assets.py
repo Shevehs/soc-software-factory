@@ -126,3 +126,16 @@ class OptOutTests(HarnessCase):
         target = self.repo()
         rc, out = run_factory("update", "--target", str(target), "--without", "no-such-asset")
         self.assertEqual(rc, 1, out)
+
+    def test_a_mistyped_list_in_the_lock_file_is_refused(self):
+        for value in ("review-change", 5, [1]):
+            target = self.repo()
+            lock_path = target / ".factory/lock.json"
+            lock = json.loads(lock_path.read_text())
+            lock["params"]["without"] = value
+            lock_path.write_text(json.dumps(lock))
+            for extra in ((), ("--without", "plan-change")):
+                rc, out = run_factory("update", "--target", str(target), *extra)
+                self.assertEqual(rc, 1, out)
+                self.assertIn("must be a list of names", out)
+            self.assertEqual(json.loads(lock_path.read_text())["params"]["without"], value)

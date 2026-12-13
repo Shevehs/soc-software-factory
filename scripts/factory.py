@@ -164,9 +164,7 @@ def default_factory_repo():
 
 
 def validate(params):
-    without = params.get("without") or []
-    if not isinstance(without, list) or not all(isinstance(name, str) for name in without):
-        raise FactoryError("`without` in the lock file must be a list of names")
+    check_without_type(params.get("without") or [])
     if params["tool"] not in TOOLS:
         raise FactoryError("unknown tool %r (choose from %s)" % (params["tool"], ", ".join(TOOLS)))
     if params.get("level", "standard") not in LEVELS:
@@ -305,6 +303,11 @@ def check_without(names):
             "--without %s: not a skill or sub-agent of the factory (choose from %s)"
             % (clean(", ".join(unknown)), ", ".join(asset_names()))
         )
+
+
+def check_without_type(names):
+    if not isinstance(names, (list, tuple)) or not all(isinstance(name, str) for name in names):
+        raise FactoryError("`without` in the lock file must be a list of names")
 
 
 def is_asset(rel):
@@ -793,6 +796,7 @@ def params_from_args(args, log=print):
 def without_params(names, before=()):
     """The `without` parameter: the names opted out before and now; absent when there are none."""
     check_without(names or [])
+    check_without_type(before)  # before merging: a string would be read letter by letter
     every = sorted(set(before) | set(names or []))
     return {"without": every} if every else {}
 
