@@ -73,4 +73,3 @@ description told the main agent to ask for the class when none was set: it then 
 The earlier cases all passed with these lines.
 The rule overrides a team's declared class on security code, since the branch under review can edit that declaration.
 In one of the three `C2` runs the answer did not say that it had raised the class.
-
