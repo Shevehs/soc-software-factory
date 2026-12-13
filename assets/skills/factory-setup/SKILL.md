@@ -18,7 +18,7 @@ Rules:
 
 Ask, in one message, for what you cannot infer:
 - the target repository path (a git repository; may be empty);
-- the coding agent harness: `claude-code`, `codex` or `copilot`;
+- the coding agent harness: `claude-code`, `codex`, `copilot` or `genie-code`;
 - a language profile: `python` or none; for a new repository also a package name (`--scaffold`);
 - the GitHub repository (`OWNER/NAME`) and the code owner (`@user`, or `@org/team`);
 - how the CI reaches the factory: copy it into the repository (the default, the simplest) or pin a commit of this
@@ -36,8 +36,9 @@ Show the list of files it would create. Ask whether to continue.
 
 ## 3. Install and commit
 
-Run the same command without `--dry-run` and with `--commit --assisted <harness>/D2` (the commit trailer records
-that an agent made it, with change class C3). If the exit code is 2, files already existed:
+Run the same command without `--dry-run` and with `--commit --assisted <your agent>/D2` (the commit trailer records
+that an agent made it, with change class C3; `<your agent>` is you, which may differ from the target harness).
+If the exit code is 2, files already existed:
 explain that the new versions are in `<file>.factory-new` and must be merged by hand. In that case nothing was
 committed and no branch exists: after the merge, delete each `.factory-new` file, run
 `python3 scripts/factory.py update --target "<path>" --keep <file>` for each file merged (not the workflow or a copied
@@ -45,13 +46,13 @@ check: take the factory's version of those), commit yourself, then go on with
 step 4. First note the base branch
 (`git -C "<path>" branch --show-current`); `<base>` in step 4 is that branch. In a repository with no commit, create it:
 `git -C "<path>" symbolic-ref HEAD refs/heads/main`, then
-`git -C "<path>" commit --allow-empty -m "chore: initial commit" -m "Factory-Assisted: <harness>/D2
+`git -C "<path>" commit --allow-empty -m "chore: initial commit" -m "Factory-Assisted: <your agent>/D2
 Change-Class: C3"`.
 
 ```bash
 git -C "<path>" checkout -b chore/install-factory
 git -C "<path>" add <the installed and merged files> .factory/lock.json
-git -C "<path>" commit -m "chore: install factory guardrails" -m "Factory-Assisted: <harness>/D2
+git -C "<path>" commit -m "chore: install factory guardrails" -m "Factory-Assisted: <your agent>/D2
 Change-Class: C3"
 ```
 

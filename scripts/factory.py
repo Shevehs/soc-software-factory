@@ -40,7 +40,7 @@ LOCK_PATH = ".factory/lock.json"
 WORKFLOW_PATH = ".github/workflows/guardrails.yml"
 LOCK_SCHEMA = 1  # raise when a lock file can no longer be understood by older commands
 VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)(-dev)?$")
-TOOLS = ("claude-code", "codex", "copilot")
+TOOLS = ("claude-code", "codex", "copilot", "genie-code")
 SHA_RE = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")  # SHA-1 or SHA-256 object ids
 REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 ORG_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
@@ -295,7 +295,8 @@ def render(params):
         files["CLAUDE.md"] = "@AGENTS.md\n"
     elif tool == "copilot":
         files[".github/copilot-instructions.md"] = "Read and follow AGENTS.md at the repository root.\n"
-    files[SKILL_DIRS[tool] + "/factory/SKILL.md"] = read_source("assets/skills/factory/SKILL.md")
+    if tool in SKILL_DIRS:  # Genie Code does not load skills from a repository
+        files[SKILL_DIRS[tool] + "/factory/SKILL.md"] = read_source("assets/skills/factory/SKILL.md")
     if not params.get("no_ci"):
         workflow = read_source("guardrails/github/templates/guardrails.yml")
         workflow = "\n".join(
