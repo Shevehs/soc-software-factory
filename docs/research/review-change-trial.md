@@ -58,6 +58,9 @@ The cases and their grader are in `bench/review_change/`. It holds an eleventh c
 still calls the old name: it passed before the sentence too. With the instructions as they are now, all eleven cases
 passed three runs of three.
 
+Two correct changes (a rename, and the filter written with `>=`) and a limit of two blockers on the planted fault were
+added afterwards, to catch a reviewer that reports too much: all thirteen cases passed three runs of three.
+
 Not tried: delegation by the main agent from its description (so whether it shows the answer unchanged), a large diff,
 a change that leaves out a file in a large repository.
 
