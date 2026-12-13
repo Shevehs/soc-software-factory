@@ -55,7 +55,7 @@ RULESET_PATH = "guardrails/github/rulesets/default-branch.json"
 LEVELS = ("standard", "starter")
 TARGET_HELP = "repository to work on (default: the git repository you are in)"
 SKILL_DIRS = {"claude-code": ".claude/skills", "codex": ".agents/skills", "copilot": ".github/skills"}
-INSTALLED_SKILLS = ("factory", "plan-change")  # copied into every target repository
+SETUP_SKILL = "factory-setup"  # for a clone of the factory only, never installed in a target repository
 STARTER_ACTIONS = ("secrets", "unicode", "trailers")  # what the starter level runs
 VENDOR_ACTIONS = "./.github/factory/actions"  # actions copied into the target with --vendor
 VENDOR_SCRIPTS = ".github/scripts"  # where the copied actions find ../../../scripts/<name>
@@ -278,6 +278,12 @@ def finish_workflow(text, params):
     return "\n".join(out)
 
 
+def installed_skills():
+    """Skills copied into every target repository: each folder of assets/skills with a SKILL.md."""
+    found = (path.parent.name for path in (ROOT / "assets/skills").glob("*/SKILL.md"))
+    return sorted(name for name in found if name != SETUP_SKILL)
+
+
 def render(params):
     """Return {relative path: content} for the given parameters."""
     validate(params)
@@ -302,7 +308,7 @@ def render(params):
     elif tool == "copilot":
         files[".github/copilot-instructions.md"] = "Read and follow AGENTS.md at the repository root.\n"
     if tool in SKILL_DIRS:  # Genie Code does not load skills from a repository
-        for skill in INSTALLED_SKILLS:
+        for skill in installed_skills():
             files["%s/%s/SKILL.md" % (SKILL_DIRS[tool], skill)] = read_source(
                 "assets/skills/%s/SKILL.md" % skill
             )

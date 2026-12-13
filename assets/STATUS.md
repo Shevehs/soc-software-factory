@@ -5,6 +5,8 @@ observation) -> Standard (validated by the cross-team group) -> Retired.
 
 | Asset | Type | Status | Evidence | Teams |
 | --- | --- | --- | --- | --- |
+| `factory` | skill | Experimental | trial and security review: pending | none |
 | `plan-change` | skill | Experimental | [trial](skills/plan-change/TRIAL.md); security review: pending, in its pull request | none |
 
-The `factory-setup` and `factory` skills are not registered yet.
+Every skill the installer ships must have a row here: a test fails without it. `factory-setup`, used only in a clone
+of this repository, is not registered yet.
