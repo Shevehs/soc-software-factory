@@ -19,7 +19,7 @@ started with the count of blockers.
 ## Answer length
 
 A first version of the instructions asked for a list of findings. The short format (a count, one table row per blocker,
-at most three suggestions) keeps the same faults and is shorter. Words per answer, mean of three runs:
+at most three suggestions) keeps the same faults and is shorter. Words per answer, mean of three runs, measured before the wording on rules and checks:
 
 | Case | Before | Short format |
 | --- | --- | --- |
