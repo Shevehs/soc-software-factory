@@ -10,6 +10,7 @@
 | [research/codebase-map-test.md](research/codebase-map-test.md) | Measured: does a codebase map help an agent plan a change (not the two tried, on six repositories) |
 | [research/irritants-frameworks.md](research/irritants-frameworks.md) | Pain points of existing frameworks, behind the design choices |
 | [research/open-factory-spec.md](research/open-factory-spec.md) | Comparison with Warp's open factory specification (second-hand reading, to verify) |
+| [research/agentic-sdlc-practices.md](research/agentic-sdlc-practices.md) | What Anthropic, Netflix, Uber and others do, and the directions for us |
 | [research/outils-agents-artefacts-soc.md](research/outils-agents-artefacts-soc.md) | Published agent tools for SOC artefacts |
 
 The research notes are dated: check them again before drawing a decision from them. Most are in French.
