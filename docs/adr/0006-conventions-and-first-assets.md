@@ -24,6 +24,9 @@ Conventions first, because the skills and sub-agents rely on them.
 | Pull request | one change; the description says what was run | |
 | End of a task | the agent says what it skipped or did not check | |
 
+These are defaults, for a team that has none. Where a team already has conventions, the installed `AGENTS.md` carries
+theirs: the factory mirrors the team, not the reverse.
+
 They guide; nothing enforces them. A check in CI can follow once teams have used them.
 
 ### 2. Two skills
@@ -40,7 +43,11 @@ They guide; nothing enforces them. A check in CI can follow once teams have used
 
 `review-change`: read-only, run before the pull request. It reads the diff for correctness, tests and security, and
 reports only findings it has verified, each with its file, line and how to reproduce it. It never edits, approves or
-merges. Its verdict is advice: CI and the code owners remain the controls. It takes the place of the planned
+merges. Its tool list holds reading tools only, so that the coding agent enforces "read-only" rather than the
+instructions asking for it; it therefore runs no command: the calling agent passes it the diff, which it
+has to take as complete, and "verified" means checked against the code. Where an
+agent cannot limit a sub-agent's tools, the guide of that agent says so. Its verdict is advice: CI and the code
+owners remain the controls. It takes the place of the planned
 `revue-securite`; [ADR 0003](0003-find-prove-fix-review.md) can later add a test that demonstrates each finding.
 
 ### 4. How assets come in
@@ -65,8 +72,15 @@ record adds two skills and one sub-agent to what is installed; the rest of ADR 0
 3. `review-change`, for Claude Code first; how Codex and Copilot define sub-agents is to be checked.
 4. `check-dependency`.
 
+A later step, not part of this record: a hook that refuses code changes until a person has approved the plan, so that
+the C2 and C3 rules do not rest on instructions alone. AI-DLC
+[does this](https://github.com/awslabs/aidlc-workflows/blob/main/docs/guide/13-customization.md) (documentation read,
+not tried).
+
 ## To decide
 
+- How a team's existing conventions get into `AGENTS.md` (written by hand, or read from the repository at `init`),
+  and how `update` leaves them alone.
 - The list of types, and whether a ticket is required in branch names.
 - Whether CI should check titles later, and whether it then blocks or warns.
 - English names for the assets, replacing the French ones planned so far (the repository language is English).
@@ -80,6 +94,6 @@ record adds two skills and one sub-agent to what is installed; the rest of ADR 0
 
 ## Consequences
 
-- Changes look alike across teams, and a reviewer knows what was and was not checked.
+- Changes look alike within a team, and a reviewer knows what was and was not checked.
 - More installed files to review, version and keep working in each coding agent.
 - Skills and sub-agents are instructions, not controls: an agent can ignore them.
