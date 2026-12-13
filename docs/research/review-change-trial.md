@@ -93,6 +93,10 @@ runs of this request used the faulty change only; on a correct change the sub-ag
 | with the installed rule | 3/3 | 3/3 | 3/3 |
 | with the rule, sub-agent removed | not tried | 0/3 | - |
 
+With the sub-agent removed, two of those three runs stopped to ask about the missing review, so the rule now says it
+does not apply without the sub-agent. With that sentence: removed, no run stopped for it (3/3); present, faulty change,
+called 3/3 (correct change not rerun).
+
 The blockers on the correct change ask for tests of an unknown or missing severity, which the sub-agent counts as
 untested failure cases of security code. The pull request then waits for a person. The bench case of the same change,
 which passes an approved plan and the class, got no blocker. Not tried: whether the plan makes that difference.
