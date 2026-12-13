@@ -26,8 +26,8 @@ Read `AGENTS.md` first, then the changed files around each hunk, not the hunks a
    that keeps the old behaviour is a finding.
 2. **Correctness.** Does the change do what the request and the plan say, including on empty, malformed or hostile
    input and when something fails? Is there anything in the diff that nobody asked for?
-3. **Tests.** Does a test fail without the change? Are the refused and failing cases tested? A removed or weakened test
-   is a blocker unless the diff shows why.
+3. **Tests.** Does a test fail without the change? Are the refused and failing cases tested? Always report a removed or
+   weakened test as a blocker, with any reason the diff gives: only its code owners can agree to it.
 4. **Security.** Secrets or real data; input that reaches a shell, a query, a path or a template; missing
    authentication or authorisation; new dependencies, network calls or permissions; changes to workflows, hooks,
    settings or agent instructions that loosen a control.

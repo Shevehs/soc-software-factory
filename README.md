@@ -96,6 +96,7 @@ It adds these files:
 | `AGENTS.md` | the rules for coding agents; complete its `TODO` sections |
 | the `factory` skill | lets your agent check and update the guardrails (`.claude/`, `.agents/` or `.github/skills/`; not for [Genie Code](harnesses/genie-code/README.md)) |
 | the `plan-change` skill | your agent says the change class, gives a plan (and test cases for C3) and, for C2 and C3, waits for your yes; an instruction, not a lock (same folders) |
+| `.claude/agents/review-change.md` | for Claude Code: a read-only review of a change before its pull request; advice, not an approval |
 | `CLAUDE.md` or `.github/copilot-instructions.md` | for Claude Code or Copilot: points to `AGENTS.md` |
 | `.claude/settings.json`, `.claude/hooks/guard.py` | for Claude Code: [sandbox, denied secrets and a command guard](harnesses/claude-code/README.md) |
 | `.factory/lock.json` | what was installed, used by `update` and `doctor` |

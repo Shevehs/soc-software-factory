@@ -16,4 +16,4 @@
 In all 18 runs the sub-agent had only `Read`, `Grep` and `Glob`, and the repository was left unchanged.
 
 Not tried: delegation by the main agent from its description, a large diff, a change that leaves out a file in a large
-repository, where plans often missed files when codebase maps were tested.
+repository.

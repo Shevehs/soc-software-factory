@@ -28,7 +28,7 @@ def header(path):
     block = re.match(r"---\n(.*?)\n---\n", path.read_text(encoding="utf-8"), re.S)
     if not block:
         return {}
-    return dict(line.split(": ", 1) for line in block.group(1).split("\n") if ": " in line)
+    return dict((line.split(":", 1) + [""])[:2] for line in block.group(1).split("\n"))
 
 
 class InstalledSubAgentTests(HarnessCase):
@@ -63,7 +63,9 @@ class SubAgentSourceTests(unittest.TestCase):
     def test_4_each_sub_agent_names_itself_and_lists_its_tools(self):
         for path in source_agents():
             fields = header(path)
-            self.assertEqual(fields.get("name"), path.stem, path.name)
+            # other keys can widen what a sub-agent does (memory turns on writing, hooks run commands)
+            self.assertLessEqual(set(fields), {"name", "description", "tools", "model"}, path.name)
+            self.assertEqual(fields.get("name", "").strip(), path.stem, path.name)
             self.assertTrue(fields.get("description", "").strip(), path.name)
             # without a tools line, Claude Code gives a sub-agent every tool
             self.assertTrue(fields.get("tools", "").strip(), path.name)
