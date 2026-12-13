@@ -84,6 +84,21 @@ Choose the flag before the real run: it cannot be added by running `init` again.
 `--push` needs a remote named `origin`. In a repository that was empty, push the default branch first (`--push` does it
 for you). The command prints the next steps.
 
+It adds these files:
+
+| Files | What they are for |
+| --- | --- |
+| `.github/workflows/guardrails.yml` | the check that runs on every pull request (not with `--no-ci`) |
+| `.github/factory/actions/`, `.github/scripts/` | the code of each check, copied into your repository (not with `--pinned-actions`, `--sha` or `--no-ci`) |
+| `.github/CODEOWNERS` | who must approve which files (with `--codeowner` or `--with-codeowners`) |
+| `.github/pull_request_template.md` | the description and checklist of a pull request |
+| `AGENTS.md` | the rules for coding agents; complete its `TODO` sections |
+| the `factory` skill | lets your agent check and update the guardrails (`.claude/`, `.agents/` or `.github/skills/`) |
+| `CLAUDE.md` or `.github/copilot-instructions.md` | for Claude Code or Copilot: points to `AGENTS.md` |
+| `.factory/lock.json` | what was installed, used by `update` and `doctor` |
+
+A language profile (`--profile python`) adds its own configuration, such as `ruff.toml` and `Makefile`.
+
 Preview, then install:
 
 ```bash
@@ -104,6 +119,29 @@ Once the pull request is merged, create the ruleset:
 ```bash
 soc-factory github-setup --repo OWNER/REPO --apply
 ```
+
+The ruleset protects the default branch, with no exception for anyone:
+
+| Blocked | Unless |
+| --- | --- |
+| pushing directly to the branch | the change goes through a pull request |
+| merging with a failing or missing `guardrails` check | the check passes on an up-to-date branch |
+| merging your own work alone | someone other than the last pusher approves, including a code owner for files listed in `CODEOWNERS` |
+| merging after new commits | they are approved again |
+| merging with open review comments | the threads are resolved |
+| force-pushing or deleting the branch | never allowed |
+
+The `guardrails` check fails on:
+
+- a secret anywhere in the history of the branch;
+- invisible or bidirectional Unicode characters;
+- a commit with missing or invalid trailers (`Factory-Assisted`, plus `Change-Class` when an agent helped), or a
+  delegation level not allowed for its change class;
+- a change to existing tests or protected files that have no specific code owner;
+- lint or format errors, with the Python profile.
+
+`--level starter` runs the first three only. Dependency and code analysis are off by default: see
+[guardrails/github](guardrails/github/README.md).
 
 Without the ruleset the checks only report. GitHub does not enforce rulesets on a private repository of a free account.
 A single code owner cannot merge their own pull requests.
