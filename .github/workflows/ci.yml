@@ -51,6 +51,8 @@ jobs:
           # the built package ships the skills of the checkout, without the clone's own setup skill
           shipped="$(cd "$GITHUB_WORKSPACE/assets/skills" && ls */SKILL.md | cut -d/ -f1 | grep -vx factory-setup | sort)"
           test "$(ls target/.claude/skills)" = "$shipped"
+          agents="$(cd "$GITHUB_WORKSPACE/assets/agents" && ls *.md | grep -vx README.md | sort)"
+          test "$(ls target/.claude/agents)" = "$agents"
 
   # This repository applies its own guardrails (dogfooding).
   guardrails:
