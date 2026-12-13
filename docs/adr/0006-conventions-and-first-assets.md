@@ -55,8 +55,8 @@ owners remain the controls. It takes the place of the planned
 
 - One source per asset in `assets/`, a thin adapter per coding agent, installed by `init` and `update` like the other
   files. Genie Code does not load skills from a repository by default: it gets the conventions only.
-- Each enters [the registry](../../assets/STATUS.md) as Experimental, after a security review and a trial on 3 to 5
-  cases including a refusal (rule 7). The two existing skills are registered the same way.
+- Each enters [the registry](../../assets/STATUS.md) as Candidate and becomes Experimental after a security review
+  and a trial on 3 to 5 cases including a refusal (rule 7). The two existing skills are registered the same way.
 - Installed skills and sub-agents belong to the security owners in `CODEOWNERS`, like the other adapter files; a
   sub-agent kept outside those folders needs its own line.
 

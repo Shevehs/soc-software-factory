@@ -26,11 +26,11 @@ class FormatTests(unittest.TestCase):
         self.assertLessEqual(len(head["description"]), 1024)
         self.assertLessEqual(len(text.split("\n")), 80)
 
-    def test_8_the_registry_lists_it_as_experimental(self):
+    def test_8_the_registry_lists_it(self):
         rows = (factory.ROOT / "assets/STATUS.md").read_text().split("\n")
         row = [r for r in rows if re.match(r"\| `plan-change` \|", r)]
         self.assertEqual(len(row), 1)
-        self.assertIn("| Experimental |", row[0])
+        self.assertRegex(row[0], r"\| (Candidate|Experimental|Proven|Standard) \|")
 
 
 class InstallTests(HarnessCase):
