@@ -51,6 +51,14 @@ agent cannot limit a sub-agent's tools, the guide of that agent says so. Its ver
 owners remain the controls. It takes the place of the planned
 `revue-securite`; [ADR 0003](0003-find-prove-fix-review.md) can later add a test that demonstrates each finding.
 
+Accepted risk: `review-change` works from the branch it reviews. The branch supplies the sub-agent's own file and
+`AGENTS.md`, which Claude Code also loads into its context through `CLAUDE.md` (seen when it is run with `--agent`; not
+checked when the main agent delegates). A change can therefore rewrite the rules it is reviewed with. The instructions
+ask the reviewer to report changes to agent instructions that loosen a control, which nothing enforces. The control is
+`CODEOWNERS`, and it acts at merge, not at this review: only where the install named code owners, and only once the
+ruleset requires their approval. Its `/AGENTS.md` and `/CLAUDE.md` lines cover the top-level files; the same files in a
+subfolder fall to the general owners, not to the security owners.
+
 ### 4. How assets come in
 
 - One source per asset in `assets/`, a thin adapter per coding agent, installed by `init` and `update` like the other

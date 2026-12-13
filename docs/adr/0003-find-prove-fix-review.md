@@ -82,7 +82,8 @@ then fix it. It depends on the planned semantic layer.
 - How the judge isolates test runs on each operating system.
 - Where results go: a local report, or a comment on the pull request.
 - A budget per run.
-- How it relates to the planned `revue-securite` sub-agent, which publishes verified blockers only.
+- How it relates to the `review-change` sub-agent, which took the place of the planned `revue-securite`
+  ([ADR 0006](0006-conventions-and-first-assets.md)).
 
 ## Alternatives considered
 
