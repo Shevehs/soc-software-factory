@@ -77,6 +77,11 @@ shorter `PATH` than your terminal and not find it; the hook then blocks the comm
 
 ## Updating a repository
 
+`soc-factory sync` says which of the steps below comes next, and changes nothing (ADR 0005). It reads the files on the
+default branch of `origin`, in a temporary copy, and the ruleset through `gh`. Exit code 0: nothing to do; 1: a step is
+left; 2: something could not be checked. It needs a command installed from git to offer an upgrade;
+run from a clone, or installed from a folder or a wheel, it reports that step as not checked and never exits 0.
+
 After `soc-factory upgrade`, `soc-factory update` brings the target up to date, in a pull
 request (add `--sha <commit>` with `--pinned-actions`). It refuses a repository installed by a newer version unless
 you pass `--allow-downgrade`; until the first release all builds are `0.1.0-dev` and cannot be told apart this way.

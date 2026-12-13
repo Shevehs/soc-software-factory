@@ -8,6 +8,7 @@
     factory.py setup   --harness codex
     factory.py init    --target ../repo --harness codex [--commit|--push --assisted none]
     factory.py doctor  --target ../repo [--repo OWNER/NAME]
+    factory.py sync    --target ../repo
     factory.py github-setup --repo OWNER/NAME [--apply]
 
 Design: no telemetry, no hidden network access (docs/adr/0001). Files are copied or
@@ -1212,6 +1213,20 @@ def cmd_check(args, log=print):
     return local_checks().check_staged(args.target, FactoryError, log)
 
 
+def cmd_sync(args, log=print):
+    """Say the next step to bring a repository up to date; change nothing. Exit 0, 1 (a step) or 2."""
+    scripts = str(ROOT / "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    import sync_report
+
+    try:
+        return sync_report.report(sys.modules[__name__], args, log)
+    except FactoryError as exc:  # exit 1 means "a step is left": what cannot be read is 2
+        log("not checked: %s" % clean(exc))
+        return 2
+
+
 def cmd_hook(args, log=print):
     """Install or remove the optional git pre-commit hook of this clone."""
     if args.action == "uninstall":
@@ -1539,6 +1554,12 @@ def build_parser():
     )
     init.add_argument("--branch", default="chore/install-factory", help="branch name (default: %(default)s)")
     init.set_defaults(func=cmd_init)
+
+    sync_cmd = sub.add_parser(
+        "sync", help="say the next step to bring a repository up to date; changes nothing"
+    )
+    sync_cmd.add_argument("--target", help=TARGET_HELP)
+    sync_cmd.set_defaults(func=cmd_sync)
 
     check = sub.add_parser("check", help="run the fast checks on what is staged, before a commit")
     check.add_argument("--staged", action="store_true", help="secrets and invisible Unicode in the index")

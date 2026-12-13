@@ -20,6 +20,7 @@ The skill library, sub-agents, per-agent settings and the test bench are planned
   - [Step 1: install the files](#step-1-install-the-files)
   - [Step 2: setting merging rulesets](#step-2-setting-merging-rulesets)
   - [Check what is missing](#check-what-is-missing)
+  - [Keep it up to date](#keep-it-up-to-date)
 - [The socle: eight security rules](#the-socle-eight-security-rules)
 - [Development](#development)
 
@@ -157,6 +158,11 @@ after step 2, and again after an update.
 ```bash
 soc-factory doctor --repo OWNER/REPO
 ```
+
+### Keep it up to date
+
+`soc-factory sync`, run in the repository, says what the next step is: upgrade the command, update the files or set the
+ruleset. It changes nothing; run the command it gives, then `sync` again.
 
 ### Optional: check before committing
 
