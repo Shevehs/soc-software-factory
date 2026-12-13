@@ -43,7 +43,7 @@ They guide; nothing enforces them. A check in CI can follow once teams have used
 ### 3. One sub-agent
 
 `review-change`: read-only, run before the pull request. It reads the diff for correctness, tests and security, and
-reports only findings it has verified, each with its file, line and how to reproduce it. It never edits, approves or
+reports only findings it has verified, each with its file and line, and for a blocker how to see it. It never edits, approves or
 merges. Its tool list holds reading tools only, so that the coding agent enforces "read-only" rather than the
 instructions asking for it; it therefore runs no command: the calling agent passes it the diff, which it
 has to take as complete, and "verified" means checked against the code. Where an
