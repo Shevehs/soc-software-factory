@@ -56,8 +56,7 @@ Accepted risk: `review-change` works from the branch it reviews. The branch supp
 checked when the main agent delegates). A change can therefore rewrite the rules it is reviewed with. The instructions
 ask the reviewer to report changes to agent instructions that loosen a control, which nothing enforces. The control is
 `CODEOWNERS`, and it acts at merge, not at this review: only where the install named code owners, and only once the
-ruleset requires their approval. Its `/AGENTS.md` and `/CLAUDE.md` lines cover the top-level files; the same files in a
-subfolder fall to the general owners, not to the security owners.
+ruleset requires their approval. Its lines for those files name the security owners at any depth.
 
 ### 4. How assets come in
 
