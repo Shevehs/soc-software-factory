@@ -9,4 +9,4 @@ The ADR template and the `rediger-adr` skill are still to write.
 | [0002](0002-install-as-a-cli.md) | Install the factory as a command line tool | accepted |
 | [0003](0003-find-prove-fix-review.md) | Review team: find a bug, demonstrate it with a test, propose a fix | proposed |
 | [0004](0004-local-check-command.md) | A local command that runs the checks before the push | proposed |
-| [0005](0005-sync-command.md) | One command to bring a repository up to date | proposed |
+| [0005](0005-sync-command.md) | One command to bring a repository up to date | accepted |

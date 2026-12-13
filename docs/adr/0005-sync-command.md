@@ -1,6 +1,6 @@
 # 0005. One command to bring a repository up to date
 
-Status: proposed. Nothing described here is built.
+Status: accepted (2026-12-12). Built so far: the report of the next step; `sync` changes nothing yet.
 
 ## Context
 
@@ -95,5 +95,4 @@ The three commands stay, for scripts and troubleshooting.
 - The command has to replace itself and continue with the new version; this needs its own tests.
 - "Behind" is measured from the factory's default branch, so any merge there offers an upgrade. With releases, it
   should follow the latest release instead.
-- Keeping the repository's ruleset settings needs a merge that `github-setup --apply` does not do today.
 - Other repositories that install the factory are still updated one at a time.
