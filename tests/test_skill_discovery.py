@@ -1,4 +1,4 @@
-"""Which skills the installer ships: found from their folders, and each one listed in the registry."""
+"""Which skills the installer ships: found from their folders."""
 
 import os
 import shutil
@@ -33,12 +33,6 @@ class DiscoveryTests(unittest.TestCase):
             files = factory.render({"tool": "codex", "no_ci": True})
         self.assertIn(factory.SKILL_DIRS["codex"] + "/demo/SKILL.md", files)
         self.assertNotIn("draft-without-skill-file", " ".join(files))
-
-    def test_3_every_shipped_skill_is_in_the_registry(self):
-        rows = (factory.ROOT / "assets/STATUS.md").read_text().split("\n")
-        for skill in factory.installed_skills():
-            listed = [r for r in rows if r.startswith("| `%s` | skill |" % skill)]
-            self.assertEqual(len(listed), 1, "add %s to assets/STATUS.md" % skill)
 
 
 class SetupSkillTests(HarnessCase):

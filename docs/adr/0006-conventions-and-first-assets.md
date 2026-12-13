@@ -55,8 +55,9 @@ owners remain the controls. It takes the place of the planned
 
 - One source per asset in `assets/`, a thin adapter per coding agent, installed by `init` and `update` like the other
   files. Genie Code does not load skills from a repository by default: it gets the conventions only.
-- Each enters [the registry](../../assets/STATUS.md) as Experimental, after a security review and a trial on 3 to 5
-  cases including a refusal (rule 7). The two existing skills are registered the same way.
+- The factory's own assets are approved by the review of the pull request that adds or changes them (rule 7); they
+  carry no status. A trial is good practice (`plan-change` keeps its results beside it), not a gate.
+  [The registry](../../assets/STATUS.md) is for what comes from outside: third-party skills, sub-agents, MCP servers.
 - Installed skills and sub-agents belong to the security owners in `CODEOWNERS`, like the other adapter files; a
   sub-agent kept outside those folders needs its own line.
 
@@ -83,7 +84,7 @@ not tried).
 - Whether `init` should later read a team's existing conventions from the repository.
 - Whether CI should check titles later, and whether it then blocks or warns.
 - English names for the assets, replacing the French ones planned so far (the repository language is English).
-- Who does the security review of an asset, and where its trial cases come from.
+- Where the trial cases of an asset come from.
 
 ## Alternatives considered
 

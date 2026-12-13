@@ -2,8 +2,8 @@
 
 A toolbox for security teams that build assets with a coding agent at different levels of delegation:
 CI guardrails, per-tool configuration, skills, sub-agents and templates, plus (later) a governed
-software-factory lane. Nothing is imposed except the security baseline (the *socle*); every other asset
-earns its status through use by more than one team.
+software-factory lane. Nothing is imposed except the security baseline (the *socle*); assets brought in from
+outside earn their status through use by more than one team.
 
 The factory is made for security teams, not for software development in general: it will carry a **SOC semantic layer**,
 the shared definitions an agent needs to do this work (data sources, fields, vocabulary, detection conventions),
@@ -183,13 +183,14 @@ The only rules imposed on a team that uses a coding agent.
 5. The agent runs sandboxed, with command approval, restricted network access and secret reads denied (the
    delegation level from which this applies, D2 or D3, is still to be confirmed).
 6. No D3 or D4 work on C3 changes, without exception.
-7. Skills, sub-agents and MCP servers come from an approved registry, with pinned versions and a security review.
+7. Skills, sub-agents and MCP servers from outside come from an approved registry, with pinned versions and a security
+   review; the factory's own are reviewed in the pull request that changes them.
 8. Contributions produced with an agent at D2 and above carry a commit trailer (the installed workflow asks for
    one on every commit, `none` included).
 
 **Not all eight are enforced yet.** At the standard level with the ruleset applied, rules 2, 4, 6 and 8 are enforced
 on GitHub (6 and 8 on the trailers the author declares). Rule 3 only in part: dependency and SAST scans are off by
-default and the check before the commit is only an optional hook; rules 1, 5 and 7 are planned. Details: [docs/security-baseline.md](docs/security-baseline.md).
+default and the check before the commit is only an optional hook; rules 5 and 7 in part; rule 1 is planned. Details: [docs/security-baseline.md](docs/security-baseline.md).
 
 ## Development
 

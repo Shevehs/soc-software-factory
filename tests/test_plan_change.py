@@ -1,8 +1,7 @@
-"""The plan-change skill (ADR 0006, step 2): its format, its installation and its registration."""
+"""The plan-change skill (ADR 0006, step 2): its format and its installation."""
 
 import json
 import os
-import re
 import sys
 import unittest
 from pathlib import Path
@@ -25,12 +24,6 @@ class FormatTests(unittest.TestCase):
         self.assertEqual(head["name"], SOURCE.parent.name)
         self.assertLessEqual(len(head["description"]), 1024)
         self.assertLessEqual(len(text.split("\n")), 80)
-
-    def test_8_the_registry_lists_it_as_experimental(self):
-        rows = (factory.ROOT / "assets/STATUS.md").read_text().split("\n")
-        row = [r for r in rows if re.match(r"\| `plan-change` \|", r)]
-        self.assertEqual(len(row), 1)
-        self.assertIn("| Experimental |", row[0])
 
 
 class InstallTests(HarnessCase):
