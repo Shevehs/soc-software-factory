@@ -427,13 +427,13 @@ def codeowners_text(params, tool):
     those files are installed, so the rule 4 check finds a specific owner for each of them.
     """
     text = read_source("guardrails/github/codeowners/CODEOWNERS.template")
-    lines = [line for line in text.split("\n") if not line.startswith("/CLAUDE.md")]
+    lines = [line for line in text.split("\n") if not line.startswith(("/CLAUDE.md", "**/CLAUDE.md"))]
     guard = "@ORG/security-owners"
     extra = []
     if tool == "claude-code":
-        extra.extend([("/CLAUDE.md", guard), ("/.claude/", guard)])
+        extra.extend((path, guard) for path in ("/CLAUDE.md", "**/CLAUDE.md", "/.claude/", "**/.claude/"))
     elif tool == "codex":
-        extra.append(("/.agents/", guard))
+        extra.extend((path, guard) for path in ("/.agents/", "**/.agents/"))
     if params.get("profile"):
         extra.extend(("/" + name, guard) for name in PROFILES[params["profile"]]["protect"].split())
     for path, owner in extra:

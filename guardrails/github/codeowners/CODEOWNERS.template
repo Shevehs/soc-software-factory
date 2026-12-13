@@ -16,3 +16,7 @@ test_*.py               @ORG/test-owners
 /.gitleaksignore        @ORG/security-owners
 /AGENTS.md              @ORG/security-owners
 /CLAUDE.md              @ORG/security-owners
+
+# The same agent files in any folder: an agent reads them when it works there
+**/AGENTS.md            @ORG/security-owners
+**/CLAUDE.md            @ORG/security-owners
