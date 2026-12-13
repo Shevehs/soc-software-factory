@@ -65,7 +65,8 @@ default install copies the actions and scripts into the repository. When it is n
   which disables rule 4. A `PUT` through the API with `true` kept the value. Use
   `soc-factory github-setup --repo OWNER/REPO [--apply]`: it compares the repository's ruleset with
   `rulesets/default-branch.json` (name, target, enforcement, conditions, empty bypass list, every rule parameter)
-  and, with `--apply`, creates or fixes it through the API and reads it back.
+  and, with `--apply`, creates it, or adds to and tightens it, through the API and reads it back. The repository's own
+  settings are kept; bypass actors and excluded branches are removed.
 - The default test patterns of `protected-tests` are a heuristic (`--pattern` overrides them); a
   catch-all CODEOWNERS rule (`*`) deliberately does not count as ownership of a test.
 

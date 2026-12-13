@@ -117,8 +117,11 @@ Existing files are never overwritten. All options (other agents, code owners, st
 Once the pull request is merged, create the ruleset:
 
 ```bash
-soc-factory github-setup --repo OWNER/REPO --apply
+soc-factory github-setup --apply
 ```
+
+Run it in the repository: the name is read from `origin` (on github.com), or given with `--repo OWNER/REPO`. If a
+`factory-guardrails` ruleset already exists, your own settings in it are kept: see below.
 
 The ruleset protects the default branch, with no exception for anyone:
 

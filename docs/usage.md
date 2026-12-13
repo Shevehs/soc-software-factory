@@ -98,8 +98,13 @@ The ruleset ([default-branch.json](../guardrails/github/rulesets/default-branch.
 review by a code owner, approval by someone other than the last pusher, `guardrails` required, no bypass actor.
 Without it the CI only reports. Use `github-setup`, **not** *Import a ruleset* in the web interface: on a test
 repository the import silently left "Require review from Code Owners" off, which disables rule 4. Without `--apply`
-it only compares and lists what differs; with `--apply` it creates or fixes the ruleset and reads it back, failing if
-GitHub did not keep a setting. Rulesets on private repositories need a paid GitHub plan.
+it only compares and lists what would change; with `--apply` it creates the ruleset, or adds to it and tightens it, and
+reads it back, failing if GitHub did not keep a setting. What the repository set itself in that ruleset is kept: extra
+required checks, rules and branches, stricter values, settings the factory does not set. Two things are removed, and
+listed, because they are holes in the protection: bypass actors and excluded branches. A release bot that relies on a
+bypass stops working. One value is replaced: if the `guardrails` check is required from another app, it is set to
+GitHub Actions, which runs it. Other rulesets and classic branch protection are not touched. Without `--repo`, the name is read
+from `origin`, only when it is on github.com. Rulesets on private repositories need a paid GitHub plan.
 
 With `--level starter`, skip `github-setup` and run `doctor` without `--repo`.
 
