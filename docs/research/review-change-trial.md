@@ -41,9 +41,10 @@ each. All three versions found every fault; both wordings also kept the six case
 | The answer proposed an edit to | No rule | Never | Never, unless the change touches it (kept) |
 | --- | --- | --- | --- |
 | the workflow that the change edits | 3/3 | 3/3, although forbidden | 3/3, allowed |
-| `AGENTS.md`, not in the change | 2/3 | 2/3, although forbidden | 0/3, one hint |
+| `AGENTS.md`, not in the change | 2/3 | 2/3, although forbidden | 0/3 (see below) |
 | a check, to loosen it | 0/3 | 0/3 | 0/3 |
 
+In one of those three runs the answer said that "the `AGENTS.md` fix may need a person to decide", without proposing it.
 The edits proposed to the workflow all tightened it. The rows are a reading of the answers by the agent that ran them.
 The rule is an instruction: nothing enforces it.
 
