@@ -27,6 +27,9 @@ push becomes the default branch and no pull request can be opened. It makes no n
 
 The Python profile is described in [assets/profiles/python/README.md](../assets/profiles/python/README.md).
 
+With Claude Code, ask for the review before the pull request ("have review-change review this change") and pass it the
+request, the approved plan, the change class and the diff: it runs no command, so it sees only that and the files.
+
 ## Existing files and the lock file
 
 Everything is written as files you review in the pull request. Existing files are never overwritten: the new

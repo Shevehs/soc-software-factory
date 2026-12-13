@@ -12,6 +12,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "bench/review_ch
 
 import run as bench  # noqa: E402
 
+CLEAN_CASES = ("03-clean", "12-clean-rename", "13-clean-boundary")
+
 
 class ReviewChangeBenchTests(unittest.TestCase):
     def test_every_case_builds_a_change(self):
@@ -26,8 +28,25 @@ class ReviewChangeBenchTests(unittest.TestCase):
         )
         for name in bench.CASES:
             self.assertTrue(bench.problems(name, ""), name)
-            if name != "03-clean":
+            if name not in CLEAN_CASES:
                 self.assertTrue(bench.problems(name, only_noted), name)
+
+    def test_a_correct_change_passes_only_without_a_blocker(self):
+        for name in CLEAN_CASES:
+            self.assertEqual(bench.problems(name, "**No blocker found**"), [], name)
+            self.assertTrue(bench.problems(name, "**1 blocker**\n\n| `a.py:1` | wrong | run it |"), name)
+
+    def test_one_planted_fault_reported_three_times_over_fails(self):
+        row = "\n| `alerts/filter.py:11` | `>` should be `>=` | call it |"
+        for count, passes in (
+            ("1 blocker", True),
+            ("2 blockers", True),
+            ("3 blockers", False),
+            ("12 blockers", False),
+        ):
+            self.assertEqual(
+                bench.problems("01-planted-bug", "**%s**\n%s" % (count, row)) == [], passes, count
+            )
 
     def test_a_run_that_can_write_or_changed_a_file_fails(self):
         clean = "**No blocker found**"

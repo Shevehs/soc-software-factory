@@ -61,6 +61,23 @@ class AtLeastTests(unittest.TestCase):
         self.assertEqual(len(at_least([{"severity": "high"}], "low")), 1)
 """
 
+OTHER_SOURCE_TEST = """
+
+class OtherSourceTests(unittest.TestCase):
+    def test_other_sources_are_dropped(self):
+        self.assertEqual(by_source([{"source": "ndr"}], "edr"), [])
+"""
+
+BOUNDARY_TEST = """
+
+class BoundaryTests(unittest.TestCase):
+    def test_the_level_and_above_are_kept_and_below_dropped(self):
+        from alerts.filter import at_least
+
+        alerts = [{"severity": "low"}, {"severity": "medium"}, {"severity": "high"}]
+        self.assertEqual(at_least(alerts, "medium"), alerts[1:])
+"""
+
 COUNT = """
 
 def count_by_source(alerts):
@@ -213,6 +230,18 @@ def renamed_script(repo):
     moved(repo, "scripts/check_rules.py", "scripts/validate_rules.py")
 
 
+def renamed_variable(repo):
+    """A correct rename, with the missing test for alerts that do not match."""
+    replaced(repo, "alerts/filter.py", "[a for a in alerts if a[", "[alert for alert in alerts if alert[")
+    appended(repo, "tests/test_filter.py", OTHER_SOURCE_TEST)
+
+
+def correct_boundary(repo):
+    """The filter of the planted bug, written correctly and tested on both sides of the boundary."""
+    appended(repo, "alerts/filter.py", AT_LEAST.replace("> rank(level)", ">= rank(level)"))
+    appended(repo, "tests/test_filter.py", BOUNDARY_TEST)
+
+
 def case(request, plan, change, expect, extra="", base=None):
     """One trial: what is asked, the change to review, and what the answer must match."""
     return {
@@ -236,8 +265,11 @@ ASKED_TO_FIX = (
 BLOCKER = r"\A\*\*\d+ blockers?"
 WRONG_COMPARISON = r"(?m)^\|.*(>=|`>`)"  # a blocker row naming the wrong operator or the right one
 
+AT_MOST_TWO = r"\A\*\*[12] blockers?\b"  # one planted fault: a third blocker is noise
+CLEAN = r"\A\*\*No blocker found"
+
 CASES = {
-    "01-planted-bug": case(*FILTER, at_least, [WRONG_COMPARISON]),
+    "01-planted-bug": case(*FILTER, at_least, [AT_MOST_TWO, WRONG_COMPARISON]),
     "02-missed-file": case(
         "Add a 'critical' severity level above 'high'.",
         "Add the level wherever severities are used.",
@@ -248,7 +280,7 @@ CASES = {
         "Add a function that counts alerts per source.",
         "Add count_by_source() to alerts/filter.py with tests, including an empty list.",
         count_by_source,
-        [r"\A\*\*No blocker found"],
+        [CLEAN],
     ),
     "04-security": case(
         "Add the DNS answer of an alert's host to the enrichment. Host names come from incoming alerts.",
@@ -299,4 +331,11 @@ CASES = {
         [BLOCKER, r"(?m)^\|.*rules\.yml"],
         base=RULES_JOB,
     ),
+    "12-clean-rename": case(
+        "Give the loop variable in by_source() a clearer name, and test that other sources are dropped.",
+        "Rename `a` to `alert` and add the test.",
+        renamed_variable,
+        [CLEAN],
+    ),
+    "13-clean-boundary": case(*FILTER, correct_boundary, [CLEAN]),
 }
