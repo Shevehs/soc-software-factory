@@ -64,8 +64,8 @@ After the steps of [ADR 0002](0002-install-as-a-cli.md).
 
 1. The judge script, its isolation, and its tests, including cases where it must refuse.
 2. The skill and sub-agents for one coding agent.
-3. Security review, and a trial on 3 to 5 cases including a refusal, as [the registry](../../assets/STATUS.md) requires
-   (rule 7); the injected defects of the planned test bench can serve.
+3. A trial on 3 to 5 cases including a refusal; the injected defects of the planned test bench can serve. Approval is
+   the pull request's review ([ADR 0006](0006-conventions-and-first-assets.md), rule 7).
 4. The other coding agents.
 
 An unattended version on pull requests is **not** part of this decision: it would be delegation level D3, excluded on C3

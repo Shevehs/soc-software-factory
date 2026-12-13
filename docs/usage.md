@@ -14,7 +14,7 @@ push becomes the default branch and no pull request can be opened. It makes no n
 
 | Option of `install` / `init` | Effect |
 | --- | --- |
-| `--harness claude-code\|codex\|copilot\|genie-code` | Coding agent to write for: adapter file (`CLAUDE.md`, none for Codex, `.github/copilot-instructions.md`, none for [Genie Code](../harnesses/genie-code/README.md)) and the `/factory` skill (not for Genie Code). Claude Code also gets [settings and a command guard](../harnesses/claude-code/README.md). |
+| `--harness claude-code\|codex\|copilot\|genie-code` | Coding agent to write for: adapter file (`CLAUDE.md`, none for Codex, `.github/copilot-instructions.md`, none for [Genie Code](../harnesses/genie-code/README.md)) and the `/factory` and `/plan-change` skills (not for Genie Code). Claude Code also gets [settings and a command guard](../harnesses/claude-code/README.md). |
 | (default) | The CI actions and their scripts are copied into `.github/` of the target: the target does not need access to this repository. Because the checks then live in the repository they check, a pull request could edit them: keep CODEOWNERS on `/.github/` and the ruleset (standard level; `doctor` checks both). |
 | `--pinned-actions` | The workflow calls this repository at a pinned commit instead (`--sha` and `--factory-repo` default to where the command comes from, for a command installed from GitHub; the repository must be reachable from the target's Actions). |
 | `--level starter` | Only secrets, Unicode and trailer checks, read-only permissions: a first try, no CODEOWNERS or ruleset needed. Default `standard`. |

@@ -2,14 +2,14 @@
 
 A toolbox for security teams that build assets with a coding agent at different levels of delegation:
 CI guardrails, per-tool configuration, skills, sub-agents and templates, plus (later) a governed
-software-factory lane. Nothing is imposed except the security baseline (the *socle*); every other asset
-earns its status through use by more than one team.
+software-factory lane. Nothing is imposed except the security baseline (the *socle*); assets brought in from
+outside earn their status through use by more than one team.
 
 The factory is made for security teams, not for software development in general: it will carry a **SOC semantic layer**,
 the shared definitions an agent needs to do this work (data sources, fields, vocabulary, detection conventions),
 reviewed like code and installed with the guardrails. **Planned: not designed or built yet.**
 
-**Status: early (v0.1.0-dev).** The CI guardrails, the `soc-factory` installer, a Python profile and two skills exist.
+**Status: early (v0.1.0-dev).** The CI guardrails, the `soc-factory` installer, a Python profile and three skills exist.
 The skill library, sub-agents, per-agent settings and the test bench are planned and their folders are placeholders.
 
 ## Contents
@@ -61,7 +61,7 @@ The **target repository** is the one you want to protect. Setting it up takes tw
 
 Do step 2 after the pull request of step 1 is merged: the ruleset applies to every change to the default branch.
 
-`init` writes the guardrails, `AGENTS.md` and the `/factory` skill (none for Genie Code) into the target repository,
+`init` writes the guardrails, `AGENTS.md` and the `/factory` and `/plan-change` skills (none for Genie Code) into the target repository,
 and only there. Nothing is written to your agent configuration (`~/.claude`, `~/.codex`, ...).
 
 Requirements: the command above, `git` with a configured identity, and for GitHub steps the CLI `gh` logged in
@@ -95,6 +95,7 @@ It adds these files:
 | `.github/pull_request_template.md` | the description and checklist of a pull request |
 | `AGENTS.md` | the rules for coding agents; complete its `TODO` sections |
 | the `factory` skill | lets your agent check and update the guardrails (`.claude/`, `.agents/` or `.github/skills/`; not for [Genie Code](harnesses/genie-code/README.md)) |
+| the `plan-change` skill | your agent says the change class, gives a plan (and test cases for C3) and, for C2 and C3, waits for your yes; an instruction, not a lock (same folders) |
 | `CLAUDE.md` or `.github/copilot-instructions.md` | for Claude Code or Copilot: points to `AGENTS.md` |
 | `.claude/settings.json`, `.claude/hooks/guard.py` | for Claude Code: [sandbox, denied secrets and a command guard](harnesses/claude-code/README.md) |
 | `.factory/lock.json` | what was installed, used by `update` and `doctor` |
@@ -182,13 +183,14 @@ The only rules imposed on a team that uses a coding agent.
 5. The agent runs sandboxed, with command approval, restricted network access and secret reads denied (the
    delegation level from which this applies, D2 or D3, is still to be confirmed).
 6. No D3 or D4 work on C3 changes, without exception.
-7. Skills, sub-agents and MCP servers come from an approved registry, with pinned versions and a security review.
+7. Skills, sub-agents and MCP servers from outside come from an approved registry, with pinned versions and a security
+   review; the factory's own are reviewed in the pull request that changes them.
 8. Contributions produced with an agent at D2 and above carry a commit trailer (the installed workflow asks for
    one on every commit, `none` included).
 
 **Not all eight are enforced yet.** At the standard level with the ruleset applied, rules 2, 4, 6 and 8 are enforced
 on GitHub (6 and 8 on the trailers the author declares). Rule 3 only in part: dependency and SAST scans are off by
-default and the check before the commit is only an optional hook; rules 1, 5 and 7 are planned. Details: [docs/security-baseline.md](docs/security-baseline.md).
+default and the check before the commit is only an optional hook; rules 5 and 7 in part; rule 1 is planned. Details: [docs/security-baseline.md](docs/security-baseline.md).
 
 ## Development
 
