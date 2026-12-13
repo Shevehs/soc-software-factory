@@ -86,6 +86,11 @@ After `soc-factory upgrade`, `soc-factory update` brings the target up to date, 
 request (add `--sha <commit>` with `--pinned-actions`). It refuses a repository installed by a newer version unless
 you pass `--allow-downgrade`; until the first release all builds are `0.1.0-dev` and cannot be told apart this way.
 
+A skill or sub-agent that the factory no longer ships is removed by `update`, unless you edited it: an edited file is
+kept, reported, and yours from then on. `--without NAME` (at `init` or `update`, repeatable) opts out of one skill or
+sub-agent the same way, and is remembered; other files cannot be opted out. There is no option to opt back in yet:
+remove the name from `params.without` in `.factory/lock.json`, then run `update`.
+
 `update` keeps the options chosen at install. To change them (add a code owner, move from starter to standard),
 delete `.factory/lock.json`, run `soc-factory install` again with the new options, and merge any `.factory-new` file.
 

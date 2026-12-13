@@ -55,6 +55,7 @@ RULESET_PATH = "guardrails/github/rulesets/default-branch.json"
 LEVELS = ("standard", "starter")
 TARGET_HELP = "repository to work on (default: the git repository you are in)"
 SKILL_DIRS = {"claude-code": ".claude/skills", "codex": ".agents/skills", "copilot": ".github/skills"}
+WITHOUT_HELP = "do not install this skill or sub-agent, and remember it (repeatable)"
 SETUP_SKILL = "factory-setup"  # for a clone of the factory only, never installed in a target repository
 STARTER_ACTIONS = ("secrets", "unicode", "trailers")  # what the starter level runs
 VENDOR_ACTIONS = "./.github/factory/actions"  # actions copied into the target with --vendor
@@ -163,6 +164,9 @@ def default_factory_repo():
 
 
 def validate(params):
+    without = params.get("without") or []
+    if not isinstance(without, list) or not all(isinstance(name, str) for name in without):
+        raise FactoryError("`without` in the lock file must be a list of names")
     if params["tool"] not in TOOLS:
         raise FactoryError("unknown tool %r (choose from %s)" % (params["tool"], ", ".join(TOOLS)))
     if params.get("level", "standard") not in LEVELS:
@@ -289,10 +293,32 @@ def installed_agents():
     return sorted(path.name for path in (ROOT / "assets/agents").glob("*.md") if path.name != "README.md")
 
 
+def asset_names():
+    """What `--without` accepts: the skills and sub-agents the installer ships."""
+    return sorted(set(installed_skills()) | {name[: -len(".md")] for name in installed_agents()})
+
+
+def check_without(names):
+    unknown = sorted(set(names) - set(asset_names()))
+    if unknown:
+        raise FactoryError(
+            "--without %s: not a skill or sub-agent of the factory (choose from %s)"
+            % (clean(", ".join(unknown)), ", ".join(asset_names()))
+        )
+
+
+def is_asset(rel):
+    """A skill or a sub-agent: the only files `update` removes once they are no longer rendered."""
+    if rel.startswith(".claude/agents/"):
+        return rel.count("/") == 2 and rel.endswith(".md")
+    return rel.endswith("/SKILL.md") and any(rel.startswith(d + "/") for d in SKILL_DIRS.values())
+
+
 def render(params):
     """Return {relative path: content} for the given parameters."""
     validate(params)
     tool = params["tool"]
+    without = set(params.get("without") or [])
     if params.get("profile") == "python":
         commands = (
             "```bash\nmake check    # ruff lint, format check, unit tests\n"
@@ -311,11 +337,15 @@ def render(params):
         files["CLAUDE.md"] = "@AGENTS.md\n"
         files.update(claude_files(params))
         for name in installed_agents():
+            if name[: -len(".md")] in without:
+                continue
             files[".claude/agents/" + name] = read_source("assets/agents/" + name)
     elif tool == "copilot":
         files[".github/copilot-instructions.md"] = "Read and follow AGENTS.md at the repository root.\n"
     if tool in SKILL_DIRS:  # Genie Code does not load skills from a repository
         for skill in installed_skills():
+            if skill in without:
+                continue
             files["%s/%s/SKILL.md" % (SKILL_DIRS[tool], skill)] = read_source(
                 "assets/skills/%s/SKILL.md" % skill
             )
@@ -641,6 +671,39 @@ def sync(target, files, locked, dry_run, log, restore=False):
     return new_locked, conflicts
 
 
+def retire(target, files, locked, dry_run, log):
+    """Remove the skills and sub-agents that are no longer rendered, unless someone edited them.
+
+    Args:
+        target: target directory (Path).
+        files: {relative path: content} rendered now.
+        locked: {relative path: digest} of the lock file; retired assets are dropped from it.
+        dry_run: log only, delete nothing.
+        log: callable receiving one line per action.
+    """
+    for rel in sorted(locked):
+        if rel in files or not is_asset(rel):
+            continue
+        path = target / rel
+        if not os.path.lexists(path):
+            log("forget   %s (no longer installed, already deleted)" % clean(rel))
+        else:
+            try:
+                check_dest(target, rel)  # never delete through a link
+                untouched = file_digest(path) == locked[rel]
+            except (FactoryError, OSError):
+                untouched = False
+            if untouched:
+                log("remove   %s (no longer installed)" % clean(rel))
+                if not dry_run:
+                    path.unlink()
+                    with contextlib.suppress(OSError):  # the folder stays if it holds anything else
+                        path.parent.rmdir()
+            else:
+                log("kept     %s (edited: yours now; delete it if you do not want it)" % clean(rel))
+        del locked[rel]
+
+
 def checkout_warnings(params):
     """Warnings when the pinned SHA does not describe the checkout the files come from."""
     warnings = []
@@ -723,7 +786,15 @@ def params_from_args(args, log=print):
         "python_target": args.python_target,
         "vendor": vendor,
         "level": args.level,
+        **without_params(getattr(args, "without", None)),
     }
+
+
+def without_params(names, before=()):
+    """The `without` parameter: the names opted out before and now; absent when there are none."""
+    check_without(names or [])
+    every = sorted(set(before) | set(names or []))
+    return {"without": every} if every else {}
 
 
 def cmd_install(args, log=print):
@@ -761,6 +832,7 @@ def cmd_update(args, log=print):
     for key, value in (("sha", args.sha), ("factory_repo", args.factory_repo)):
         if value:
             params[key] = value
+    params.update(without_params(args.without, params.get("without") or []))
     files = render(params)
     for warning in checkout_warnings(params):
         log(warning)
@@ -773,6 +845,7 @@ def cmd_update(args, log=print):
             raise FactoryError("--keep %s: doctor does not accept an edited check" % clean(rel))
         previous[rel] = digest(files[rel])  # your version stands until the factory's file changes
     locked, conflicts = sync(target, files, previous, args.dry_run, log, restore=args.restore)
+    retire(target, files, locked, args.dry_run, log)
     if not args.dry_run:
         save_lock(target, params, locked)
     return 2 if conflicts else 0
@@ -1613,6 +1686,7 @@ def add_install_arguments(install):
         default="standard",
         help="starter = secrets, Unicode and trailers only; standard = everything (default)",
     )
+    install.add_argument("--without", action="append", metavar="NAME", help=WITHOUT_HELP)
     install.add_argument("--dry-run", action="store_true")
 
 
@@ -1639,6 +1713,7 @@ def build_parser():
         "--allow-downgrade", action="store_true", help="write over files installed by a newer factory"
     )
     update.add_argument("--restore", action="store_true", help="recreate installed files that were deleted")
+    update.add_argument("--without", action="append", metavar="NAME", help=WITHOUT_HELP)
     update.add_argument(
         "--keep",
         action="append",
