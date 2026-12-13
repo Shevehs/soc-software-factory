@@ -54,10 +54,12 @@ The full method, every request and the figures are in the [test note](../researc
 | Named files that were changed (precision) | 78% | 73% |
 | Tokens per plan | 78k | 95k |
 
-A second, complete map (one described entry per source file, with its definitions and co-changed files) gave 69%
-recall, 73% precision and 78k tokens.
+The test was then widened beyond the plan above: five more repositories, and a second map. That map is a form of
+layer 2 (one generated entry per source file with its definitions and co-changed files) with a description written by a
+model, and without imports or callers. It gave 69% recall, 73% precision and 78k tokens.
 
-**Result:** by the rule above, neither is worth building: no gain in recall and no clear saving. Without a map the agent
+**Result:** by the rule above, applied to both, neither the written overview nor this form of index is worth building: no
+gain in recall and no clear saving. A call graph was not tested. Without a map the agent
 still missed on average more than one changed file in four, so the need stands; these answers to it do not.
 
 ## Open questions

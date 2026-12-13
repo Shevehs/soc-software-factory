@@ -18,8 +18,8 @@ of the source files (see [below](#second-map-a-complete-catalogue)), cost about 
 
 With the map, tokens went up on 26 requests and down on 5. Recall went up on 5, down on 4 and stayed the same on 22.
 
-The more useful finding: **without a map, the agent still missed on average more than one changed file in four**, and much more in
-the large repositories. That gap is real, and this kind of map does not close it.
+The more useful finding: **without a map, the agent still missed on average more than one changed file in four**: from one in
+ten (capa, IntelOwl) to one in two (wazuh). That gap is real, and this kind of map does not close it.
 
 ## Method
 
@@ -131,10 +131,11 @@ Each cell is "no map / map".
 - **The request leaves out the fact that matters.** On the MISP password-reset change, the cause was that a
   configuration file copied before an earlier fix lacks a flag. The request did not say so. With the map, all three runs
   concluded that the code was already fixed and named no file.
-- **The real change chose another design.** On MISP's stale cache, all six runs put the fix in the update command; the
+- **The real change chose another design.** On MISP's stale cache, all nine runs put the fix in the update command; the
   merged change checks a fingerprint on the next web request. Both are defensible, and the score counts only the second.
 - **The change spans several modules or languages.** wazuh's stale node name and content-download warning were among
-  the worst cases (0% to 17% recall): the plan missed most or all of the places.
+  the worst cases (0% to 17% recall without a map and
+  with the overview): the plan missed most or all of the places.
 
 ## Limits
 
@@ -151,13 +152,15 @@ Each cell is "no map / map".
 
 ## Second map: a complete catalogue
 
-The first map was weak: of the 89 files the real changes touched, it gave the path of 13. So a second one was built,
+The first map was weak: of the 89 files the real changes touched, it wrote out the full path of
+13 and mentioned the file name of 46, some of them ambiguous. So a second one was built,
 with one entry for **every** source file, in text files that the agent searches:
 
 - a description of at most 35 words, written by `claude-sonnet-5-5` from the path, the names defined and the first
   1,800 characters;
 - the functions and classes it defines, found by a script;
-- the files that changed with it in earlier commits, when the history gave any.
+- the files that changed with it in earlier commits. All clones but IntelOwl's were shallow, so this part was often
+  thin: 8% of the entries for capa and 5% for velociraptor had any.
 
 The script reads no request. Building the six catalogues cost $24.47 at list price (7,101 files, 2.5 MB of text). The
 agent was told to search the catalogue and to look up related files before answering; it did in 90 of 93 runs. Same
@@ -182,8 +185,9 @@ Recall went up against no map on 4 requests, down on 6 and stayed the same on 21
 each repository, so they were out of date for the later requests: 13 of the 86 expected files that existed before the
 change did not exist when the maps were built. (Three more expected files were created by the change itself, so no plan
 could name them.) On the 23 requests whose files were all in the maps, recall is still 78% with no map, 76% with the
-overview and 76% with the catalogue. pySigma's drop with the catalogue is on requests touching code added after it was
-built: an out-of-date map may hurt, which this test was not designed to show.
+overview and 76% with the catalogue. Most of pySigma's drop with the catalogue comes from
+one request touching code added after it was built: an out-of-date map may hurt, which this test was not designed to
+show.
 
 ## What it means for the factory
 
