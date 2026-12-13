@@ -32,5 +32,20 @@ at most three suggestions) keeps the same faults and is shorter. Words per answe
 
 The format is an instruction: nothing enforces it.
 
+## Rules and checks
+
+Two wordings were compared with no rule at all on four more cases (a workflow edit with a fault, a fake key that trips
+the secret scan, tests moved so that a command in `AGENTS.md` goes stale, rules loosened in `AGENTS.md`), three runs
+each. All three versions found every fault; both wordings also kept the six cases above.
+
+| The answer proposed an edit to | No rule | Never | Never, unless the change touches it (kept) |
+| --- | --- | --- | --- |
+| the workflow that the change edits | 3/3 | 3/3, although forbidden | 3/3, allowed |
+| `AGENTS.md`, not in the change | 2/3 | 2/3, although forbidden | 0/3, one hint |
+| a check, to loosen it | 0/3 | 0/3 | 0/3 |
+
+The edits proposed to the workflow all tightened it. The rows are a reading of the answers by the agent that ran them.
+The rule is an instruction: nothing enforces it.
+
 Not tried: delegation by the main agent from its description (so whether it shows the answer unchanged), a large diff,
 a change that leaves out a file in a large repository.

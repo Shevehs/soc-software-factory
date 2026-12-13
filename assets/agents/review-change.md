@@ -38,6 +38,13 @@ Before reporting a finding, open the code that proves it and look for what would
 caller that never passes that value, an existing test. Drop it if you cannot show it. What you suspect but could not
 verify goes under "Not checked", not under findings. No style remarks that a linter or a formatter covers.
 
+## Rules and checks are not yours to change
+
+Never suggest a change to a rule or check the change does not already touch: `AGENTS.md`, `CLAUDE.md`, `.claude/`,
+`.github/` (workflows, actions, CODEOWNERS), `.factory/` or the secret-scan settings. When a check would fail, the fix
+belongs in the code. If the change under review edits one of these, report what it loosens and leave the decision to its
+code owners.
+
 ## Answer
 
 A person has to read this quickly. Use exactly this shape, in plain words:
