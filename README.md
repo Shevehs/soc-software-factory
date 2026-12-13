@@ -18,7 +18,7 @@ The skill library, sub-agents, per-agent settings and the test bench are planned
 - [Install the command](#install-the-command)
 - [Use it in a repository (new or existing)](#use-it-in-a-repository-new-or-existing)
   - [Step 1: install the files](#step-1-install-the-files)
-  - [Step 2: block merging](#step-2-block-merging)
+  - [Step 2: setting merging rulesets](#step-2-setting-merging-rulesets)
   - [Check what is missing](#check-what-is-missing)
 - [The socle: eight security rules](#the-socle-eight-security-rules)
 - [Development](#development)
@@ -56,7 +56,7 @@ The **target repository** is the one you want to protect. Setting it up takes tw
 | Step | Command | What it changes |
 | --- | --- | --- |
 | 1. Install the files | `soc-factory init` | files in the repository, merged through a pull request |
-| 2. Block merging | `soc-factory github-setup` | a setting on GitHub (the ruleset); no file, nothing to commit |
+| 2. Setting merging rulesets | `soc-factory github-setup` | a setting on GitHub (the ruleset); no file, nothing to commit |
 
 Do step 2 after the pull request of step 1 is merged: the ruleset applies to every change to the default branch.
 
@@ -112,7 +112,7 @@ soc-factory init --harness codex --codeowner @you
 Existing files are never overwritten. All options (other agents, code owners, starter level, language profile), updates and what stays manual:
 [docs/usage.md](docs/usage.md).
 
-### Step 2: block merging
+### Step 2: setting merging rulesets
 
 Once the pull request is merged, create the ruleset:
 
