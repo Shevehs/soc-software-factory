@@ -1,6 +1,6 @@
 # 0006. Conventions, and a first set of skills and sub-agents
 
-Status: proposed. Nothing described here is built.
+Status: accepted. Step 1, the conventions, is built; the skills and the sub-agent are not.
 
 ## Context
 
@@ -18,14 +18,15 @@ Conventions first, because the skills and sub-agents rely on them.
 
 | Subject | Convention | Example |
 | --- | --- | --- |
-| Branch | `<type>/<short-description>`, lower case, hyphens; the ticket first when there is one | `feat/ABC-123-alert-dedup` |
+| Branch | `<type>/<short-description>`, lower case, hyphens; the ticket first when there is one, in its own case | `feat/ABC-123-alert-dedup` |
 | Commit and pull request title | `<type>: <what changes>`, imperative, under 72 characters | `fix: keep the ruleset's bypass list` |
 | Types | `feat`, `fix`, `docs`, `test`, `ci`, `refactor`, `chore` | |
 | Pull request | one change; the description says what was run | |
 | End of a task | the agent says what it skipped or did not check | |
 
-These are defaults, for a team that has none. Where a team already has conventions, the installed `AGENTS.md` carries
-theirs: the factory mirrors the team, not the reverse.
+These are defaults, for a team that has none; the types are those listed and the ticket is optional. A team writes
+its own conventions into `AGENTS.md` by hand, and `update` does not overwrite an edited
+file. Where a team already has conventions, the installed `AGENTS.md` carries theirs: the factory mirrors the team, not the reverse.
 
 They guide; nothing enforces them. A check in CI can follow once teams have used them.
 
@@ -61,7 +62,7 @@ owners remain the controls. It takes the place of the planned
 
 ## Relation to earlier decisions
 
-[ADR 0002](0002-install-as-a-cli.md) has `init` install the files and one skill per chosen agent. If accepted, this
+[ADR 0002](0002-install-as-a-cli.md) has `init` install the files and one skill per chosen agent. This
 record adds two skills and one sub-agent to what is installed; the rest of ADR 0002 stands.
 
 ## Order of work
@@ -79,9 +80,7 @@ not tried).
 
 ## To decide
 
-- How a team's existing conventions get into `AGENTS.md` (written by hand, or read from the repository at `init`),
-  and how `update` leaves them alone.
-- The list of types, and whether a ticket is required in branch names.
+- Whether `init` should later read a team's existing conventions from the repository.
 - Whether CI should check titles later, and whether it then blocks or warns.
 - English names for the assets, replacing the French ones planned so far (the repository language is English).
 - Who does the security review of an asset, and where its trial cases come from.
