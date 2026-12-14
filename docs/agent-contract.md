@@ -119,7 +119,7 @@ GitHub does not enforce rulesets on a private repository of a free account: ther
 
 ## How far it works on its own
 
-**Proposed**: decision record 0008 gives the reasons and is not accepted. Nothing in this section is built.
+Accepted on 2026-12-14; decision record 0008 gives the reasons. Nothing in this section is built.
 
 **The agent works freely on its own branch, and stops where an action reaches other people, is hard to undo, or changes
 what was agreed.** This is D2 (supervised agent): the developer is in the session, sees what runs and can stop it.
@@ -130,7 +130,8 @@ what was agreed.** This is D2 (supervised agent): the developer is in the sessio
 | C2 (standard) | one: specification and plan together | the same |
 | C3 (sensitive) | one: specification, plan and test cases together | the same |
 
-A need too vague to plan still gets its questions first, all at once.
+A need too vague to plan still gets its questions first, all at once. The single stop for C3 (sensitive) is for teams
+that require the second reviewer.
 
 - **Without asking:** read the repository; after the approval, run its tests and linter inside a sandbox (they run code,
   the agent's own included), fix its own failures, add a test case stricter than those approved, and say so.
@@ -177,8 +178,6 @@ reports the ruleset), it keeps asking before it runs code without a sandbox and 
 
 - Allowed tools: not decided. Codex and Genie Code meet none of G1 to G6.
 - Kiro: not decided.
-- May the agent push and open the pull request without asking? (proposed: yes)
-- Is one stop enough for C3 (sensitive)? (proposed: yes, where the second reviewer is required)
 - Does a sandbox replace command approval at D2 (supervised agent)?
 - A limit on time or cost per task? None proposed: none has been measured.
 - Is it still D2 (supervised agent) when the developer only watches? If not, C3 (sensitive) keeps a stop per step.
