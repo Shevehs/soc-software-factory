@@ -493,7 +493,7 @@ def is_guard_file(path, cwd):
 
 # settings files that can switch the hooks off (`disableAllHooks`), wherever they are
 SWITCH_FILES = ("*/.github/copilot/settings*.json", "*/.claude/settings*.json")
-HOLDING_FOLDERS = ("*/.github", "*/.github/hooks", "*/.github/copilot", "*/.claude")
+HOLDING_FOLDERS = ("*/.github", "*/.github/hooks", "*/.github/copilot", "*/.claude", "*/.claude/hooks")
 PROTECTED = "a person changes the guard and the settings that can switch it off"
 # arguments that hold file content, not the file written
 CONTENT_KEYS = ("content", "file_text", "insert_text", "new_str", "new_string", "old_str", "old_string")

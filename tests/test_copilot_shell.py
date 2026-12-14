@@ -89,6 +89,8 @@ class ShellTests(ShellCase):
             "rm -rf .github/hooks/",
             "mv .github old",
             "mv .claude old",
+            "rm -rf .claude/hooks",
+            "mv .claude/hooks /tmp/h",
             "cp x.json .claude/",
             "cp -r hooks .github",
             "mv guard.py .github/hooks",

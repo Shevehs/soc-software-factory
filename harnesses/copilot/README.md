@@ -27,7 +27,7 @@ It stops an accident or a first attempt, not an agent that is determined or tric
 
 | Refused | Still gets through |
 | --- | --- |
-| a redirect, `cp`, `mv`, `ln`, `install`, `rm`, `sed -i`, `tee`, `truncate`, `dd`, `curl -o`, `git mv`, `rm`, `restore` or `checkout` onto the guard, hook file or a settings file, or onto `.github`, `.github/hooks` or `.claude`; `copilot config` switching the hooks off | a script, `python -c` and other interpreters, a path held in a variable or written as a glob, `find -delete`, archives, any command not listed |
+| a redirect, `cp`, `mv`, `ln`, `install`, `rm`, `sed -i`, `tee`, `truncate`, `dd`, `curl -o`, `git mv`, `rm`, `restore` or `checkout` onto the guard, hook file or a settings file, or onto `.github`, `.github/hooks` `.claude` or `.claude/hooks`; `copilot config` switching the hooks off | a script, `python -c` and other interpreters, a path held in a variable or written as a glob, `find -delete`, archives, any command not listed |
 | GitHub MCP: `merge_pull_request`, an approving `pull_request_review_write`, and `push_files`, `create_or_update_file` or `delete_file` on `main` or `master` | `gh api`, a default branch with another name, other MCP servers and tools |
 
 The MCP tool names are those of the GitHub MCP server; how Copilot writes them to a hook is assumed. Copying a file
