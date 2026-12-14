@@ -27,7 +27,8 @@ push becomes the default branch and no pull request can be opened. It makes no n
 
 The Python profile is described in [assets/profiles/python/README.md](../assets/profiles/python/README.md).
 
-With Claude Code, ask for the review before the pull request ("have review-change review this change") and pass it the
+With Claude Code or Copilot (not tried with Copilot), the installed `AGENTS.md` asks the agent to run `review-change`
+before it opens or updates a pull request. You can also ask for it ("have review-change review this change"). Pass it the
 request, the approved plan, the change class and the diff: it runs no command, so it sees only that and the files.
 
 ## Existing files and the lock file
@@ -43,13 +44,16 @@ of it changes. `verify` still lists it as modified and `doctor` warns, because i
 
 ## What `doctor` fails on
 
-- The workflow or a copied check differs from what the installed command ships. This does not rely on the lock file,
+- The workflow, a copied check or the command guard differs from what the installed command ships. This does not rely on the lock file,
   which a pull request could edit together with the check. Switching on the `deps` and `sast` steps, and choosing the
   CodeQL `languages`, are accepted; `require: "false"` for the trailers is a warning. Every other edit fails, including
   ones [guardrails/github](../guardrails/github/README.md) describes (a guard on forks, another runner, actions pinned
   by SHA, another tool): there is no way yet to accept them. Put your own CI steps in another workflow. After `soc-factory upgrade`, run `soc-factory update` if the checks changed.
 - A `.factory-new` file is left, a file of the factory was never installed, or an installed file is missing.
-- A protected path has no specific code owner.
+- At the standard level with CI: there is no CODEOWNERS file, or a protected path has no specific code owner.
+- The Claude Code settings do not run the command guard, or lack the sandbox or a denied secret file.
+- The lock file is missing or the installed files cannot be rebuilt from it, the repository was installed by a newer factory version, or the lock file says no CI while guardrail files are present.
+- With `--repo`: the ruleset is missing, differs or cannot be read.
 
 It trusts the options recorded in the lock file (level, profile, pinned repository and commit, no CI, code owner):
 a pull request that changes them changes what is compared, so keep an owner on `/.factory/`. `doctor` runs on a workstation: it is not a CI check.
@@ -100,8 +104,8 @@ delete `.factory/lock.json`, run `soc-factory install` again with the new option
 ## Code owners and commit trailers
 
 Without a CODEOWNERS option, write `.github/CODEOWNERS` yourself. Each of these needs a **specific** owner (`*` does
-not count): `tests/`, `/.github/` (workflow, copied actions and scripts, CODEOWNERS itself), `/.factory/` and, with
-the Python profile, `/ruff.toml` and `/Makefile`. `doctor` names what is missing.
+not count): `tests/`, `/.github/` (workflow, copied actions and scripts, CODEOWNERS itself), `/.factory/`, with
+Claude Code and copied checks `/.claude/` and, with the Python profile, `/ruff.toml` and `/Makefile`. `doctor` names what is missing.
 
 Every commit needs the trailers (`Factory-Assisted: none` is valid); `init --commit` adds them.
 

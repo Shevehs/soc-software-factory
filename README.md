@@ -10,7 +10,7 @@ the shared definitions an agent needs to do this work (data sources, fields, voc
 reviewed like code and installed with the guardrails. **Planned: not designed or built yet.**
 
 **Status: early (v0.1.0-dev).** The CI guardrails, the `soc-factory` installer, a Python profile, two skills, one review sub-agent and its trial cases exist.
-The skill library, further sub-agents, per-agent settings and the guardrail test bench are planned.
+The skill library, further sub-agents, settings for Codex and the guardrail test bench are planned.
 
 ## Contents
 
@@ -90,7 +90,7 @@ It adds these files:
 | Files | What they are for |
 | --- | --- |
 | `.github/workflows/guardrails.yml` | the check that runs on every pull request (not with `--no-ci`) |
-| `.github/factory/actions/`, `.github/scripts/` | the code of each check, copied into your repository (not with `--pinned-actions`, `--sha` or `--no-ci`) |
+| `.github/factory/actions/`, `.github/scripts/` | the code of each check, copied into your repository (not with `--pinned-actions`, `--sha`, `--factory-repo` or `--no-ci`) |
 | `.github/CODEOWNERS` | who must approve which files (with `--codeowner` or `--with-codeowners`) |
 | `.github/pull_request_template.md` | the description and checklist of a pull request |
 | `AGENTS.md` | the rules for coding agents; complete its `TODO` sections |
