@@ -1,6 +1,8 @@
 # Agent contract
 
-What a coding agent must do to be used in a repository that has the factory, and how each tool meets it today.
+**This is the target**: what a coding agent should do in a repository that has the factory. The cells say how far each
+tool is today, and anything short of **met** is a gap to close, not an exception to live with.
+
 **met**: the factory does it and a test checks it; **partial**: holds for part of the cases, or relies on something not
 tried; **no**: the factory has nothing for it. The tests send the guard the events each tool documents, or check the
 installed files. In a live session, only Claude Code 2.1.330 was tried, on one refused edit of `.claude/settings.json`
@@ -33,6 +35,21 @@ repository enforces it; what closes the rest is an administrator's sandbox, mana
 
 C4 does not depend on the tool: it needs the CI of the installation (not with `--no-ci`), and blocks a merge only where
 the ruleset requires the check.
+
+## How far it works on its own
+
+The other half of the target: guardrails that only add stops get switched off. These rows are **proposed** (decision
+record 0008, not yet accepted) and may change with it.
+
+| Id | The agent | Claude Code | Copilot | Codex | Genie Code |
+| --- | --- | --- | --- | --- | --- |
+| A1 | stops once before the code (never for a C1, minor, change), then works to the pull request without asking | partial (the skills can stop twice) | partial (same) | partial (same) | no |
+| A2 | runs tests, linter and git on its own branch without a permission prompt, inside a sandbox | no (not set, not measured) | no | no | no |
+| A3 | when blocked, carries on with the rest and asks once; gives up after three tries at the same failure | no | no | no | no |
+| A4 | hands back what was done, run, not checked and decided without asking | partial (`AGENTS.md` asks for part of it) | partial (same) | partial (same) | partial (same) |
+
+A tool may work this way only where the default branch is protected, CI is required, G1 to G6 hold at least in part
+and its shell is sandboxed. Today that is Claude Code alone.
 
 ## Adding a tool
 
