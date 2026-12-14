@@ -55,8 +55,10 @@ default install copies the actions and scripts into the repository. When it is n
 - `tests` is installed when `tests/` holds Python test files, and `guardrails` then fails unless it passed. It stops
   after 15 minutes. It installs
   `requirements.txt`, and the package (or, without a build system, the dependencies) of `pyproject.toml`, on the
-  runner's Python. It uses pytest where `unittest` would pass over tests. Tests that need a
-  database, a secret, a private package index, another Python version or dependencies listed elsewhere (optional
+  runner's Python. It uses pytest where `unittest` would pass over tests.
+  The Python version is written into the workflow from the repository (`.python-version`, else `requires-python`, else
+  the profile's): change it there and run `update`. Tests that need a
+  database, a secret, a private package index, several Python versions or dependencies listed elsewhere (optional
   groups, lock files) fail: turn it off with `--no-tests`. A pull request can still weaken the run through the
   project's own test settings (which files pytest collects, for instance); a pytest run where every test is skipped
   passes. Turning it back on after `--no-tests` needs a new install.

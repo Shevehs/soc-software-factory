@@ -54,6 +54,9 @@ TARGET_RE = re.compile(r"^py3\d{1,2}$")
 PROFILES = {"python": {"dir": "assets/profiles/python", "protect": "ruff.toml Makefile"}}
 RUFF_VERSION = "0.17.7"  # pinned; bump with a reviewed change
 PYTEST_VERSION = "9.2.0"  # pinned; bump with a reviewed change
+OLD_PYTEST_VERSION = "8.4.2"  # the last to support Python 3.9
+SETUP_PYTHON = "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0"
+PYTHON_RE = re.compile(r"^3\.\d{1,2}(\.\d{1,3})?$")
 RULESET_PATH = "guardrails/github/rulesets/default-branch.json"
 LEVELS = ("standard", "starter")
 TARGET_HELP = "repository to work on (default: the git repository you are in)"
@@ -195,6 +198,8 @@ def validate(params):
             raise FactoryError("--scaffold needs --profile")
         if not PACKAGE_RE.fullmatch(params["scaffold"]):
             raise FactoryError("--scaffold must be a Python package name (lowercase letters, digits, _)")
+    if params.get("test_python") and not PYTHON_RE.fullmatch(str(params["test_python"])):
+        raise FactoryError("`test_python` in the lock file must be a Python version such as 3.11")
     if profile and not TARGET_RE.fullmatch(params.get("python_target") or "py311"):
         raise FactoryError("--python-target must look like py311")
     if params.get("codeowners_org") and not ORG_RE.fullmatch(params["codeowners_org"]):
@@ -300,6 +305,29 @@ def has_tests(target):
     return any(next(tests.rglob(pattern), None) for pattern in ("test*.py", "*_test.py"))
 
 
+def detect_python(target, python_target):
+    """The Python version the repository says it uses, for the tests job.
+
+    `.python-version` first, then the lowest version `requires-python` allows, then the profile's setting.
+    Only a plain version number is taken: the value ends up in the workflow.
+    """
+
+    def read(name):
+        path = target / name
+        return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+
+    named = read(".python-version").split("\n")[0].strip()
+    if PYTHON_RE.fullmatch(named):
+        return named
+    declared = re.search(r"""(?m)^requires-python\s*=\s*["']([^"']*)["']""", read("pyproject.toml"))
+    if declared:
+        lowest = re.search(r"(?:>=|~=|==)\s*(3\.\d{1,2})", declared.group(1))
+        if lowest:
+            return lowest.group(1)
+    target_version = python_target or "py311"
+    return "%s.%s" % (target_version[2], target_version[3:])
+
+
 def add_tests_job(workflow, params):
     """Run the project's tests in a read-only job that the required `guardrails` job depends on.
 
@@ -307,6 +335,8 @@ def add_tests_job(workflow, params):
     as passed.
     """
     checkout = re.search(r"- uses: (actions/checkout@.*)", workflow).group(1)
+    python = params.get("test_python") or "3.11"
+    pytest = OLD_PYTEST_VERSION if int(python.split(".")[1]) < 10 else PYTEST_VERSION
     job = [
         "  tests:",
         "    runs-on: ubuntu-latest",
@@ -317,9 +347,12 @@ def add_tests_job(workflow, params):
         "      - uses: %s" % checkout,
         "        with:",
         "          persist-credentials: false",
+        "      - uses: %s" % SETUP_PYTHON,
+        "        with:",
+        '          python-version: "%s"' % python,
         "      - uses: %s" % action_ref(params, "tests"),
         "        with:",
-        '          pytest-version: "%s"' % PYTEST_VERSION,
+        '          pytest-version: "%s"' % pytest,
         "",
         "  guardrails:",
         "    needs: tests",
@@ -882,7 +915,7 @@ def params_from_args(args, target, log=print):
     if args.no_tests:
         tests = {"no_tests": True}
     elif not args.no_ci and (args.scaffold or has_tests(target)):
-        tests = {"tests": True}
+        tests = {"tests": True, "test_python": detect_python(target, args.python_target)}
     else:
         tests = {}
     return {
@@ -955,6 +988,11 @@ def cmd_update(args, log=print):
             params["tests"] = True
         else:  # the pinned commit may not have the action
             log("tests/ found: to run them in CI, update with --sha <factory commit with the tests action>")
+    if params.get("tests"):
+        before = params.get("test_python")
+        params["test_python"] = detect_python(target, params.get("python_target"))
+        if before and before != params["test_python"]:
+            log("tests now run on Python %s (was %s)" % (params["test_python"], before))
     files = render(params)
     for warning in checkout_warnings(params):
         log(warning)

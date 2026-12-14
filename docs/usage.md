@@ -33,7 +33,8 @@ request, the approved plan, the change class and the diff: it runs no command, s
 ## The project's tests
 
 If `tests/` holds Python test files, CI runs them, with nothing to configure: it installs `requirements.txt` and a
-packaged `pyproject.toml`, then runs pytest when the tests need it and `unittest` otherwise. A run that finds no test
+packaged `pyproject.toml`, then runs pytest when the tests need it and `unittest` otherwise. The Python version is the
+one in `.python-version`, else the lowest `requires-python` allows, else the profile's (3.11); `update` reads it again. A run that finds no test
 fails. An existing installation gets this at its next `update`. `--no-tests` (at `init` or `update`) turns it off and
 is remembered. What it cannot run: [known limits](../guardrails/github/README.md#known-limits).
 

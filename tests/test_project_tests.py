@@ -12,7 +12,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
 
 import run_tests  # noqa: E402
-from test_factory import SHA1, run  # noqa: E402
+from test_factory import SHA1, factory, run  # noqa: E402
 
 WORKFLOW = ".github/workflows/guardrails.yml"
 ACTION = ".github/factory/actions/tests/action.yml"
@@ -100,6 +100,73 @@ class JobTests(Case):
         self.assertIn("if: ${{ needs.tests.result != 'success' }}\n        run: exit 1", job)
 
 
+class VersionTests(Case):
+    def setUp(self):
+        super().setUp()
+        self.write("tests/test_a.py", PASSING)
+
+    def pinned(self):
+        return re.search(r'python-version: "([^"]*)"', self.job("tests")).group(1)
+
+    def test_1_the_version_comes_from_the_repository_in_order(self):
+        for files, expected in (
+            ({}, "3.11"),
+            ({"pyproject.toml": '[project]\nrequires-python = ">=3.12,<3.14"\n'}, "3.12"),
+            ({"pyproject.toml": "[project]\nrequires-python = '~=3.10'\n"}, "3.10"),
+            (
+                {".python-version": "3.13.1\n", "pyproject.toml": '[project]\nrequires-python = ">=3.9"\n'},
+                "3.13.1",
+            ),
+        ):
+            with self.subTest(files=files):
+                for rel, text in files.items():
+                    self.write(rel, text)
+                self.assertEqual(factory.detect_python(self.target, "py311"), expected)
+                for rel in files:
+                    (self.target / rel).unlink()
+        self.assertEqual(factory.detect_python(self.target, "py312"), "3.12")
+
+    def test_2_the_job_sets_up_that_version_with_a_pinned_action(self):
+        self.write(".python-version", "3.12\n")
+        self.install()
+        self.assertRegex(self.job("tests"), r"actions/setup-python@[0-9a-f]{40}")
+        self.assertEqual(self.pinned(), "3.12")
+
+    def test_3_anything_but_a_version_number_is_ignored(self):
+        for text in ('3.12"\n          run: x\n', "my-env\n", "pypy3.10\n", "2.7\n"):
+            with self.subTest(text=text):
+                self.write(".python-version", text.split("\n")[0] + "\n")
+                self.assertEqual(factory.detect_python(self.target, "py311"), "3.11")
+        self.install()
+        lock = self.target / ".factory/lock.json"
+        data = json.loads(lock.read_text())
+        data["params"]["test_python"] = '3.11"\n  evil: true'
+        lock.write_text(json.dumps(data))
+        with self.assertRaises(factory.FactoryError):
+            factory.render(data["params"])
+
+    def test_4_update_reads_it_again_and_says_so(self):
+        self.install()
+        self.write(".python-version", "3.13\n")
+        _, lines = self.update()
+        self.assertEqual(self.pinned(), "3.13")
+        self.assertIn("3.13 (was 3.11)", "\n".join(lines))
+
+    def test_5_doctor_fails_on_a_hand_edited_version(self):
+        self.install()
+        path = self.target / WORKFLOW
+        path.write_text(path.read_text().replace('python-version: "3.11"', 'python-version: "3.13"'))
+        rc, _ = run("doctor", "--target", str(self.target))
+        self.assertEqual(rc, 1)
+
+    def test_6_an_older_python_gets_an_older_pytest(self):
+        for version, pytest in (("3.9", "8.4.2"), ("3.10", factory.PYTEST_VERSION)):
+            with self.subTest(version=version):
+                self.write(".python-version", version + "\n")
+                self.install() if not (self.target / WORKFLOW).exists() else self.update()
+                self.assertIn('pytest-version: "%s"' % pytest, self.job("tests"))
+
+
 class RunnerTests(Case):
     def runner(self):
         script = str(Path(run_tests.__file__))
@@ -180,7 +247,6 @@ class RunnerTests(Case):
         self.write("pyproject.toml", "[build-system]\nrequires = []\n\n[project]\nname = 'x'\n")
         self.assertEqual(run_tests.installs(self.target), ["-r", "requirements.txt", "."])
 
-    @unittest.skipIf(sys.version_info < (3, 11), "tomllib")
     def test_8_an_application_gets_its_dependencies_without_being_built(self):
         self.write("pyproject.toml", "[project]\nname = 'x'\ndependencies = ['requests>=2']\n")
         self.assertEqual(run_tests.installs(self.target), ["requests>=2"])

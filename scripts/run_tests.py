@@ -64,8 +64,8 @@ def installs(root):
     elif re.search(r"^\[project\]", text, re.MULTILINE):
         try:  # an application: its dependencies, without building it
             import tomllib
-        except ImportError:  # before Python 3.11
-            return [*args, "."]
+        except ImportError:  # before Python 3.11: the copy pip ships
+            from pip._vendor import tomli as tomllib
         args += tomllib.loads(text).get("project", {}).get("dependencies", [])
     return args
 
