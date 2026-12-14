@@ -201,11 +201,11 @@ The only rules imposed on a team that uses a coding agent.
    pull request.
 4. Existing tests change only with their owners' agreement (CODEOWNERS).
 5. The agent runs sandboxed, with command approval, restricted network access and secret reads denied (the
-   delegation level from which this applies, D2 or D3, is still to be confirmed).
+   delegation level from which this applies, D2 (supervised agent) or D3 (background agent), is still to be confirmed).
 6. No D3 (background agent) or D4 (scheduled loop) work on C3 (sensitive) changes, without exception.
 7. Skills, sub-agents and MCP servers from outside come from an approved registry, with pinned versions and a security
    review; the factory's own are reviewed in the pull request that changes them.
-8. Contributions produced with an agent at D2 and above carry a commit trailer (the installed workflow asks for
+8. Contributions produced with an agent at D2 (supervised agent) and above carry a commit trailer (the installed workflow asks for
    one on every commit, `none` included).
 
 **Not all eight are enforced yet.** At the standard level with the ruleset applied, rules 2, 4, 6 and 8 are enforced

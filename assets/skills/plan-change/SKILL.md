@@ -45,4 +45,4 @@ stop after the plan.
 
 Make the approved change and nothing else. A new test case, a wider scope or a change to an existing test goes back to
 the person first; weakening or deleting a test also needs its code owners' agreement. A yes does not lift what
-`AGENTS.md` forbids at your delegation level (no D3, background agent, or D4, scheduled loop, on C3). Put the class in the commit trailer (`Change-Class:`, see `AGENTS.md`).
+`AGENTS.md` forbids at your delegation level (no D3, background agent, or D4, scheduled loop, on C3). Put the class in the commit trailer, the code only (`Change-Class: C2`; see `AGENTS.md`).
