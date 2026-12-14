@@ -99,7 +99,7 @@ class GuardTests(HarnessCase):
 
     def test_5_the_secret_list_is_the_one_claude_code_denies(self):
         denied = json.loads((ROOT / "harnesses/claude-code/settings.json").read_text())["permissions"]["deny"]
-        sys.path.insert(0, str(ROOT / "harnesses/claude-code"))
+        sys.path.insert(0, str(ROOT / "guardrails/agents"))
         self.addCleanup(sys.path.pop, 0)
         import guard
 
@@ -124,6 +124,26 @@ class GuardTests(HarnessCase):
         ):
             with self.subTest(tool=tool, args=args):
                 self.assertFalse(self.call(tool, args))
+
+    def test_edits_to_the_guard_and_its_hook_file_are_refused(self):
+        for rel in (GUARD, HOOKS):
+            for path in (rel, "./" + rel, str(self.target / rel), ".github/x/../" + rel[len(".github/") :]):
+                for tool in ("edit", "create"):
+                    with self.subTest(path=path, tool=tool):
+                        self.assertTrue(self.call(tool, {"path": path}))
+        self.assertTrue(self.call("edit", {"filePath": GUARD.upper()}, as_text=True))
+        # new content far longer than a file name must not switch the check off
+        self.assertTrue(self.call("create", {"file_text": "x" * 5000, "path": GUARD}))
+
+    def test_other_edits_go_through(self):
+        for path in (".github/workflows/ci.yml", ".github/hooks/mine.json", "src/guard.py"):
+            with self.subTest(path=path):
+                self.assertFalse(self.call("edit", {"path": path}))
+
+    def test_text_that_only_mentions_the_guard_goes_through(self):
+        args = {"path": "docs/notes.md", "file_text": "The guard is %s, run by %s." % (GUARD, HOOKS)}
+        self.assertFalse(self.call("create", args))
+        self.assertFalse(self.call("view", {"path": GUARD}))
 
     def test_7_what_it_cannot_read_goes_through(self):
         for stdin in ("", "not json", "[]", '{"toolName": "bash"}', '{"toolName": "bash", "toolArgs": "x"}'):

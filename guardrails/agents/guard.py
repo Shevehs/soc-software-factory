@@ -2,8 +2,8 @@
 """Pre-tool hook of Claude Code and GitHub Copilot: refuse what an agent must not do (socle rule 2).
 
 Force pushes, pushes to main or master, merging and approving a pull request. For Copilot, which has no
-deny rules, also reading a secret file with its file tools. It reads the text of the command, so it can be
-worked around: the GitHub ruleset is what blocks a merge. Exit 2 refuses; anything else lets the call
+deny rules, also reading a secret file with its file tools, and editing this guard or its hook file with its
+edit tools. It reads the text of the command, so it can be worked around: the GitHub ruleset is what blocks a merge. Exit 2 refuses; anything else lets the call
 through, including an error in this script.
 """
 
@@ -370,6 +370,17 @@ def strings(value):
             yield from strings(item)
 
 
+def is_guard_file(path, cwd):
+    """True when `path` is this script or the hook file beside it, which is where Copilot installs them."""
+    here = os.path.dirname(os.path.realpath(__file__))
+    own = [os.path.realpath(__file__), os.path.join(here, "factory-guard.json")]
+    try:
+        found = os.path.realpath(os.path.join(cwd, os.path.expanduser(path)))
+    except (OSError, ValueError):  # not a path: the text of a file, say
+        return False
+    return found.lower() in [p.lower() for p in own]
+
+
 def copilot_reason(event, cwd):
     """Why a GitHub Copilot tool call is refused, or None."""
     tool, args = event["toolName"], event["toolArgs"]
@@ -380,6 +391,8 @@ def copilot_reason(event, cwd):
     # the names of the path arguments are not documented, so every one is looked at
     if tool in ("view", "grep") and any(is_secret(path, cwd) for path in strings(args)):
         return "secret files are not read"
+    if tool in ("edit", "create") and any(is_guard_file(path, cwd) for path in strings(args)):
+        return "a person changes the guard"
     return None
 
 

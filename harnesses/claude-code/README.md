@@ -11,7 +11,7 @@ and the guard runs.
 | `.claude/settings.json` | sandbox on; secret files denied; "bypass permissions" mode disabled; editing `.github/`, `.factory/` or `.claude/` asks first |
 | `.claude/hooks/guard.py` | refuses force pushes, pushes to `main` or `master`, `gh pr merge` and `gh pr review --approve` |
 
-Sources: [settings.json](settings.json), [guard.py](guard.py). The Python profile adds `pypi.org` and
+Sources: [settings.json](settings.json), [guard.py](../../guardrails/agents/guard.py). The Python profile adds `pypi.org` and
 `files.pythonhosted.org` to the allowed domains.
 
 Tried on macOS with Claude Code 2.1.330: reading `.env` was refused to the file tool, `cat` and a Python script, an

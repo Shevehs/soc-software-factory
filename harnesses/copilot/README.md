@@ -7,9 +7,9 @@
 | `.github/copilot-instructions.md` | points to `AGENTS.md` |
 | `.github/agents/review-change.agent.md` | the read-only reviewer, the same file Claude Code gets |
 | `.github/hooks/factory-guard.json` | runs the guard before every tool call |
-| `.github/hooks/guard.py` | refuses force pushes, pushes to `main` or `master`, `gh pr merge` and `gh pr review --approve`, and reading secret files with the `view` and `grep` tools |
+| `.github/hooks/guard.py` | refuses force pushes, pushes to `main` or `master`, `gh pr merge` and `gh pr review --approve`, reading secret files with the `view` and `grep` tools, and changing itself or its hook file with the `edit` and `create` tools |
 
-Sources: [hooks.json](hooks.json) and [guard.py](../claude-code/guard.py), shared with Claude Code. The
+Sources: [hooks.json](hooks.json) and [guard.py](../../guardrails/agents/guard.py), shared with Claude Code. The
 [CODEOWNERS](../../guardrails/github/codeowners/CODEOWNERS.template) line for `/.github/` covers all of them.
 
 **Not tried with GitHub Copilot.** Written from the documented
@@ -22,7 +22,7 @@ guard the documented input. The names of the tool arguments are not documented.
 - **A shell command can still read a secret file.** The guard sees the text of a command, not the files it opens, and
   nothing here sandboxes the shell. Keep production secrets off the machine. A search of a folder that holds one is not
   refused either.
-- **Only the `bash`, `powershell`, `view` and `grep` tools are looked at.** Other tools are not: an MCP tool that
+- **The agent can still rewrite its guard**, with a shell command or with an edit tool not named here. Other files under\n  `.github/`, workflows included, are not protected. `CODEOWNERS` and `doctor` are what notice a change.\n- **Only the `bash`, `powershell`, `view`, `grep`, `edit` and `create` tools are looked at.** Other tools are not: an MCP tool that
   merges a pull request, or another way to read or write to a shell, goes through.
 - **The guard can be worked around** (a script, an alias, a variable), and it lets the call through when it fails. A
   hook that times out lets the call through too. The GitHub ruleset is what blocks a merge.

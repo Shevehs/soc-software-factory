@@ -358,7 +358,7 @@ def render(params):
     elif tool == "copilot":
         files[".github/copilot-instructions.md"] = "Read and follow AGENTS.md at the repository root.\n"
         files[COPILOT_HOOKS] = read_source("harnesses/copilot/hooks.json")
-        files[COPILOT_GUARD] = read_source("harnesses/claude-code/guard.py")
+        files[COPILOT_GUARD] = read_source("guardrails/agents/guard.py")
         for name in installed_agents():
             stem = name[: -len(".md")]
             if stem not in without:  # Copilot accepts the tool names Claude Code uses
@@ -407,7 +407,7 @@ def claude_files(params):
         settings["sandbox"]["network"]["allowedDomains"] += ["pypi.org", "files.pythonhosted.org"]
     return {
         CLAUDE_SETTINGS: json.dumps(settings, indent=2) + "\n",
-        CLAUDE_GUARD: read_source("harnesses/claude-code/guard.py"),
+        CLAUDE_GUARD: read_source("guardrails/agents/guard.py"),
     }
 
 
