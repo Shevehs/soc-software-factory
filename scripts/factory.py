@@ -305,27 +305,28 @@ def has_tests(target):
     return any(next(tests.rglob(pattern), None) for pattern in ("test*.py", "*_test.py"))
 
 
-def detect_python(target, python_target):
+def detect_python(target, python_target, log=print):
     """The Python version the repository says it uses, for the tests job.
 
     `.python-version` first, then the lowest version `requires-python` allows, then the profile's setting.
-    Only a plain version number is taken: the value ends up in the workflow.
+    Only a plain version number is taken: the value ends up in the workflow. Nothing below 3.9, which is the
+    oldest the runner and pytest both handle.
     """
 
     def read(name):
         path = target / name
         return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
 
-    named = read(".python-version").split("\n")[0].strip()
-    if PYTHON_RE.fullmatch(named):
-        return named
-    declared = re.search(r"""(?m)^requires-python\s*=\s*["']([^"']*)["']""", read("pyproject.toml"))
-    if declared:
-        lowest = re.search(r"(?:>=|~=|==)\s*(3\.\d{1,2})", declared.group(1))
-        if lowest:
-            return lowest.group(1)
-    target_version = python_target or "py311"
-    return "%s.%s" % (target_version[2], target_version[3:])
+    found = read(".python-version").split("\n")[0].strip()
+    if not PYTHON_RE.fullmatch(found):
+        declared = re.search(r"""(?m)^requires-python\s*=\s*["']([^"']*)["']""", read("pyproject.toml"))
+        lowest = declared and re.search(r"(?:>=|~=|==)\s*(3\.\d{1,2})", declared.group(1))
+        target_version = python_target or "py311"
+        found = lowest.group(1) if lowest else "%s.%s" % (target_version[2], target_version[3:])
+    if int(found.split(".")[1]) < 9:
+        log("tests run on Python 3.9 instead of %s, which is no longer supported" % found)
+        return "3.9"
+    return found
 
 
 def add_tests_job(workflow, params):
@@ -915,7 +916,7 @@ def params_from_args(args, target, log=print):
     if args.no_tests:
         tests = {"no_tests": True}
     elif not args.no_ci and (args.scaffold or has_tests(target)):
-        tests = {"tests": True, "test_python": detect_python(target, args.python_target)}
+        tests = {"tests": True, "test_python": detect_python(target, args.python_target, log)}
     else:
         tests = {}
     return {
@@ -975,7 +976,7 @@ def cmd_update(args, log=print):
             % (clean(lock["factory_version"]), current)
         )
     params = dict(lock["params"])
-    had_tests = params.get("tests")
+    had_tests, python_before = params.get("tests"), params.get("test_python")
     for key, value in (("sha", args.sha), ("factory_repo", args.factory_repo)):
         if value:
             params[key] = value
@@ -989,10 +990,7 @@ def cmd_update(args, log=print):
         else:  # the pinned commit may not have the action
             log("tests/ found: to run them in CI, update with --sha <factory commit with the tests action>")
     if params.get("tests"):
-        before = params.get("test_python")
-        params["test_python"] = detect_python(target, params.get("python_target"))
-        if before and before != params["test_python"]:
-            log("tests now run on Python %s (was %s)" % (params["test_python"], before))
+        params["test_python"] = detect_python(target, params.get("python_target"), log)
     files = render(params)
     for warning in checkout_warnings(params):
         log(warning)
@@ -1008,6 +1006,12 @@ def cmd_update(args, log=print):
     retire(target, files, locked, args.dry_run, log)
     if params.get("no_tests"):
         retire_test_files(target, files, locked, args.dry_run, log)
+    python = params.get("test_python")
+    if had_tests and python_before and python != python_before:
+        if 'python-version: "%s"' % python in workflow_text(target, files, locked, args.dry_run):
+            log("tests now run on Python %s (was %s)" % (python, python_before))
+        else:
+            log("tests should run on Python %s: merge %s.factory-new by hand" % (python, WORKFLOW_PATH))
     if params.get("tests") and not had_tests:
         if "needs: tests" in workflow_text(target, files, locked, args.dry_run):
             log("tests/ found: CI now runs them (--no-tests to turn this off)")

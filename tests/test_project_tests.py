@@ -159,6 +159,22 @@ class VersionTests(Case):
         rc, _ = run("doctor", "--target", str(self.target))
         self.assertEqual(rc, 1)
 
+    def test_6_nothing_below_3_9_and_it_says_so(self):
+        self.write("pyproject.toml", '[project]\nrequires-python = ">=3.6"\n')
+        _, lines = self.install()
+        self.assertEqual(self.pinned(), "3.9")
+        self.assertIn("3.9 instead of 3.6", "\n".join(lines))
+
+    def test_4_a_changed_workflow_is_not_reported_as_using_the_new_version(self):
+        self.install()
+        path = self.target / WORKFLOW
+        path.write_text(path.read_text() + "# ours\n")
+        self.write(".python-version", "3.13\n")
+        _, lines = self.update()
+        text = "\n".join(lines)
+        self.assertNotIn("now run on", text)
+        self.assertIn("by hand", text)
+
     def test_6_an_older_python_gets_an_older_pytest(self):
         for version, pytest in (("3.9", "8.4.2"), ("3.10", factory.PYTEST_VERSION)):
             with self.subTest(version=version):
