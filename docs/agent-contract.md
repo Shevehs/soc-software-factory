@@ -119,7 +119,7 @@ GitHub does not enforce rulesets on a private repository of a free account: ther
 
 ## How far it works on its own
 
-Accepted on 2026-12-14; decision record 0008 gives the reasons. Nothing in this section is built.
+Accepted on 2026-12-14; decision record 0008 gives the reasons. None of the new behaviour in this section is built.
 
 **The agent works freely on its own branch, and stops where an action reaches other people, is hard to undo, or changes
 what was agreed.** This is D2 (supervised agent): the developer is in the session, sees what runs and can stop it.
@@ -128,14 +128,15 @@ what was agreed.** This is D2 (supervised agent): the developer is in the sessio
 | --- | --- | --- |
 | C1 (minor) | none | edit, commit, push its branch, open the pull request |
 | C2 (standard) | one: specification and plan together | the same |
-| C3 (sensitive) | one: specification, plan and test cases together | the same |
+| C3 (sensitive) | one: specification, plan and test cases together | the same where the team requires the second reviewer; otherwise it also stops before it pushes |
 
-A need too vague to plan still gets its questions first, all at once. The single stop for C3 (sensitive) is for teams
-that require the second reviewer.
+A need too vague to plan still gets its questions first, all at once. Where the agent cannot tell
+whether the second reviewer is required, it stops before it pushes a C3 (sensitive) change.
 
 - **Without asking:** read the repository; after the approval, run its tests and linter inside a sandbox (they run code,
   the agent's own included), fix its own failures, add a test case stricter than those approved, and say so.
-- **Always a stop:** a push that changes a workflow, a git hook or anything CI runs; a new or upgraded dependency, unless
+- **Always a stop:** a push that changes a workflow, an action, a check script, a git hook or what decides what CI
+  installs; a new or upgraded dependency, unless
   the approved plan named it with its `check-dependency` result (skill not merged yet); a change of scope; removing,
   weakening or changing an existing or approved test; anything outside the repository and its branch (a message, a
   ticket, a deployment, a cloud resource).
@@ -153,8 +154,8 @@ that require the second reviewer.
 
 ### Where it may apply
 
-A push publishes what it holds, and CI runs the branch's code before anyone reads it. So pushing without asking assumes
-that no workflow running on a branch or pull request has secrets to give away, and all of the following:
+A push publishes what it holds, and CI runs the branch's code before anyone reads it. So pushing without asking assumes all of
+the following:
 
 | Condition | Claude Code | Copilot | Codex, Genie Code |
 | --- | --- | --- | --- |
@@ -162,6 +163,7 @@ that no workflow running on a branch or pull request has secrets to give away, a
 | CI checks installed and required | factory | factory | factory |
 | G1 to G6 held at least in part | factory | factory, not tried | none |
 | Shell sandboxed | factory, loosenable | not configured | not configured |
+| No workflow run on a branch or pull request has secrets to give away | repository setting | repository setting | repository setting |
 
 Today that leaves Claude Code alone. Where a condition is missing, or the agent cannot tell (`soc-factory doctor --repo`
 reports the ruleset), it keeps asking before it runs code without a sandbox and before it pushes.
