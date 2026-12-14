@@ -12,6 +12,7 @@ purpose: it keeps a stray or unfinished folder from being shipped unnoticed.
 | --- | --- | --- |
 | `soc-factory` | installed in every target repository | finish the setup, check and update it (`github-setup`, `doctor`, `update`) |
 | `specify-change` | installed in every target repository | for a vague need: questions, requirements with scenarios, then wait for a yes ([trial](specify-change/TRIAL.md)) |
+| `check-dependency` | installed in every target repository | before a package is added or upgraded: need, exact name, look-alike, licence, pinned version, then wait for a yes ([trial](check-dependency/TRIAL.md)) |
 | `plan-change` | installed in every target repository | change class, plan and C3 test cases, then wait for a yes ([trial](plan-change/TRIAL.md)) |
 
-Planned minimal library: `check-dependency` ([ADR 0006](../../docs/adr/0006-conventions-and-first-assets.md)). Not written yet.
+The minimal library of [ADR 0006](../../docs/adr/0006-conventions-and-first-assets.md) is written.
