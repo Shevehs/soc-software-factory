@@ -30,13 +30,30 @@ Rules:
    first create the base branch with an empty commit, or the installation would become the default branch without a
    pull request: `git symbolic-ref HEAD refs/heads/main`, then `git commit --allow-empty -m "chore: initial commit"`
    with the two trailer lines.
-3. After a yes, push the branch and open the pull request. In a repository whose GitHub side is empty, push the base
+3. Before you ask to push, tell the user what would block their pull requests once the checks are on. Read; do not
+   guess, and say what you did not check. Run the repository's own tests or linter only after a yes: they execute its
+   code.
+   - tests, when the workflow has a `tests` job: CI runs the Python tests in `tests/`. Which of them need a database, a
+     network, a secret, another Python version or packages the job does not install? It installs `requirements.txt` and
+     the dependencies of `pyproject.toml`, not optional or development groups. Tests elsewhere are not run.
+   - lint, when the workflow has `lint-python`: with `scope: changed` only the files a pull request touches are linted,
+     so existing errors block nothing until then.
+   - secrets already in the history: `gitleaks git --redact --verbose --log-opts="--full-history HEAD"`, if installed.
+     Report file, line and commit only: never open what was flagged, and never print a secret's value.
+   - invisible Unicode: `python3 -I .github/scripts/check_unicode.py`, when that file was installed.
+   - CODEOWNERS, when the workflow has `protected-tests`: existing tests and protected files without a specific owner.
+   - `AGENTS.md`: draft its `TODO` sections (build, test and lint commands, architecture) from what you read, marking
+     each command you did not run.
+   Give one line per blocker, with what to do. Turning the tests off (`soc-factory update --no-tests`) is permanent for
+   this installation (only a new one turns them back on): say so and ask for a separate yes. Change nothing without a
+   yes, and commit what the user accepts, with the trailers, before you ask to push.
+4. After a yes, push the branch and open the pull request. In a repository whose GitHub side is empty, push the base
    branch first, and say so when you ask; never push it otherwise. Then wait for the user to review and merge it.
-4. After the merge, run `soc-factory doctor --repo OWNER/NAME`, then `soc-factory github-setup --repo OWNER/NAME`,
+5. After the merge, run `soc-factory doctor --repo OWNER/NAME`, then `soc-factory github-setup --repo OWNER/NAME`,
    which only compares. Explain what `--apply` would change (the rules that block merging; with a single code owner,
    pull requests of that owner cannot be merged) and run it only after a yes. At the starter level there is no
    ruleset.
-5. List what stays manual: the `TODO` sections of `AGENTS.md`, the owners and teams, and `deps` / `sast`, which need
+6. List what stays manual: the `TODO` sections of `AGENTS.md` left open, the owners and teams, and `deps` / `sast`, which need
    GitHub Advanced Security on private repositories.
 
 ## doctor: check
