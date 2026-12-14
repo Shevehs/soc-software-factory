@@ -15,13 +15,30 @@ import tempfile
 from pathlib import Path
 
 # unittest itself only reports "no test ran" as a failure from Python 3.12
-UNITTEST = (
-    "import os, sys, unittest\n"
-    "argv = ['tests', 'discover', '-s', 'tests', '-v']\n"
-    "argv += ['-t', '.'] if os.path.isfile('tests/__init__.py') else []  # for relative imports\n"
-    "result = unittest.main(module=None, argv=argv, exit=False).result\n"
-    "sys.exit(0 if result.testsRun > len(result.skipped) and result.wasSuccessful() else 1)\n"
-)
+UNITTEST = """
+import os, sys, unittest
+
+class Result(unittest.TextTestResult):
+    passed = 0
+
+    def addSuccess(self, test):
+        super().addSuccess(test)
+        self.passed += 1
+
+    def addExpectedFailure(self, test, err):
+        super().addExpectedFailure(test, err)
+        self.passed += 1
+
+    def addSubTest(self, test, subtest, err):
+        super().addSubTest(test, subtest, err)
+        self.passed += err is None
+
+argv = ['tests', 'discover', '-s', 'tests', '-v']
+argv += ['-t', '.'] if os.path.isfile('tests/__init__.py') else []  # for relative imports
+runner = unittest.TextTestRunner(resultclass=Result, verbosity=2)
+result = unittest.main(module=None, argv=argv, testRunner=runner, exit=False).result
+sys.exit(0 if result.passed and result.wasSuccessful() else 1)
+"""
 PYTEST_IMPORT = re.compile(r"^\s*(import pytest\b|from pytest\b)", re.MULTILINE)
 
 
@@ -60,6 +77,8 @@ def pytest_configured(root):
 
 def unittest_would_skip(root, path):
     """True when unittest would pass over tests of this file in silence."""
+    if not path.stem.isidentifier():  # unittest never loads it
+        return True
     folder = path.parent
     while folder != root / "tests":  # unittest only descends into importable packages
         if not folder.name.isidentifier() or not (folder / "__init__.py").is_file():
@@ -102,7 +121,8 @@ def main(argv=None):
     packages, pytest = installs(root), needs_pytest(root)
     python = sys.executable
     env = dict(os.environ)
-    env["PYTHONPATH"] = os.pathsep.join(str(p) for p in (root / "src", root) if p.is_dir())
+    paths = (root / "src", root, root / "tests")  # tests/: sibling imports, whatever the layout
+    env["PYTHONPATH"] = os.pathsep.join(str(p) for p in paths if p.is_dir())
     with tempfile.TemporaryDirectory() as venv:
         if packages or pytest:
             subprocess.run([python, "-I", "-m", "venv", venv], check=True)

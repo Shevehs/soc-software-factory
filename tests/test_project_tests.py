@@ -88,6 +88,7 @@ class JobTests(Case):
         self.assertIn("permissions:\n      contents: read\n    steps:", job)
         self.assertNotIn("write", job)
         self.assertIn("persist-credentials: false", job)
+        self.assertIn("timeout-minutes: 15\n", job)  # a hanging test would otherwise run for hours
         self.assertRegex(job, r"actions/checkout@[0-9a-f]{40}")
 
     def test_3_guardrails_fails_unless_the_tests_succeeded(self):
@@ -118,6 +119,7 @@ class RunnerTests(Case):
         """Layouts unittest would skip in silence go to pytest, which is not installed here: never a pass."""
         self.write("tests/test_a.py", PASSING)
         for rel, text in (
+            ("tests/test-b.py", PASSING),  # unittest never loads it
             ("tests/unit/test_b.py", PASSING),  # no __init__.py
             ("tests/my-tests/test_b.py", PASSING),  # not importable by name
             ("tests/test_c.py", "class TestThing:\n    def test_x(self):\n        assert False\n"),
@@ -133,6 +135,21 @@ class RunnerTests(Case):
         self.write("tests/helpers.py", "X = 1\n")
         self.write("tests/test_a.py", "from .helpers import X\n" + PASSING)
         self.assertEqual(self.runner().returncode, 0)
+        self.write("tests/test_b.py", "import helpers\n" + PASSING)  # the other style keeps working
+        self.assertEqual(self.runner().returncode, 0)
+
+    def test_4_some_skips_beside_passing_tests_pass(self):
+        skipped_class = (
+            "class S(unittest.TestCase):\n    @classmethod\n    def setUpClass(cls):\n"
+            "        raise unittest.SkipTest('x')\n    def test_a(self):\n        pass\n"
+        )
+        skipped_subtests = (
+            "class U(unittest.TestCase):\n    def test_s(self):\n        for i in range(3):\n"
+            "            with self.subTest(i=i):\n                self.skipTest('x')\n"
+        )
+        for extra in (skipped_class, skipped_subtests):
+            self.write("tests/test_a.py", PASSING + "    def test_two(self):\n        pass\n\n" + extra)
+            self.assertEqual(self.runner().returncode, 0, extra)
 
     def test_4_only_skipped_tests_is_a_failure(self):
         self.write(
@@ -209,6 +226,24 @@ class LifecycleTests(Case):
         text = "\n".join(lines)
         self.assertNotIn("CI now runs them", text)
         self.assertIn("by hand", text)
+
+    def test_6_a_deleted_workflow_does_not_stop_the_update(self):
+        self.install()
+        (self.target / WORKFLOW).unlink()
+        self.write("tests/test_a.py", PASSING)
+        _, lines = self.update()
+        self.assertTrue(self.params()["tests"])  # the lock file was saved
+        self.assertIn("--restore", "\n".join(lines))
+
+    def test_5_files_a_changed_workflow_still_calls_are_kept(self):
+        self.write("tests/test_a.py", PASSING)
+        self.install()
+        path = self.target / WORKFLOW
+        path.write_text(path.read_text() + "# ours\n")
+        _, lines = self.update("--no-tests")
+        self.assertTrue((self.target / ACTION).is_file())
+        self.assertTrue((self.target / RUNNER).is_file())
+        self.assertIn("by hand", "\n".join(lines))
 
     def test_6_update_adds_the_job_and_says_so(self):
         self.install()

@@ -310,6 +310,7 @@ def add_tests_job(workflow, params):
     job = [
         "  tests:",
         "    runs-on: ubuntu-latest",
+        "    timeout-minutes: 15",
         "    permissions:",
         "      contents: read",
         "    steps:",
@@ -777,8 +778,20 @@ def retire(target, files, locked, dry_run, log):
         del locked[rel]
 
 
+def workflow_text(target):
+    """The installed workflow as it is on disk, empty when there is none."""
+    path = target / WORKFLOW_PATH
+    return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+
+
 def retire_test_files(target, files, locked, dry_run, log):
     """Remove the unmodified runner and action once tests are turned off: lint would no longer skip them."""
+    if "/actions/tests" in workflow_text(target):  # deleting them would break the job that calls them
+        log(
+            "your workflow still runs the tests: merge %s.factory-new by hand, then update again"
+            % WORKFLOW_PATH
+        )
+        return
     for rel in ("%s/%s" % (VENDOR_SCRIPTS, TEST_SCRIPT), VENDOR_ACTIONS[2:] + "/tests/action.yml"):
         path = target / rel
         if rel in files or rel not in locked or os.path.islink(path) or not path.is_file():
@@ -954,8 +967,10 @@ def cmd_update(args, log=print):
     if params.get("no_tests"):
         retire_test_files(target, files, locked, args.dry_run, log)
     if params.get("tests") and not had_tests:
-        if args.dry_run or "needs: tests" in (target / WORKFLOW_PATH).read_text(encoding="utf-8"):
+        if args.dry_run or "needs: tests" in workflow_text(target):
             log("tests/ found: CI now runs them (--no-tests to turn this off)")
+        elif not (target / WORKFLOW_PATH).is_file():
+            log("tests/ found: run update --restore to recreate %s and run them" % WORKFLOW_PATH)
         else:
             log("tests/ found, but your workflow differs: merge %s.factory-new by hand" % WORKFLOW_PATH)
     if not args.dry_run:
