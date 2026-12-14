@@ -138,6 +138,12 @@ class RunnerTests(Case):
         self.write("tests/test_b.py", "import helpers\n" + PASSING)  # the other style keeps working
         self.assertEqual(self.runner().returncode, 0)
 
+    def test_3_a_test_folder_does_not_hide_the_standard_library(self):
+        self.write("tests/__init__.py", "")
+        self.write("tests/email/__init__.py", "")
+        self.write("tests/email/test_a.py", "import email.utils\n" + PASSING)
+        self.assertEqual(self.runner().returncode, 0)
+
     def test_4_some_skips_beside_passing_tests_pass(self):
         skipped_class = (
             "class S(unittest.TestCase):\n    @classmethod\n    def setUpClass(cls):\n"
@@ -234,6 +240,15 @@ class LifecycleTests(Case):
         _, lines = self.update()
         self.assertTrue(self.params()["tests"])  # the lock file was saved
         self.assertIn("--restore", "\n".join(lines))
+
+    def test_5_a_dry_run_says_what_the_real_run_would_do(self):
+        self.write("tests/test_a.py", PASSING)
+        self.install()
+        _, lines = self.update("--no-tests", "--dry-run")
+        text = "\n".join(lines)
+        self.assertNotIn("by hand", text)
+        self.assertIn("remove %s" % RUNNER, text)
+        self.assertTrue((self.target / RUNNER).is_file())
 
     def test_5_files_a_changed_workflow_still_calls_are_kept(self):
         self.write("tests/test_a.py", PASSING)

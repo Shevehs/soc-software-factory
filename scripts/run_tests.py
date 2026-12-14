@@ -35,6 +35,7 @@ class Result(unittest.TextTestResult):
 
 argv = ['tests', 'discover', '-s', 'tests', '-v']
 argv += ['-t', '.'] if os.path.isfile('tests/__init__.py') else []  # for relative imports
+sys.path.append(os.path.abspath('tests'))  # sibling imports; last, so no folder there hides a library
 runner = unittest.TextTestRunner(resultclass=Result, verbosity=2)
 result = unittest.main(module=None, argv=argv, testRunner=runner, exit=False).result
 sys.exit(0 if result.passed and result.wasSuccessful() else 1)
@@ -121,7 +122,7 @@ def main(argv=None):
     packages, pytest = installs(root), needs_pytest(root)
     python = sys.executable
     env = dict(os.environ)
-    paths = (root / "src", root, root / "tests")  # tests/: sibling imports, whatever the layout
+    paths = (root / "src", root)
     env["PYTHONPATH"] = os.pathsep.join(str(p) for p in paths if p.is_dir())
     with tempfile.TemporaryDirectory() as venv:
         if packages or pytest:

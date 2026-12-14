@@ -778,15 +778,19 @@ def retire(target, files, locked, dry_run, log):
         del locked[rel]
 
 
-def workflow_text(target):
-    """The installed workflow as it is on disk, empty when there is none."""
+def workflow_text(target, files, locked, dry_run):
+    """The workflow as this update leaves it: on disk, or in a dry run the one it would write."""
+    if dry_run and WORKFLOW_PATH in files and locked.get(WORKFLOW_PATH) == digest(files[WORKFLOW_PATH]):
+        return files[WORKFLOW_PATH]
     path = target / WORKFLOW_PATH
     return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
 
 
 def retire_test_files(target, files, locked, dry_run, log):
     """Remove the unmodified runner and action once tests are turned off: lint would no longer skip them."""
-    if "/actions/tests" in workflow_text(target):  # deleting them would break the job that calls them
+    if "/actions/tests" in workflow_text(
+        target, files, locked, dry_run
+    ):  # deleting them would break the job that calls them
         log(
             "your workflow still runs the tests: merge %s.factory-new by hand, then update again"
             % WORKFLOW_PATH
@@ -967,7 +971,7 @@ def cmd_update(args, log=print):
     if params.get("no_tests"):
         retire_test_files(target, files, locked, args.dry_run, log)
     if params.get("tests") and not had_tests:
-        if args.dry_run or "needs: tests" in workflow_text(target):
+        if "needs: tests" in workflow_text(target, files, locked, args.dry_run):
             log("tests/ found: CI now runs them (--no-tests to turn this off)")
         elif not (target / WORKFLOW_PATH).is_file():
             log("tests/ found: run update --restore to recreate %s and run them" % WORKFLOW_PATH)
