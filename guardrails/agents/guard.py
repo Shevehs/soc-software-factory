@@ -3,8 +3,8 @@
 
 Force pushes, pushes to main or master, merging and approving a pull request. For Copilot, which has no
 deny rules, also reading a secret file with its file tools, and editing this guard or its hook file with its
-edit tools. It reads the text of the command, so it can be worked around: the GitHub ruleset is what blocks a merge. Exit 2 refuses; anything else lets the call
-through, including an error in this script.
+edit tools. It reads the text of the command, so it can be worked around: the GitHub ruleset is what blocks a
+merge. Exit 2 refuses; anything else lets the call through, including an error in this script.
 """
 
 import fnmatch
