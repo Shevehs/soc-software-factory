@@ -85,6 +85,7 @@ class FactoryTests(unittest.TestCase):
                 ".claude/skills/plan-change/SKILL.md",
                 ".claude/skills/specify-change/SKILL.md",
                 ".claude/skills/check-dependency/SKILL.md",
+                ".claude/skills/crypto-inventory/SKILL.md",
                 ".claude/agents/review-change.md",
                 ".github/pull_request_template.md",
                 ".github/workflows/guardrails.yml",
