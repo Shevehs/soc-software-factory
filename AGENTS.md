@@ -16,7 +16,7 @@ Index for coding agents working in this repository (soc-software-factory).
 ```bash
 python3 -m unittest discover -s tests -v      # unit tests of scripts/
 python3 scripts/check_unicode.py              # invisible / bidi Unicode in tracked files
-python3 scripts/factory.py --help             # setup, init, install, update, upgrade, verify, doctor, github-setup
+python3 scripts/factory.py --help             # init, install, update, upgrade, verify, doctor, sync, check, hook, github-setup
 uv build                                       # the soc-factory package (pyproject.toml, hatch_build.py)
 ruff check . && ruff format --check .         # ruff 0.17.7, as in CI
 ```

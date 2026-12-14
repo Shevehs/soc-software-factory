@@ -115,7 +115,7 @@ soc-factory init --harness codex --codeowner @you
 ```
 
 In a terminal, `init` asks for what you leave out (coding agent, code owner, level and profile), shows the files and
-waits for your yes. Then open your agent in the repository and run `/soc-factory setup` (`$soc-factory` in Codex) for
+waits for your yes. Then open your agent in the repository and run `/soc-factory setup` (`$soc-factory setup` in Codex) for
 the pull request and the ruleset.
 
 Existing files are never overwritten. All options (other agents, code owners, starter level, language profile), updates and what stays manual:
