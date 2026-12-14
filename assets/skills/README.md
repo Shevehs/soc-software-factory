@@ -4,9 +4,14 @@ Skills follow the open `SKILL.md` format (folder with `SKILL.md`, a `name` match
 The installer copies every skill folder (only its `SKILL.md`) into the skill folder of the chosen agent
 (`.claude/skills/`, `.agents/skills/` for Codex, `.github/skills/`; none for Genie Code).
 
+**Adding a skill ships it to every target repository.** In the same pull request, add it to the table below and add its
+`SKILL.md` path to the list in `test_install_claude_code` (`tests/test_factory.py`). The test fails until you do, on
+purpose: it keeps a stray or unfinished folder from being shipped unnoticed.
+
 | Skill | Used where | Purpose |
 | --- | --- | --- |
 | `soc-factory` | installed in every target repository | finish the setup, check and update it (`github-setup`, `doctor`, `update`) |
+| `specify-change` | installed in every target repository | for a vague need: questions, requirements with scenarios, then wait for a yes ([trial](specify-change/TRIAL.md)) |
 | `plan-change` | installed in every target repository | change class, plan and C3 test cases, then wait for a yes ([trial](plan-change/TRIAL.md)) |
 
 Planned minimal library: `check-dependency` ([ADR 0006](../../docs/adr/0006-conventions-and-first-assets.md)). Not written yet.

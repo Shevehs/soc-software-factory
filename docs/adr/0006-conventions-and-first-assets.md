@@ -37,7 +37,9 @@ They guide; nothing enforces them. A check in CI can follow once teams have used
 | `plan-change` | before writing code | proposes the change class, writes a short plan; for C3, the list of test cases; then waits for a person's yes | starts the code without that yes on C2 or C3 |
 | `check-dependency` | before adding a dependency | says whether it is needed, then checks that the name exists in the package index, is not a look-alike, its licence and its pinned version | adds it by itself |
 
-`plan-change` covers the planned `classer-changement` and `rediger-spec`; `check-dependency` is the planned
+Added later: `specify-change`, for a vague need, before `plan-change` (it takes over the planned `rediger-spec`).
+
+`plan-change` covers the planned `classer-changement`; `check-dependency` is the planned
 `verifier-dependance`.
 
 ### 3. One sub-agent

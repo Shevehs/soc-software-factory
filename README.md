@@ -43,8 +43,8 @@ change skips specification and planning.
 
 **Frame → Specify → Plan → Implement → Verify → Review → Deliver → Operate and learn**
 
-Today the factory is strongest at verification and review; it has nothing yet for specification, delivery and
-operations. Step by step, with what enforces it: [docs/lifecycle.md](docs/lifecycle.md).
+Today the factory is strongest at verification and review; specification and planning are asked of the agent, not
+enforced, and it has nothing yet for delivery and operations. Step by step, with what enforces it: [docs/lifecycle.md](docs/lifecycle.md).
 
 ## Install the command
 
@@ -74,7 +74,7 @@ The **target repository** is the one you want to protect. Setting it up takes tw
 
 Do step 2 after the pull request of step 1 is merged: the ruleset applies to every change to the default branch.
 
-`init` writes the guardrails, `AGENTS.md`, the `/soc-factory` and `/plan-change` skills (none for Genie Code) and, for Claude Code and Copilot, the `review-change` sub-agent into the target repository,
+`init` writes the guardrails, `AGENTS.md`, the `/soc-factory`, `/specify-change` and `/plan-change` skills (none for Genie Code) and, for Claude Code and Copilot, the `review-change` sub-agent into the target repository,
 and only there. Nothing is written to your agent configuration (`~/.claude`, `~/.codex`, ...).
 
 Requirements: the command above, `git` with a configured identity, and for GitHub steps the CLI `gh` logged in
@@ -108,6 +108,7 @@ It adds these files:
 | `.github/pull_request_template.md` | the description and checklist of a pull request |
 | `AGENTS.md` | the rules for coding agents; complete its `TODO` sections |
 | the `soc-factory` skill | lets your agent finish the setup, check and update the guardrails (`.claude/`, `.agents/` or `.github/skills/`; not for [Genie Code](harnesses/genie-code/README.md)) |
+| the `specify-change` skill | when a need is vague, your agent asks what is missing, writes requirements with WHEN / THEN scenarios and waits for your yes, before planning; an instruction, not a lock (same folders) |
 | the `plan-change` skill | your agent says the change class, gives a plan (and test cases for C3 (sensitive)) and, for C2 (standard) and C3, waits for your yes; an instruction, not a lock (same folders) |
 | `.claude/agents/review-change.md` | for Claude Code: a read-only review of a change before its pull request; advice, not an approval |
 | `CLAUDE.md` or `.github/copilot-instructions.md` | for Claude Code or Copilot: points to `AGENTS.md` |
