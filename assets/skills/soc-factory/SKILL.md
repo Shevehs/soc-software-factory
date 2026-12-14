@@ -26,7 +26,10 @@ Rules:
 1. Look at `git status` and the branch. Merge each `.factory-new` file by hand with the user, delete it, then run
    `soc-factory update --keep <file>` for each merged file (not the workflow or a copied check: take the factory's
    version of those).
-2. If the files are not committed, commit them on a branch (`chore/install-factory`).
+2. If the files are not committed, commit them on a branch (`chore/install-factory`). In a repository with no commit,
+   first create the base branch with an empty commit, or the installation would become the default branch without a
+   pull request: `git symbolic-ref HEAD refs/heads/main`, then `git commit --allow-empty -m "chore: initial commit"`
+   with the two trailer lines.
 3. After a yes, push the branch and open the pull request. In a repository whose GitHub side is empty, push the base
    branch first, and say so when you ask; never push it otherwise. Then wait for the user to review and merge it.
 4. After the merge, run `soc-factory doctor --repo OWNER/NAME`, then `soc-factory github-setup --repo OWNER/NAME`,

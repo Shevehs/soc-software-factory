@@ -1429,7 +1429,7 @@ def cmd_init(args, log=print):
         log("     %s github-setup --repo %s --apply" % (cli(), repo))
         log("  3. see what is missing:")
         log("     %s doctor --target %s --repo %s" % (cli(), shlex.quote(args.target), repo))
-    if args.tool in SKILL_DIRS:
+    if args.tool in SKILL_DIRS and "soc-factory" not in lock_params.get("without", []):
         start = "$soc-factory" if args.tool == "codex" else "/soc-factory"
         log("or open %s in the repository and run %s setup" % (args.tool, start))
     return 0

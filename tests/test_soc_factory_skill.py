@@ -130,6 +130,12 @@ class QuestionTests(HarnessCase):
         self.assertEqual(rc, 0, out)
         self.assertEqual(self.params(target)["profile"], "python")
 
+    def test_the_closing_hint_names_only_an_installed_skill(self):
+        _, _, out, _ = self.init([], "--harness", "codex", terminal=False)
+        self.assertIn("$soc-factory setup", out)
+        _, _, out, _ = self.init([], "--harness", "codex", "--without", "soc-factory", terminal=False)
+        self.assertNotIn("soc-factory setup", out)
+
     def test_6_a_wrong_answer_is_asked_again(self):
         target, rc, out, asked = self.init(["vim", "codex", "alice", "@alice", "", "y"])
         self.assertEqual(rc, 0, out)
