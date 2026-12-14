@@ -144,6 +144,11 @@ class RunnerTests(Case):
         self.write("tests/email/test_a.py", "import email.utils\n" + PASSING)
         self.assertEqual(self.runner().returncode, 0)
 
+    def test_3_the_same_without_a_test_package(self):
+        self.write("tests/email/__init__.py", "")
+        self.write("tests/email/test_a.py", PASSING)
+        self.assertEqual(self.runner().returncode, 0)
+
     def test_4_some_skips_beside_passing_tests_pass(self):
         skipped_class = (
             "class S(unittest.TestCase):\n    @classmethod\n    def setUpClass(cls):\n"

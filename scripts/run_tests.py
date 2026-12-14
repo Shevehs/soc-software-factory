@@ -34,8 +34,9 @@ class Result(unittest.TextTestResult):
         self.passed += err is None
 
 argv = ['tests', 'discover', '-s', 'tests', '-v']
-argv += ['-t', '.'] if os.path.isfile('tests/__init__.py') else []  # for relative imports
-sys.path.append(os.path.abspath('tests'))  # sibling imports; last, so no folder there hides a library
+if os.path.isfile('tests/__init__.py'):
+    argv += ['-t', '.']  # for relative imports
+    sys.path.append(os.path.abspath('tests'))  # sibling imports; last, so no folder there hides a library
 runner = unittest.TextTestRunner(resultclass=Result, verbosity=2)
 result = unittest.main(module=None, argv=argv, testRunner=runner, exit=False).result
 sys.exit(0 if result.passed and result.wasSuccessful() else 1)
