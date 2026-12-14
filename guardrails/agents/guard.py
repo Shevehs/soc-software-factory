@@ -384,7 +384,7 @@ def is_guard_file(path, cwd):
 # settings files that can switch the hooks off (`disableAllHooks`), wherever they are
 SWITCH_FILES = ("*/.github/copilot/settings*.json", "*/.claude/settings*.json")
 # arguments that hold file content, not the file written
-CONTENT_KEYS = ("content", "file_text", "new_str", "old_str")
+CONTENT_KEYS = ("content", "file_text", "insert_text", "new_str", "new_string", "old_str", "old_string")
 PATCH_PATH = re.compile(r"(?m)^[ \t]*\*\*\* (?:(?:Add|Update|Delete) File|Move to):[ \t]*(.*?)[ \t\r]*$")
 WRITERS = ("edit", "create", "apply_patch", "str_replace_editor")
 
@@ -396,22 +396,32 @@ def is_switch_file(path, cwd):
         found = [os.path.normpath(full), os.path.realpath(full)]
     except (OSError, ValueError):
         return False
-    own = os.path.expanduser("~/.copilot/settings.json").lower()
+    homes = ["~/.copilot"] + ([os.environ["COPILOT_HOME"]] if os.environ.get("COPILOT_HOME") else [])
+    own = [os.path.join(os.path.expanduser(home), "settings.json") for home in homes]
+    own = [os.path.normpath(p).lower() for p in own] + [os.path.realpath(p).lower() for p in own]
     return any(
-        name.lower() == own or any(fnmatch.fnmatchcase(name.lower(), p) for p in SWITCH_FILES)
+        name.lower() in own or any(fnmatch.fnmatchcase(name.lower(), p) for p in SWITCH_FILES)
         for name in found
     )
 
 
-def written(args):
-    """The paths a writing tool would change: its path arguments, or those of the patch it carries."""
+def written(args, patch=False):
+    """The paths a writing tool would change: its path arguments, or those of the patch it carries.
+
+    `patch` is for `apply_patch`, where a patch is read under any key.
+    """
     if isinstance(args, str):
         paths = PATCH_PATH.findall(args)
         return paths if paths or "\n" in args else [args]
     if isinstance(args, dict):
-        return [p for key, value in args.items() if key not in CONTENT_KEYS for p in written(value)]
+        return [
+            p
+            for key, value in args.items()
+            if key not in CONTENT_KEYS or (patch and "*** Begin Patch" in str(value))
+            for p in written(value, patch)
+        ]
     if isinstance(args, list):
-        return [p for value in args for p in written(value)]
+        return [p for value in args for p in written(value, patch)]
     return []
 
 
@@ -431,7 +441,7 @@ def copilot_reason(event, cwd):
     if (tool in ("view", "grep", "rg") or viewing) and any(is_secret(path, cwd) for path in strings(args)):
         return "secret files are not read"
     if tool in WRITERS and not viewing:
-        for path in written(args):
+        for path in written(args, tool == "apply_patch"):
             if is_guard_file(path, cwd):
                 return "a person changes the guard"
             if is_switch_file(path, cwd):

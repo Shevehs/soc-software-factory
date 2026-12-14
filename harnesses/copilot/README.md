@@ -7,31 +7,48 @@
 | `.github/copilot-instructions.md` | points to `AGENTS.md` |
 | `.github/agents/review-change.agent.md` | the read-only reviewer, the same file Claude Code gets |
 | `.github/hooks/factory-guard.json` | runs the guard before every tool call |
-| `.github/hooks/guard.py` | refuses force pushes, pushes to `main` or `master`, `gh pr merge` and `gh pr review --approve`, reading secret files with the `view` and `grep` tools, and changing itself or its hook file with the `edit` and `create` tools |
+| `.github/hooks/guard.py` | refuses force pushes, pushes to `main` or `master`, `gh pr merge` and `gh pr review --approve`; reading secret files with `view`, `grep` and `rg`; changing, with `edit`, `create`, `apply_patch` or `str_replace_editor`, itself, its hook file or a settings file that can switch hooks off |
 
 Sources: [hooks.json](hooks.json) and [guard.py](../../guardrails/agents/guard.py), shared with Claude Code. The
 [CODEOWNERS](../../guardrails/github/codeowners/CODEOWNERS.template) line for `/.github/` covers all of them.
 
 **Not tried with GitHub Copilot.** Written from the documented
-[hook](https://docs.github.com/en/copilot/reference/hooks-configuration) and
+[hook](https://docs.github.com/en/copilot/reference/hooks-reference) and
 [custom agent](https://docs.github.com/en/copilot/reference/custom-agents-configuration) formats; the tests feed the
-guard the documented input. The names of the tool arguments are not documented.
+guard the documented input. The names of the tool arguments, and the form of an `apply_patch` call, are not documented:
+the guard assumes the `*** Begin Patch` format.
+
+`doctor` and `sync` fail when `.github/copilot/settings.json`, `.github/copilot/settings.local.json`,
+`.claude/settings.json` or `.claude/settings.local.json` sets `disableAllHooks`, or cannot be read.
 
 ## What this does not guarantee
 
-- **A shell command can still read a secret file.** The guard sees the text of a command, not the files it opens, and
-  nothing here sandboxes the shell. Keep production secrets off the machine. A search of a folder that holds one is not
-  refused either.
-- **The agent can still rewrite its guard**, with a shell command or with an edit tool not named here
-  (`apply_patch`, for one). Other files under
-  `.github/`, workflows included, are not protected. `CODEOWNERS` and `doctor` are what notice a change.
-- **Only the `bash`, `powershell`, `view`, `grep`, `edit` and `create` tools are looked at.** Other tools are not: an MCP tool that
-  merges a pull request, or another way to read or write to a shell, goes through.
+- **The hooks can be switched off.** `disableAllHooks` in one of those files, or in your `~/.copilot/settings.json` (or under
+  `COPILOT_HOME`), skips the guard in Copilot CLI ([reference](https://docs.github.com/en/copilot/reference/hooks-reference)). The guard
+  refuses the file tools, but not a shell command, `copilot config --repo` included. A `.local` file is usually not
+  committed, so only `doctor` on that workstation sees it; `doctor` does not read your user settings.
+- **The hooks do not run everywhere.** Repository hooks need a trusted folder. An organisation that sets
+  `allowManagedHooksOnly`, or `strictPluginOnlyCustomization` for hooks, blocks them in Copilot CLI: the guard then has
+  to be shipped by the administrator.
+- **A shell command can still read a secret file or rewrite the guard.** The guard sees the text of a command, not the
+  files it opens. Copilot CLI and VS Code have a local
+  [sandbox](https://docs.github.com/en/copilot/concepts/about-cloud-and-local-sandboxes) for the shell, off by
+  default; the factory does not configure it. Keep production secrets off the machine. A search of a folder that holds
+  one is not refused either.
+- **Managed restrictions do not reach every cloud session.** An agent started by assigning an issue or mentioning it
+  runs on GitHub Actions, where managed `permissions` and `sandbox` settings do not apply
+  ([reference](https://docs.github.com/en/copilot/reference/enterprise-managed-settings-reference)).
+- **Only the `bash`, `powershell`, `view`, `grep`, `rg`, `edit`, `create`, `apply_patch` and `str_replace_editor` tools
+  are looked at.** An MCP tool that merges a pull request, or another way to write to a shell, goes through. Files
+  under `.github/` other than the guard's, workflows included, are not protected: `CODEOWNERS` and `doctor` are what
+  notice a change.
 - **The guard can be worked around** (a script, an alias, a variable), and it lets the call through when it fails. A
   hook that times out lets the call through too. The GitHub ruleset is what blocks a merge.
 - **Without `python3` every tool call is refused**: Copilot treats a failing hook as a refusal.
 - **The hook has a `bash` command only**, so it does not run with PowerShell.
-- **Whether VS Code runs hooks is not documented.** They are documented for Copilot CLI and the cloud agent.
+- **VS Code runs these hooks only for its Copilot session target, in preview**
+  ([documentation](https://code.visualstudio.com/docs/copilot/customization/hooks)); its other targets have their own
+  hooks or none of these.
 
 ## Set by hand
 

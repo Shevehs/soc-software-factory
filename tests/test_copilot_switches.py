@@ -4,9 +4,10 @@ import json
 import os
 import re
 import unittest
+from unittest import mock
 
 import test_sync
-from test_claude_harness import HarnessCase, factory, run_factory
+from test_claude_harness import ROOT, HarnessCase, factory, run_factory
 from test_copilot_harness import GUARD, HOOKS, GuardTests
 
 SETTINGS = (
@@ -66,11 +67,20 @@ class PatchTests(Calls):
         for body in ("+x", "+see %s" % GUARD, "+*** Update File: %s" % GUARD, "-.claude/settings.json"):
             with self.subTest(body=body):
                 self.assertFalse(self.call("apply_patch", {"input": patch(["Update File: docs/a.md", body])}))
-        for key in ("file_text", "new_str", "old_str", "content"):
+        for key in ("file_text", "new_str", "old_str", "content", "insert_text", "new_string", "old_string"):
             with self.subTest(key=key):
                 self.assertFalse(
                     self.call("edit", {"path": ".gitignore", key: ".claude/settings.local.json"})
                 )
+
+    def test_1_a_patch_is_read_under_any_key(self):
+        for key in ("content", "file_text", "new_str"):
+            with self.subTest(key=key):
+                self.assertTrue(self.call("apply_patch", {key: patch(["Update File: " + GUARD, "+x"])}))
+
+    def test_5_the_user_settings_moved_by_copilot_home_are_refused(self):
+        with mock.patch.dict(os.environ, {"COPILOT_HOME": str(self.target / "home")}):
+            self.assertTrue(self.call("edit", {"path": str(self.target / "home/settings.json")}))
 
     def test_3_a_patch_sent_as_plain_text_is_judged_the_same_way(self):
         def raw(text):
@@ -181,6 +191,23 @@ class SyncTests(test_sync.SyncCase):
         path.write_text('{"disableAllHooks": true}')
         self.push("hooks off")
         self.expect(1, ".claude/settings.json", "disableAllHooks")
+
+
+class ReadmeTests(unittest.TestCase):
+    def test_11_the_readme_names_each_gap_and_says_nothing_was_tried(self):
+        text = " ".join((ROOT / "harnesses/copilot/README.md").read_text(encoding="utf-8").split())
+        for needle in (
+            "Not tried with GitHub Copilot",
+            "disableAllHooks",
+            "copilot config --repo",
+            "trusted folder",
+            "allowManagedHooksOnly",
+            "strictPluginOnlyCustomization",
+            "sandbox",
+            "GitHub Actions",
+            "apply_patch",
+        ):
+            self.assertIn(needle, text)
 
 
 if __name__ == "__main__":
