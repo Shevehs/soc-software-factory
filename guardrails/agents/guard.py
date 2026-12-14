@@ -7,6 +7,7 @@ edit tools. It reads the text of the command, so it can be worked around: the Gi
 merge. Exit 2 refuses; anything else lets the call through, including an error in this script.
 """
 
+import collections
 import fnmatch
 import json
 import os
@@ -34,6 +35,10 @@ WRAPPERS = {
 }
 
 
+# a path an output redirection writes, among the commands `Reader` finds
+Written = collections.namedtuple("Written", "path")
+
+
 class Reader:
     """Splits a shell line into its simple commands, those of substitutions and shell heredocs included.
 
@@ -55,6 +60,8 @@ class Reader:
             if word is not None:
                 if not skip:
                     words.append(word)
+                elif skip == "out" and not re.fullmatch(r"\d+|-", word):  # not the `1` of `2>&1`
+                    self.found.append(Written(word))
                 word, skip = None, False
 
         def end_command():
@@ -98,8 +105,9 @@ class Reader:
                     self.pos += 1  # process substitution: its commands run
                     word = self.substitution()
                 else:
-                    self.pos += len(re.compile(r"<<<|&>>?|>>|>\||>&|<&|<>|<|>").match(text, self.pos)[0])
-                    skip = True
+                    operator = re.compile(r"<<<|&>>?|>>|>\||>&|<&|<>|<|>").match(text, self.pos)[0]
+                    self.pos += len(operator)
+                    skip = "out" if ">" in operator else "in"
             elif char == "\n":
                 end_command()
                 self.pos += 1
@@ -283,8 +291,101 @@ def gh_reason(args):
     return None
 
 
-def reason(text, cwd):
-    """Why the command line is refused, or None."""
+def option_values(args, names):
+    """The values given to the options `names`, joined to them or not."""
+    found = []
+    for index, arg in enumerate(args):
+        for name in names:
+            # a short option may end a group (`-sSLo`) and hold its value (`-ofile`)
+            short = len(name) == 2 and re.fullmatch(r"-[A-Za-z]*?%s(.*)" % name[1], arg)
+            if arg == name or (short and not short[1]):
+                found += args[index + 1 : index + 2]
+            elif short:
+                found.append(short[1].lstrip("="))
+            elif arg.startswith(name + "="):
+                found.append(arg[len(name) + 1 :])
+    return found
+
+
+def operands(args, with_value=()):
+    """The arguments that are neither options nor their values."""
+    found, skip = [], False
+    for arg in args:
+        if skip:
+            skip = False
+        elif arg.startswith("-") and arg != "-":
+            skip = arg in with_value
+        else:
+            found.append(arg)
+    return found
+
+
+def changed_by(name, args):
+    """The paths a command changes, for the common commands that change files; a partial list by nature."""
+    if name in ("rm", "unlink", "tee"):
+        return operands(args)
+    if name == "truncate":
+        return operands(args, ("-s", "--size", "-r", "--reference"))
+    if name == "mv":  # what is moved away is gone too
+        return operands(args) + option_values(args, ("-t", "--target-directory"))
+    if name in ("cp", "install", "ln"):
+        target = option_values(args, ("-t", "--target-directory"))
+        paths = operands(args, ("-m", "--mode", "-o", "--owner", "-g", "--group", "-t", "--target-directory"))
+        return target or paths[1:][-1:]
+    if name == "sed" and any(re.match(r"-[nErs]*i|--in-place", arg) for arg in args):
+        scripted = any(arg.startswith(("-e", "-f", "--expression", "--file")) for arg in args)
+        paths = operands(args, ("-e", "-f", "--expression", "--file"))
+        return paths if scripted else paths[1:]
+    if name == "dd":
+        return [arg[3:] for arg in args if arg.startswith("of=")]
+    if name == "curl":
+        return option_values(args, ("-o", "--output"))
+    if name == "git":
+        rest = after_options(args, ("-C", "-c", "--git-dir", "--work-tree", "--namespace"))
+        command, after = rest[:1], rest[1:]
+        if command not in (["mv"], ["rm"], ["restore"], ["checkout"]):
+            return []
+        if command == ["rm"] and "--cached" in after:
+            return []  # the file stays on disk
+        if (
+            command == ["restore"]
+            and {"--staged", "-S"} & set(after)
+            and not {"--worktree", "-W"} & set(after)
+        ):
+            return []
+        folder = os.path.join("", *option_values(args[: len(args) - len(rest)], ("-C",)))
+        return [os.path.join(folder, path) for path in operands(after, ("-s", "--source", "-b", "-B"))]
+    return []
+
+
+def changes_protected(name, args, line, cwd):
+    """True when the command changes a protected file, as far as its words show it."""
+    paths, gathered = changed_by(name, args), []
+    if name == "xargs":  # the paths may come from earlier in the line
+        rest = after_options(args, ("-I", "-n", "-P", "-L", "-d"))
+        if rest[:1] and os.path.basename(rest[0]) in ("rm", "mv", "unlink", "truncate"):
+            paths = rest[1:]
+            gathered = [word for words in line if isinstance(words, list) for word in words]
+    # a folder named on the way to the list (`cd .github`) is not what gets removed: files only
+    return any(is_protected(path, cwd, folders=True) for path in paths) or any(
+        is_protected(path, cwd) for path in gathered
+    )
+
+
+def switches_hooks_off(name, args):
+    """True for `copilot config` setting `disableAllHooks` to anything but false."""
+    if name != "copilot" or args[:1] != ["config"] or "--rm" in args:
+        return False
+    words = operands(args[1:])
+    return words[:1] == ["disableAllHooks"] and words[1:2] not in ([], ["false"])
+
+
+def reason(text, cwd, protect=False):
+    """Why the command line is refused, or None.
+
+    With `protect` (GitHub Copilot), changing the guard or a settings file that can switch it off is refused
+    too, as far as the text of the command shows it.
+    """
     found = []
     try:
         Reader(text, found).read()
@@ -294,6 +395,10 @@ def reason(text, cwd):
     lost = False  # a `cd` went somewhere the text does not say: what it led to stays in its subshell
     outside = []  # where the shell was before each open subshell
     for words in found:
+        if isinstance(words, Written):
+            if protect and is_protected(words.path, cwd):
+                return PROTECTED
+            continue
         if words == "(":
             outside.append((cwd, branch, lost))
             continue
@@ -308,6 +413,11 @@ def reason(text, cwd):
             continue
         name, args = os.path.basename(words[0]), words[1:]
         why = None
+        if protect:
+            if switches_hooks_off(name, args):
+                return PROTECTED
+            if changes_protected(name, args, found, cwd):
+                return PROTECTED
         if name == "cd":
             where = ["-"] if "-" in args else after_options(args, ())
             target = where[0] if where else "~"
@@ -334,7 +444,7 @@ def reason(text, cwd):
         elif name in SHELLS:
             for flag, value in zip(args, args[1:]):
                 if re.fullmatch(r"-\w*c", flag):
-                    why = reason(value, cwd)
+                    why = reason(value, cwd, protect)
         if why:
             return why
     return None
@@ -381,18 +491,112 @@ def is_guard_file(path, cwd):
     return found.lower() in [p.lower() for p in own]
 
 
+# settings files that can switch the hooks off (`disableAllHooks`), wherever they are
+SWITCH_FILES = ("*/.github/copilot/settings*.json", "*/.claude/settings*.json")
+HOLDING_FOLDERS = ("*/.github", "*/.github/hooks", "*/.github/copilot", "*/.claude", "*/.claude/hooks")
+PROTECTED = "a person changes the guard and the settings that can switch it off"
+# arguments that hold file content, not the file written
+CONTENT_KEYS = ("content", "file_text", "insert_text", "new_str", "new_string", "old_str", "old_string")
+PATCH_PATH = re.compile(r"(?m)^[ \t]*\*\*\* (?:(?:Add|Update|Delete) File|Move to):[ \t]*(.*?)[ \t\r]*$")
+WRITERS = ("edit", "create", "apply_patch", "str_replace_editor")
+
+
+def is_protected(path, cwd, folders=False):
+    """True when changing `path` changes the guard or a switch file; `folders` counts those that hold one."""
+    if not readable(path):
+        return False
+    if is_guard_file(path, cwd) or is_switch_file(path, cwd):
+        return True
+    if not folders:
+        return False
+    try:
+        full = os.path.join(cwd, os.path.expanduser(path))
+        found = [os.path.normpath(full).lower(), os.path.realpath(full).lower()]
+    except (OSError, ValueError):
+        return False
+    home = os.path.normpath(os.path.expanduser("~/.copilot")).lower()
+    return any(
+        name == home or any(fnmatch.fnmatchcase(name, pattern) for pattern in HOLDING_FOLDERS)
+        for name in found
+    )
+
+
+def mcp_reason(tool, args):
+    """Why a GitHub MCP call is refused, or None. How Copilot prefixes the name is not documented."""
+    if tool.endswith("merge_pull_request"):
+        return "a person merges pull requests"
+    if not isinstance(args, dict):
+        return None
+    if tool.endswith("pull_request_review_write") and str(args.get("event")).upper() == "APPROVE":
+        return "a person approves pull requests"
+    writes = tool.endswith(("push_files", "create_or_update_file", "delete_file"))
+    if writes and "owner" in args and "repo" in args:  # other servers have tools of the same names
+        branch = re.sub(r"^(refs/)?heads/", "", str(args.get("branch")))
+        if branch in DEFAULT_BRANCHES:
+            return "no write to %s: work on a branch and open a pull request" % branch
+    return None
+
+
+def is_switch_file(path, cwd):
+    """True when writing `path` could switch the hooks off."""
+    try:
+        full = os.path.join(cwd, os.path.expanduser(path))
+        found = [os.path.normpath(full), os.path.realpath(full)]
+    except (OSError, ValueError):
+        return False
+    homes = ["~/.copilot"] + ([os.environ["COPILOT_HOME"]] if os.environ.get("COPILOT_HOME") else [])
+    own = [os.path.join(os.path.expanduser(home), "settings.json") for home in homes]
+    own = [os.path.normpath(p).lower() for p in own] + [os.path.realpath(p).lower() for p in own]
+    return any(
+        name.lower() in own or any(fnmatch.fnmatchcase(name.lower(), p) for p in SWITCH_FILES)
+        for name in found
+    )
+
+
+def written(args, patch=False):
+    """The paths a writing tool would change: its path arguments, or those of the patch it carries.
+
+    `patch` is for `apply_patch`, where a patch is read under any key.
+    """
+    if isinstance(args, str):
+        paths = PATCH_PATH.findall(args)
+        return paths if paths or "\n" in args else [args]
+    if isinstance(args, dict):
+        return [
+            p
+            for key, value in args.items()
+            if key not in CONTENT_KEYS or (patch and "*** Begin Patch" in str(value))
+            for p in written(value, patch)
+        ]
+    if isinstance(args, list):
+        return [p for value in args for p in written(value, patch)]
+    return []
+
+
 def copilot_reason(event, cwd):
     """Why a GitHub Copilot tool call is refused, or None."""
     tool, args = event["toolName"], event["toolArgs"]
     if isinstance(args, str):
-        args = json.loads(args)
+        try:
+            args = json.loads(args)
+        except ValueError:
+            if tool != "apply_patch":  # the patch itself, not JSON
+                raise
     if tool in ("bash", "powershell"):
-        return reason(args["command"], cwd)
+        return reason(args["command"], cwd, protect=True)
+    why = mcp_reason(tool, args)
+    if why:
+        return why
     # the names of the path arguments are not documented, so every one is looked at
-    if tool in ("view", "grep") and any(is_secret(path, cwd) for path in strings(args)):
+    viewing = tool == "str_replace_editor" and isinstance(args, dict) and args.get("command") == "view"
+    if (tool in ("view", "grep", "rg") or viewing) and any(is_secret(path, cwd) for path in strings(args)):
         return "secret files are not read"
-    if tool in ("edit", "create") and any(is_guard_file(path, cwd) for path in strings(args)):
-        return "a person changes the guard"
+    if tool in WRITERS and not viewing:
+        for path in written(args, tool == "apply_patch"):
+            if is_guard_file(path, cwd):
+                return "a person changes the guard"
+            if is_switch_file(path, cwd):
+                return "a person changes the settings that can switch the hooks off"
     return None
 
 
