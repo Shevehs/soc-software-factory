@@ -922,9 +922,7 @@ def cmd_update(args, log=print):
             params["tests"] = True
             log("tests/ found: CI now runs them (--no-tests to turn this off)")
         else:  # the pinned commit may not have the action
-            log(
-                "tests/ found: to run them in CI, update with --sha <factory commit with the tests action>"
-            )
+            log("tests/ found: to run them in CI, update with --sha <factory commit with the tests action>")
     files = render(params)
     for warning in checkout_warnings(params):
         log(warning)

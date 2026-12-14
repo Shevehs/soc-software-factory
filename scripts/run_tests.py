@@ -41,7 +41,7 @@ def installs(root):
 
 
 def needs_pytest(root):
-    """True when unittest would miss tests: pytest configuration or imports, plain test functions, *_test.py."""
+    """True when unittest would miss tests: pytest configuration or imports, plain test functions, *_test."""
     if (root / "pytest.ini").is_file() or (root / "conftest.py").is_file():
         return True
     if "[tool.pytest" in read(root / "pyproject.toml"):
