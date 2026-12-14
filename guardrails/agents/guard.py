@@ -381,18 +381,61 @@ def is_guard_file(path, cwd):
     return found.lower() in [p.lower() for p in own]
 
 
+# settings files that can switch the hooks off (`disableAllHooks`), wherever they are
+SWITCH_FILES = ("*/.github/copilot/settings*.json", "*/.claude/settings*.json")
+# arguments that hold file content, not the file written
+CONTENT_KEYS = ("content", "file_text", "new_str", "old_str")
+PATCH_PATH = re.compile(r"(?m)^[ \t]*\*\*\* (?:(?:Add|Update|Delete) File|Move to):[ \t]*(.*?)[ \t\r]*$")
+WRITERS = ("edit", "create", "apply_patch", "str_replace_editor")
+
+
+def is_switch_file(path, cwd):
+    """True when writing `path` could switch the hooks off."""
+    try:
+        full = os.path.join(cwd, os.path.expanduser(path))
+        found = [os.path.normpath(full), os.path.realpath(full)]
+    except (OSError, ValueError):
+        return False
+    own = os.path.expanduser("~/.copilot/settings.json").lower()
+    return any(
+        name.lower() == own or any(fnmatch.fnmatchcase(name.lower(), p) for p in SWITCH_FILES)
+        for name in found
+    )
+
+
+def written(args):
+    """The paths a writing tool would change: its path arguments, or those of the patch it carries."""
+    if isinstance(args, str):
+        paths = PATCH_PATH.findall(args)
+        return paths if paths or "\n" in args else [args]
+    if isinstance(args, dict):
+        return [p for key, value in args.items() if key not in CONTENT_KEYS for p in written(value)]
+    if isinstance(args, list):
+        return [p for value in args for p in written(value)]
+    return []
+
+
 def copilot_reason(event, cwd):
     """Why a GitHub Copilot tool call is refused, or None."""
     tool, args = event["toolName"], event["toolArgs"]
     if isinstance(args, str):
-        args = json.loads(args)
+        try:
+            args = json.loads(args)
+        except ValueError:
+            if tool != "apply_patch":  # the patch itself, not JSON
+                raise
     if tool in ("bash", "powershell"):
         return reason(args["command"], cwd)
     # the names of the path arguments are not documented, so every one is looked at
-    if tool in ("view", "grep") and any(is_secret(path, cwd) for path in strings(args)):
+    viewing = tool == "str_replace_editor" and isinstance(args, dict) and args.get("command") == "view"
+    if (tool in ("view", "grep", "rg") or viewing) and any(is_secret(path, cwd) for path in strings(args)):
         return "secret files are not read"
-    if tool in ("edit", "create") and any(is_guard_file(path, cwd) for path in strings(args)):
-        return "a person changes the guard"
+    if tool in WRITERS and not viewing:
+        for path in written(args):
+            if is_guard_file(path, cwd):
+                return "a person changes the guard"
+            if is_switch_file(path, cwd):
+                return "a person changes the settings that can switch the hooks off"
     return None
 
 
