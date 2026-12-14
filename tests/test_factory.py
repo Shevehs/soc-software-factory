@@ -80,7 +80,7 @@ class FactoryTests(unittest.TestCase):
                 "CLAUDE.md",
                 ".claude/hooks/guard.py",
                 ".claude/settings.json",
-                ".claude/skills/factory/SKILL.md",
+                ".claude/skills/soc-factory/SKILL.md",
                 ".claude/skills/plan-change/SKILL.md",
                 ".claude/agents/review-change.md",
                 ".github/pull_request_template.md",
@@ -1470,28 +1470,8 @@ class HardeningTests(unittest.TestCase):
 
 
 class SkillTests(unittest.TestCase):
-    def test_setup_writes_the_skill_for_one_agent_only(self):
-        with (
-            tempfile.TemporaryDirectory() as tmp,
-            mock.patch.object(factory, "ROOT", Path(tmp)),
-            mock.patch.object(factory, "read_source", return_value="skill text"),
-        ):
-            for harness, folder in factory.SKILL_DIRS.items():
-                rc = factory.cmd_setup(mock.Mock(harness=harness), log=lambda line: None)
-                self.assertEqual(rc, 0)
-                self.assertEqual((Path(tmp) / folder / "factory-setup/SKILL.md").read_text(), "skill text")
-            self.assertEqual(len(list(Path(tmp).rglob("SKILL.md"))), 3)
-
-    def test_setup_is_a_command_and_its_output_is_ignored_by_git(self):
-        self.assertEqual(
-            factory.build_parser().parse_args(["setup", "--harness", "codex"]).func, factory.cmd_setup
-        )
-        ignore = (factory.ROOT / ".gitignore").read_text()
-        for folder in factory.SKILL_DIRS.values():
-            self.assertIn("/%s/factory-setup/" % folder, ignore)
-
     def test_skills_have_a_name_matching_their_folder(self):
-        for folder in ("factory-setup", "factory"):
+        for folder in ("soc-factory",):
             text = (factory.ROOT / "assets/skills" / folder / "SKILL.md").read_text()
             head = text.split("---")[1]
             self.assertIn("name: %s\n" % folder, head)
@@ -1499,9 +1479,9 @@ class SkillTests(unittest.TestCase):
 
     def test_install_writes_the_factory_skill_where_each_harness_reads_it(self):
         paths = {
-            "claude-code": ".claude/skills/factory/SKILL.md",
-            "codex": ".agents/skills/factory/SKILL.md",
-            "copilot": ".github/skills/factory/SKILL.md",
+            "claude-code": ".claude/skills/soc-factory/SKILL.md",
+            "codex": ".agents/skills/soc-factory/SKILL.md",
+            "copilot": ".github/skills/soc-factory/SKILL.md",
         }
         for tool, path in paths.items():
             with tempfile.TemporaryDirectory() as tmp:
