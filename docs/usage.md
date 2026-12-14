@@ -31,6 +31,14 @@ With Claude Code or Copilot (not tried with Copilot), the installed `AGENTS.md` 
 before it opens or updates a pull request. You can also ask for it ("have review-change review this change"). Pass it the
 request, the approved plan, the change class and the diff: it runs no command, so it sees only that and the files.
 
+## Setting up with your agent
+
+After `init`, `/soc-factory setup` (`$soc-factory setup` in Codex; not for Genie Code) finishes the installation. Before
+the push, the agent reports what would block pull requests in an existing repository: tests that cannot run in CI, lint
+errors, secrets in the history, invisible Unicode, paths without a code owner. It drafts the `TODO` sections of
+`AGENTS.md`. It asks before it runs the repository's code or changes anything. This is advice from an agent, not a
+check: `doctor` and CI remain the checks.
+
 ## The project's tests
 
 If `tests/` holds Python test files, CI runs them, with nothing to configure: it installs `requirements.txt` and a
