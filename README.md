@@ -34,6 +34,7 @@ The skill library, further sub-agents, settings for Codex and the guardrail test
   D4 scheduled loop (C1 only). The agent never approves or merges.
 - **Commit trailers** on every commit: `Factory-Assisted: <tool>/<D0..D4>`, or `Factory-Assisted: none`. Agent-assisted
   commits also carry `Change-Class: C1|C2|C3`. `Ticket: ABC-123` is optional. All of them go in the last paragraph.
+  In commit lines, write the code only: `C3`, not `C3 (sensitive)`.
 
 ## Lifecycle
 
@@ -107,7 +108,7 @@ It adds these files:
 | `.github/pull_request_template.md` | the description and checklist of a pull request |
 | `AGENTS.md` | the rules for coding agents; complete its `TODO` sections |
 | the `soc-factory` skill | lets your agent finish the setup, check and update the guardrails (`.claude/`, `.agents/` or `.github/skills/`; not for [Genie Code](harnesses/genie-code/README.md)) |
-| the `plan-change` skill | your agent says the change class, gives a plan (and test cases for C3) and, for C2 and C3, waits for your yes; an instruction, not a lock (same folders) |
+| the `plan-change` skill | your agent says the change class, gives a plan (and test cases for C3 (sensitive)) and, for C2 (standard) and C3, waits for your yes; an instruction, not a lock (same folders) |
 | `.claude/agents/review-change.md` | for Claude Code: a read-only review of a change before its pull request; advice, not an approval |
 | `CLAUDE.md` or `.github/copilot-instructions.md` | for Claude Code or Copilot: points to `AGENTS.md` |
 | `.github/agents/review-change.agent.md`, `.github/hooks/` | for Copilot: the same reviewer, and a command guard run before each tool call |
@@ -201,7 +202,7 @@ The only rules imposed on a team that uses a coding agent.
 4. Existing tests change only with their owners' agreement (CODEOWNERS).
 5. The agent runs sandboxed, with command approval, restricted network access and secret reads denied (the
    delegation level from which this applies, D2 or D3, is still to be confirmed).
-6. No D3 or D4 work on C3 changes, without exception.
+6. No D3 (background agent) or D4 (scheduled loop) work on C3 (sensitive) changes, without exception.
 7. Skills, sub-agents and MCP servers from outside come from an approved registry, with pinned versions and a security
    review; the factory's own are reviewed in the pull request that changes them.
 8. Contributions produced with an agent at D2 and above carry a commit trailer (the installed workflow asks for

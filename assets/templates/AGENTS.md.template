@@ -20,7 +20,11 @@ Installed by soc-software-factory ({{TOOL}} adapter). Edit freely; `soc-factory 
   Ticket: ABC-123            (optional)
   ```
 
-  Security-team code is C3 by default. D3 allows C1-C2 only, D4 allows C1 only.
+  Security-team code is C3 (sensitive) by default. D3 (background agent) allows C1 (minor) and C2 (standard) only, D4
+  (scheduled loop) allows C1 only.
+- In commit lines, write the code only (`C3`, `agent/D2`). When you tell a person a class or a level, add its name:
+  C1 (minor), C2 (standard), C3 (sensitive); D0 (completion), D1 (assistant), D2 (supervised agent), D3 (background
+  agent), D4 (scheduled loop).
 - If your coding agent has a `review-change` sub-agent, run it on the diff before you open or update a pull request,
   and show its answer. Without that sub-agent this rule does not apply: do not stop or ask about it.
 

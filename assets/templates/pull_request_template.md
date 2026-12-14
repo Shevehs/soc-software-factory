@@ -4,15 +4,15 @@
 
 ## Change class and delegation
 
-- Change-Class: C1 / C2 / C3 (security-team code is C3 by default)
-- Delegation level used: D0 / D1 / D2 / D3 / D4 / none
+- Change-Class: C1 (minor) / C2 (standard) / C3 (sensitive); security-team code is C3 (sensitive) by default
+- Delegation level used: D0 (completion) / D1 (assistant) / D2 (supervised agent) / D3 (background agent) / D4 (scheduled loop) / none
 - [ ] Every commit carries `Factory-Assisted` (`none` if no agent), and `Change-Class` when an agent helped
 
 ## Checks
 
 - [ ] Tests added or updated; existing tests changed only with their owners' agreement
 - [ ] No production data, secrets or customer data in code, tests, logs or this description
-- [ ] C2: plan approved before code. C3: tests validated before code, one reviewer qualified in security
+- [ ] C2 (standard): plan approved before code. C3 (sensitive): tests validated before code, one reviewer qualified in security
 
 ## Notes for the reviewer
 

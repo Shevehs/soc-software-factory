@@ -25,7 +25,8 @@ Change-Class: C3                     C1 | C2 | C3, required unless Factory-Assis
 Ticket: SEC-123                      optional, key format checked when present
 ```
 
-Rule 6 is enforced here: D3 allows C1–C2 only, D4 allows C1 only.
+Rule 6 is enforced here: D3 (background agent) allows C1 (minor) and C2 (standard) only, D4 (scheduled loop) allows C1
+only. In commit lines, write the code only: `C3 (sensitive)` is refused.
 
 Matching is case-insensitive and looks at every body line, not only the last paragraph, so a
 following `Co-Authored-By` paragraph cannot hide the trailers. The price: a prose line that starts
@@ -100,7 +101,7 @@ default install copies the actions and scripts into the repository. When it is n
 - `secrets` has known blind spots: content added only while resolving a merge commit is not read, and a pull
   request can silence findings with `.gitattributes` (`-diff`), `.gitleaks.toml`, `.gitleaksignore` or a
   `gitleaks:allow` comment. The CODEOWNERS template protects the two gitleaks files; review the rest.
-- The ruleset requires one approval for every change: the second reviewer of C3 is not enforced.
+- The ruleset requires one approval for every change: the second reviewer of C3 (sensitive) is not enforced.
 - Third-party actions are pinned to a commit and the gitleaks image in `secrets` to a digest. The actions run on Node 24, which needs a
   runner 2.327.1 or later on self-hosted runners. Nothing raises those pins by itself: review and update them here. In a repository, upgrade the command, run `update` (with
   `--sha <new commit>` if it was installed with `--pinned-actions`, or it keeps calling the old actions, and `doctor`

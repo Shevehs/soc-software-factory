@@ -140,4 +140,4 @@ Stays manual:
 - Complete `AGENTS.md`.
 - With a ruleset and a single code owner, that owner's own pull requests cannot be merged: nobody else can give the
   code-owner review. Name a team or a second code owner, or have a second account author the pull requests.
-- The ruleset asks for one approval. The second, security reviewer of a C3 change is not enforced.
+- The ruleset asks for one approval. The second, security reviewer of a C3 (sensitive) change is not enforced.
