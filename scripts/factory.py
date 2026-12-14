@@ -5,7 +5,6 @@
         --factory-repo my-org/soc-software-factory --sha <40-hex commit>
     factory.py verify  --target ../repo
     factory.py update  --target ../repo [--sha <new commit>]
-    factory.py setup   --harness codex
     factory.py init    --target ../repo --harness codex [--commit|--push --assisted none]
     factory.py doctor  --target ../repo [--repo OWNER/NAME]
     factory.py sync    --target ../repo
@@ -58,7 +57,7 @@ LEVELS = ("standard", "starter")
 TARGET_HELP = "repository to work on (default: the git repository you are in)"
 SKILL_DIRS = {"claude-code": ".claude/skills", "codex": ".agents/skills", "copilot": ".github/skills"}
 WITHOUT_HELP = "do not install this skill or sub-agent, and remember it (repeatable)"
-SETUP_SKILL = "factory-setup"  # for a clone of the factory only, never installed in a target repository
+RENAMED = {"factory": "soc-factory"}  # assets that changed name: an opt-out under the old one still holds
 STARTER_ACTIONS = ("secrets", "unicode", "trailers")  # what the starter level runs
 VENDOR_ACTIONS = "./.github/factory/actions"  # actions copied into the target with --vendor
 VENDOR_SCRIPTS = ".github/scripts"  # where the copied actions find ../../../scripts/<name>
@@ -293,7 +292,7 @@ def finish_workflow(text, params):
 def installed_skills():
     """Skills copied into every target repository: each folder of assets/skills with a SKILL.md."""
     found = (path.parent.name for path in (ROOT / "assets/skills").glob("*/SKILL.md"))
-    return sorted(name for name in found if name != SETUP_SKILL)
+    return sorted(found)
 
 
 def installed_agents():
@@ -333,7 +332,7 @@ def render(params):
     """Return {relative path: content} for the given parameters."""
     validate(params)
     tool = params["tool"]
-    without = set(params.get("without") or [])
+    without = {RENAMED.get(name, name) for name in params.get("without") or []}
     if params.get("profile") == "python":
         commands = (
             "```bash\nmake check    # ruff lint, format check, unit tests\n"
@@ -815,9 +814,10 @@ def params_from_args(args, log=print):
 
 def without_params(names, before=()):
     """The `without` parameter: the names opted out before and now; absent when there are none."""
-    check_without(names or [])
     check_without_type(before)  # before merging: a string would be read letter by letter
-    every = sorted(set(before) | set(names or []))
+    names = [RENAMED.get(name, name) for name in names or []]
+    check_without(names)
+    every = sorted({RENAMED.get(name, name) for name in before} | set(names))
     return {"without": every} if every else {}
 
 
@@ -1253,6 +1253,43 @@ def print_commit_steps(args, target, message, log):
     return base, empty
 
 
+def interactive():
+    """True when a person can answer: a terminal, not CI or a command run by an agent."""
+    return sys.stdin.isatty() and sys.stdout.isatty()
+
+
+def ask(question, valid):
+    """The answer to `question`, asked again until `valid` accepts it."""
+    while True:
+        try:
+            answer = input(question).strip()
+        except (EOFError, KeyboardInterrupt):
+            raise FactoryError("cancelled: nothing was written") from None
+        if valid(answer):
+            return answer
+
+
+def ask_options(args):
+    """Ask for the install options that were not given; True when something was asked."""
+    asked = False
+    if not args.tool:
+        args.tool = ask("Coding agent (%s): " % ", ".join(TOOLS), lambda a: a in TOOLS)
+        asked = True
+    if not args.codeowner and not args.with_codeowners:
+        question = "Code owner of the protected files (@user or @org/team, empty for none): "
+        args.codeowner = ask(question, lambda a: not a or OWNER_RE.fullmatch(a)) or None
+        asked = True
+    if args.level is None and args.profile is None:
+        question = "Use the recommended settings (standard level, no language profile)? [Y/n] "
+        if ask(question, lambda a: a.lower() in ("", "y", "yes", "n", "no")).lower().startswith("n"):
+            args.level = ask("Level (%s): " % ", ".join(LEVELS), lambda a: a in LEVELS)
+            if args.level == "standard":
+                question = "Language profile (%s, empty for none): " % ", ".join(sorted(PROFILES))
+                args.profile = ask(question, lambda a: not a or a in PROFILES) or None
+        asked = True
+    return asked
+
+
 def cmd_init(args, log=print):
     """Install, then optionally commit on a branch (--commit) and push it with a pull request (--push).
 
@@ -1272,9 +1309,24 @@ def cmd_init(args, log=print):
     if args.target is None:
         log("target: %s" % clean(target))
         args.target = str(target)  # the printed commands must work from any folder
+    asked = False
+    if interactive():
+        if load_lock(target) is not None:  # say so before asking anything
+            raise FactoryError("already installed here: use `update`")
+        asked = ask_options(args)
+    if not args.tool:
+        build_parser().error("the following arguments are required: --harness/--tool")
+    args.level = args.level or "standard"
     commit = (args.commit or args.push) and not args.dry_run
     if commit:
         init_preflight(args, target)
+    if asked and not args.dry_run:
+        args.dry_run = True
+        cmd_install(args, log)
+        args.dry_run = False
+        if ask("Install these files? [y/N] ", lambda a: True).lower() not in ("y", "yes"):
+            log("nothing was written")
+            return 1
     rc = cmd_install(args, log)
     if args.dry_run or rc != 0:
         if rc == 2:
@@ -1377,21 +1429,9 @@ def cmd_init(args, log=print):
         log("     %s github-setup --repo %s --apply" % (cli(), repo))
         log("  3. see what is missing:")
         log("     %s doctor --target %s --repo %s" % (cli(), shlex.quote(args.target), repo))
-    return 0
-
-
-def cmd_setup(args, log=print):
-    """Put the factory-setup skill where the chosen agent reads it, in this clone of the factory."""
-    if PACKAGED:
-        raise FactoryError("`setup` works in a clone of the factory: python3 scripts/factory.py setup")
-    rel = SKILL_DIRS[args.harness] + "/factory-setup/SKILL.md"
-    write(ROOT, rel, read_source("assets/skills/factory-setup/SKILL.md"), False)
-    start = {"codex": "$factory-setup"}.get(args.harness, "/factory-setup")
-    log("wrote %s (git ignores it)" % rel)
-    log(
-        "now open %s in this folder and run %s (restart the session if it was already open)"
-        % (args.harness, start)
-    )
+    if args.tool in SKILL_DIRS and "soc-factory" not in lock_params.get("without", []):
+        start = "$soc-factory" if args.tool == "codex" else "/soc-factory"
+        log("or open %s in the repository and run %s setup" % (args.tool, start))
     return 0
 
 
@@ -1656,13 +1696,13 @@ def cmd_doctor(args, log=print):
     return 1 if failures else 0
 
 
-def add_install_arguments(install):
-    """Arguments shared by `install` and `init`."""
+def add_install_arguments(install, asked=False):
+    """Arguments shared by `install` and `init`; with `asked`, those left out stay unset, to be asked for."""
     install.add_argument(
         "--harness",
         "--tool",
         dest="tool",
-        required=True,
+        required=not asked,
         choices=TOOLS,
         help="coding agent to write the adapter for",
     )
@@ -1708,7 +1748,7 @@ def add_install_arguments(install):
     install.add_argument(
         "--level",
         choices=LEVELS,
-        default="standard",
+        default=None if asked else "standard",
         help="starter = secrets, Unicode and trailers only; standard = everything (default)",
     )
     install.add_argument("--without", action="append", metavar="NAME", help=WITHOUT_HELP)
@@ -1756,14 +1796,10 @@ def build_parser():
     verify.add_argument("--target", help=TARGET_HELP)
     verify.set_defaults(func=cmd_verify)
 
-    setup_skill = sub.add_parser("setup", help="install the factory-setup skill for your agent in this clone")
-    setup_skill.add_argument("--harness", required=True, choices=sorted(SKILL_DIRS))
-    setup_skill.set_defaults(func=cmd_setup)
-
     init = sub.add_parser(
         "init", help="install, optionally commit and open the pull request, say what is next"
     )
-    add_install_arguments(init)
+    add_install_arguments(init, asked=True)
     init.add_argument("--commit", action="store_true", help="commit the installed files on a new branch")
     init.add_argument(
         "--push", action="store_true", help="push the branch and open a pull request (implies --commit)"
