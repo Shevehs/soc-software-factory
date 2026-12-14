@@ -15,6 +15,7 @@ The skill library, further sub-agents, settings for Codex and the guardrail test
 ## Contents
 
 - [Concepts](#concepts)
+- [Lifecycle](#lifecycle)
 - [Install the command](#install-the-command)
 - [Use it in a repository (new or existing)](#use-it-in-a-repository-new-or-existing)
   - [Step 1: install the files](#step-1-install-the-files)
@@ -22,6 +23,7 @@ The skill library, further sub-agents, settings for Codex and the guardrail test
   - [Check what is missing](#check-what-is-missing)
   - [Keep it up to date](#keep-it-up-to-date)
 - [The socle: eight security rules](#the-socle-eight-security-rules)
+- [Documentation](#documentation)
 - [Development](#development)
 
 ## Concepts
@@ -32,6 +34,16 @@ The skill library, further sub-agents, settings for Codex and the guardrail test
   D4 scheduled loop (C1 only). The agent never approves or merges.
 - **Commit trailers** on every commit: `Factory-Assisted: <tool>/<D0..D4>`, or `Factory-Assisted: none`. Agent-assisted
   commits also carry `Change-Class: C1|C2|C3`. `Ticket: ABC-123` is optional. All of them go in the last paragraph.
+
+## Lifecycle
+
+The factory's assets target a generic eight-step process. How many steps a change takes depends on its class: a C1
+change skips specification and planning.
+
+**Frame → Specify → Plan → Implement → Verify → Review → Deliver → Operate and learn**
+
+Today the factory is strongest at verification and review; it has nothing yet for specification, delivery and
+operations. Step by step, with what enforces it: [docs/lifecycle.md](docs/lifecycle.md).
 
 ## Install the command
 
@@ -198,6 +210,19 @@ The only rules imposed on a team that uses a coding agent.
 on GitHub (6 and 8 on the trailers the author declares). Rule 3 only in part: dependency and SAST scans are off by
 default and the check before the commit is only an optional hook; rules 5 and 7 in part; rule 1 is planned. Details: [docs/security-baseline.md](docs/security-baseline.md).
 
+## Documentation
+
+| To | Read |
+| --- | --- |
+| choose options, update, set code owners | [docs/usage.md](docs/usage.md) |
+| see which steps of a change are covered | [docs/lifecycle.md](docs/lifecycle.md) |
+| see how far each security rule is enforced | [docs/security-baseline.md](docs/security-baseline.md) |
+| know what each check does and its limits | [guardrails/github](guardrails/github/README.md) |
+| set up a coding agent | [Claude Code](harnesses/claude-code/README.md), [Codex](harnesses/codex/README.md), [Copilot](harnesses/copilot/README.md), [Genie Code](harnesses/genie-code/README.md) |
+| see the skills, sub-agents and profiles | [skills](assets/skills/README.md), [sub-agents](assets/agents/README.md), [Python profile](assets/profiles/python/README.md) |
+| understand a decision | [docs/adr/](docs/adr/) |
+| browse research notes | [docs/README.md](docs/README.md) |
+
 ## Development
 
 ```bash
@@ -207,5 +232,4 @@ python3 scripts/check_unicode.py
 
 In a clone the installer also runs without being installed (`python3 scripts/factory.py`).
 
-Layout and conventions for agents: [AGENTS.md](AGENTS.md). Reference and research notes: [docs/README.md](docs/README.md);
-decisions: [docs/adr/](docs/adr/). Some documents are kept in local working copies only and are not part of the repository.
+Layout and conventions for agents: [AGENTS.md](AGENTS.md). Some documents are kept in local working copies only and are not part of the repository.
