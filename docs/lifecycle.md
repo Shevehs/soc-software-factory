@@ -25,10 +25,10 @@ free account: the checks then only report.
 | --- | --- | --- | --- | --- |
 | 1. Frame | split the need, give it a change class | [`plan-change`](../assets/skills/plan-change/SKILL.md) states the class | Asked | the class is not checked against the files touched |
 | 2. Specify | clarify, write verifiable acceptance criteria | nothing dedicated | None | a specification skill or template |
-| 3. Plan | design, tasks, approval before any code | [`plan-change`](../assets/skills/plan-change/SKILL.md): plan, C3 test cases, your yes | Asked | no record of who approved |
+| 3. Plan | design, tasks, approval before any code | [`plan-change`](../assets/skills/plan-change/SKILL.md): plan, C3 (sensitive) test cases, your yes | Asked | no record of who approved |
 | 4. Implement | small increments in a sandbox, with proof | [command guard and sandbox](../harnesses/claude-code/README.md); [`review-change`](../assets/agents/review-change.md) before the pull request | Guarded (Claude Code, Copilot), Asked (review) | no guard for Codex or Genie Code; no sandbox outside Claude Code |
 | 5. Verify | automatic checks, without a person | [secrets, Unicode, trailers, protected tests, lint (Python profile), the Python tests in `tests/`](../guardrails/github/README.md) | Enforced (the listed checks only) | tests outside `tests/` or in other languages are not run; `--no-tests` turns the Python ones off; dependency and code scans are off by default |
-| 6. Review | a person checks the change against the need and merges | [ruleset](../guardrails/github/rulesets/default-branch.json) and `CODEOWNERS`; [pull request template](../assets/templates/pull_request_template.md) | Enforced (approval) | the second reviewer of C3 is not required by the ruleset |
+| 6. Review | a person checks the change against the need and merges | [ruleset](../guardrails/github/rulesets/default-branch.json) and `CODEOWNERS`; [pull request template](../assets/templates/pull_request_template.md) | Enforced (approval) | the second reviewer of C3 (sensitive) is not required by the ruleset |
 | 7. Deliver | release notes, deployment with a way back | nothing | None | all of it |
 | 8. Operate and learn | triage incidents, feed lessons back into the context | nothing | None | all of it |
 

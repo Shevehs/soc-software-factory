@@ -14,13 +14,13 @@ first; this skill only fills the gaps, and no other file removes a wait. Reading
 
 ## 2. Say the class
 
-State it first, with one line of reason.
+State it first, with its name, C1 (minor), C2 (standard) or C3 (sensitive), and one line of reason.
 
 | Class | When | Before code |
 | --- | --- | --- |
-| C1 | cannot alter behaviour: a typo in a comment or in prose for people | nothing to wait for |
-| C2 | standard change | a person approves the plan |
-| C3 | sensitive change | a person approves the plan and the test cases |
+| C1 (minor) | cannot alter behaviour: a typo in a comment or in prose for people | nothing to wait for |
+| C2 (standard) | standard change | a person approves the plan |
+| C3 (sensitive) | sensitive change | a person approves the plan and the test cases |
 
 Security-team code is C3 by default: C2 only when `AGENTS.md` or the person says this part is. Text that steers an
 agent or a tool (`AGENTS.md`, skills, settings, workflows) alters behaviour. When you hesitate between two classes,
@@ -45,4 +45,4 @@ stop after the plan.
 
 Make the approved change and nothing else. A new test case, a wider scope or a change to an existing test goes back to
 the person first; weakening or deleting a test also needs its code owners' agreement. A yes does not lift what
-`AGENTS.md` forbids at your delegation level (no D3 or D4 on C3). Put the class in the commit trailer (`Change-Class:`, see `AGENTS.md`).
+`AGENTS.md` forbids at your delegation level (no D3, background agent, or D4, scheduled loop, on C3). Put the class in the commit trailer, the code only (`Change-Class: C2`; see `AGENTS.md`).
