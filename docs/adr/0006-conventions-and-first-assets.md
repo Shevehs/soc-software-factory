@@ -78,7 +78,7 @@ record adds two skills and one sub-agent to what is installed; the rest of ADR 0
 1. The conventions in the `AGENTS.md` template. Existing installs receive them at their next `update`; an edited
    `AGENTS.md` gets a `.factory-new` copy to merge.
 2. `plan-change`.
-3. `review-change`, for Claude Code first; how Codex and Copilot define sub-agents is to be checked.
+3. `review-change`, for Claude Code first; Copilot now gets the same file; how Codex defines sub-agents is to be checked.
 4. `check-dependency`.
 
 A later step, not part of this record: a hook that refuses code changes until a person has approved the plan, so that

@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "hooks": {
+    "preToolUse": [
+      {
+        "type": "command",
+        "bash": "f=.github/hooks/guard.py; [ ! -f \"$f\" ] || python3 -I \"$f\"",
+        "cwd": ".",
+        "timeoutSec": 10
+      }
+    ]
+  }
+}

@@ -34,6 +34,7 @@ bypass-selection = true            # everything in the wheel is listed below
 "assets" = "soc_factory/data/assets"
 "guardrails" = "soc_factory/data/guardrails"
 "harnesses/claude-code" = "soc_factory/data/harnesses/claude-code"
+"harnesses/copilot" = "soc_factory/data/harnesses/copilot"
 ".github/actions" = "soc_factory/data/.github/actions"
 "VERSION" = "soc_factory/data/VERSION"
 

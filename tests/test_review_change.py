@@ -38,7 +38,7 @@ class InstalledSubAgentTests(HarnessCase):
         self.assertEqual((target / INSTALLED).read_bytes(), source.read_bytes())
 
     def test_2_other_agents_get_no_sub_agent(self):
-        for tool in ("codex", "copilot", "genie-code"):
+        for tool in ("codex", "genie-code"):
             files = factory.render({"tool": tool, "no_ci": True})
             self.assertNotIn("review-change", " ".join(files), tool)
 
@@ -73,7 +73,7 @@ class SubAgentSourceTests(unittest.TestCase):
     def test_5_a_new_file_is_installed_and_the_readme_is_not(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
-            for folder in ("assets", "harnesses"):
+            for folder in ("assets", "guardrails", "harnesses"):
                 shutil.copytree(factory.ROOT / folder, root / folder)
             (root / "assets/agents/demo.md").write_text("---\nname: demo\ndescription: d\ntools: Read\n---\n")
             with mock.patch.object(factory, "ROOT", root):
