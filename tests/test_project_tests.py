@@ -114,6 +114,32 @@ class RunnerTests(Case):
         self.write("tests/test_b.py", PASSING.replace("pass\n", "self.fail()\n"))
         self.assertNotEqual(self.runner().returncode, 0)
 
+    def test_3_no_failing_test_goes_unnoticed(self):
+        """Layouts unittest would skip in silence go to pytest, which is not installed here: never a pass."""
+        self.write("tests/test_a.py", PASSING)
+        for rel, text in (
+            ("tests/unit/test_b.py", PASSING),  # no __init__.py
+            ("tests/my-tests/test_b.py", PASSING),  # not importable by name
+            ("tests/test_c.py", "class TestThing:\n    def test_x(self):\n        assert False\n"),
+            ("tests/test_c.py", "if True:\n    def test_x():\n        assert False\n"),
+        ):
+            with self.subTest(rel=rel, text=text):
+                self.write(rel, text)
+                self.assertTrue(run_tests.needs_pytest(self.target))
+                (self.target / rel).unlink()
+
+    def test_3_a_test_package_may_use_relative_imports(self):
+        self.write("tests/__init__.py", "")
+        self.write("tests/helpers.py", "X = 1\n")
+        self.write("tests/test_a.py", "from .helpers import X\n" + PASSING)
+        self.assertEqual(self.runner().returncode, 0)
+
+    def test_4_only_skipped_tests_is_a_failure(self):
+        self.write(
+            "tests/test_a.py", PASSING.replace("    def test_ok", "    @unittest.skip('x')\n    def test_ok")
+        )
+        self.assertNotEqual(self.runner().returncode, 0)
+
     def test_4_no_test_to_run_is_a_failure(self):
         self.write("tests/test_a.py", "x = 1\n")
         self.assertNotEqual(self.runner().returncode, 0)
@@ -123,8 +149,13 @@ class RunnerTests(Case):
         self.write("requirements.txt", "requests\n")
         self.write("pyproject.toml", "[tool.ruff]\nline-length = 100\n")
         self.assertEqual(run_tests.installs(self.target), ["-r", "requirements.txt"])
-        self.write("pyproject.toml", "[project]\nname = 'x'\n")
+        self.write("pyproject.toml", "[build-system]\nrequires = []\n\n[project]\nname = 'x'\n")
         self.assertEqual(run_tests.installs(self.target), ["-r", "requirements.txt", "."])
+
+    @unittest.skipIf(sys.version_info < (3, 11), "tomllib")
+    def test_8_an_application_gets_its_dependencies_without_being_built(self):
+        self.write("pyproject.toml", "[project]\nname = 'x'\ndependencies = ['requests>=2']\n")
+        self.assertEqual(run_tests.installs(self.target), ["requests>=2"])
 
     def test_8_pytest_only_when_the_tests_need_it(self):
         self.write("tests/test_a.py", PASSING)
@@ -159,6 +190,25 @@ class LifecycleTests(Case):
         self.assertEqual(rc, 0)
         self.assertIsNone(self.job("tests"))
         self.assertNotIn("tests", self.params())
+
+    def test_5_turning_it_off_removes_what_only_the_tests_used(self):
+        self.write("tests/test_a.py", PASSING)
+        self.install("--profile", "python")
+        self.update("--no-tests")
+        self.assertFalse((self.target / RUNNER).exists())
+        self.assertFalse((self.target / ACTION).exists())
+        rc, lines = run("verify", "--target", str(self.target))
+        self.assertEqual(rc, 0, lines)
+
+    def test_6_a_changed_workflow_is_not_reported_as_running_them(self):
+        self.install()
+        path = self.target / WORKFLOW
+        path.write_text(path.read_text() + "# ours\n")
+        self.write("tests/test_a.py", PASSING)
+        _, lines = self.update()
+        text = "\n".join(lines)
+        self.assertNotIn("CI now runs them", text)
+        self.assertIn("by hand", text)
 
     def test_6_update_adds_the_job_and_says_so(self):
         self.install()

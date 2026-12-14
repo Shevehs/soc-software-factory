@@ -6,6 +6,7 @@ pytest is used when the tests need it. A run that finds no test fails.
 """
 
 import argparse
+import ast
 import os
 import re
 import subprocess
@@ -15,19 +16,22 @@ from pathlib import Path
 
 # unittest itself only reports "no test ran" as a failure from Python 3.12
 UNITTEST = (
-    "import sys, unittest\n"
+    "import os, sys, unittest\n"
     "argv = ['tests', 'discover', '-s', 'tests', '-v']\n"
+    "argv += ['-t', '.'] if os.path.isfile('tests/__init__.py') else []  # for relative imports\n"
     "result = unittest.main(module=None, argv=argv, exit=False).result\n"
-    "sys.exit(0 if result.testsRun and result.wasSuccessful() else 1)\n"
+    "sys.exit(0 if result.testsRun > len(result.skipped) and result.wasSuccessful() else 1)\n"
 )
-PYTEST_USE = re.compile(r"^(import pytest\b|from pytest\b|(async )?def test_)", re.MULTILINE)
+PYTEST_IMPORT = re.compile(r"^\s*(import pytest\b|from pytest\b)", re.MULTILINE)
 
 
 def read(path):
+    """Text of a file, empty when it is not there."""
     return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
 
 
 def test_files(root):
+    """Files under `tests/` that unittest or pytest would take for tests."""
     tests = root / "tests"
     return sorted(set(tests.rglob("test*.py")) | set(tests.rglob("*_test.py")))
 
@@ -35,23 +39,60 @@ def test_files(root):
 def installs(root):
     """Arguments of `pip install` for what the repository lists."""
     args = ["-r", "requirements.txt"] if (root / "requirements.txt").is_file() else []
-    if re.search(r"^\[(project|build-system)\]", read(root / "pyproject.toml"), re.MULTILINE):
+    text = read(root / "pyproject.toml")
+    if re.search(r"^\[build-system\]", text, re.MULTILINE):
         args.append(".")
+    elif re.search(r"^\[project\]", text, re.MULTILINE):
+        try:  # an application: its dependencies, without building it
+            import tomllib
+        except ImportError:  # before Python 3.11
+            return [*args, "."]
+        args += tomllib.loads(text).get("project", {}).get("dependencies", [])
     return args
 
 
-def needs_pytest(root):
-    """True when unittest would miss tests: pytest configuration or imports, plain test functions, *_test."""
+def pytest_configured(root):
+    """True when the repository configures pytest itself."""
     if (root / "pytest.ini").is_file() or (root / "conftest.py").is_file():
         return True
-    if "[tool.pytest" in read(root / "pyproject.toml"):
+    return "[tool.pytest" in read(root / "pyproject.toml") or any((root / "tests").rglob("conftest.py"))
+
+
+def unittest_would_skip(root, path):
+    """True when unittest would pass over tests of this file in silence."""
+    folder = path.parent
+    while folder != root / "tests":  # unittest only descends into importable packages
+        if not folder.name.isidentifier() or not (folder / "__init__.py").is_file():
+            return True
+        folder = folder.parent
+    text = read(path)
+    if path.name.endswith("_test.py") or PYTEST_IMPORT.search(text):
         return True
-    if list((root / "tests").rglob("conftest.py")):
-        return True
-    return any(p.name.endswith("_test.py") or PYTEST_USE.search(read(p)) for p in test_files(root))
+    try:
+        nodes = list(ast.parse(text).body)
+    except (SyntaxError, ValueError):
+        return False  # unittest reports it as an error
+    while nodes:
+        node = nodes.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            if node.name.startswith("test"):
+                return True  # a plain test function
+        elif isinstance(node, ast.ClassDef):
+            plain = not any("TestCase" in ast.dump(base) for base in node.bases)
+            if plain and node.name.startswith("Test"):
+                return True  # pytest runs unittest classes too, so a wrong guess costs nothing
+        else:
+            nodes.extend(ast.iter_child_nodes(node))  # under `if`, `try` and the like
+    return False
+
+
+def needs_pytest(root):
+    """True when the repository is set up for pytest, or unittest would miss tests."""
+    return pytest_configured(root) or any(unittest_would_skip(root, path) for path in test_files(root))
 
 
 def main(argv=None):
+    """Install what is listed, run the tests and return their exit code."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--root", default=".")
     parser.add_argument("--pytest-version", required=True, help="exact pytest version, when pytest is needed")
@@ -73,7 +114,11 @@ def main(argv=None):
                 subprocess.run(pip + packages, cwd=root, check=True)
             if pytest:
                 subprocess.run([*pip, "pytest==%s" % args.pytest_version], cwd=root, check=True)
-        command = [python, "-m", "pytest", "tests"] if pytest else [python, "-c", UNITTEST]
+        command = [python, "-c", UNITTEST]
+        if pytest:
+            command = [python, "-m", "pytest", "tests"]
+            if not pytest_configured(root):  # the files unittest would take, too
+                command += ["-o", "python_files=test*.py *_test.py"]
         return subprocess.run(command, cwd=root, env=env).returncode
 
 
