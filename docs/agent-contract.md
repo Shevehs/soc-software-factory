@@ -47,6 +47,9 @@ command can read, write and reach. The **ruleset** is GitHub's protection of the
 - **G5:** `merge_pull_request`; an approving `pull_request_review_write`; `push_files`, `create_or_update_file` or `delete_file` on `main` or `master`.
 - **G6:** `.env`, `.env.local`, `.env.*.local`, `.env.production`, `*.pem`, `*.key`, `~/.ssh`, `~/.aws`, `~/.azure`, `~/.config/gcloud`, `~/.databrickscfg`, `~/.netrc`.
 
+`soc-factory update` is not refused. After a yes, the agent may run it: it installs the factory's version of the guard
+and settings, and leaves locally modified files alone, with a `.factory-new` copy that a person merges.
+
 ### What still gets through
 
 - A script, `python -c` or another interpreter, `eval`, a path held in a variable or written as a glob, `find -delete`,
