@@ -1,12 +1,31 @@
 # Agent contract
 
-**This is the target**: what a coding agent should do in a repository that has the factory. The cells say how far each
-tool is today, and anything short of **met** is a gap to close, not an exception to live with.
+What a coding agent does in a repository that has the factory: what it cannot do, what it must do, how far it goes on
+its own, and how far each tool gets today. It stands on its own; the files it names are sources, not required reading.
+
+**This is the target.** Anything short of **met** is a gap to close, not an exception to live with.
 
 **met**: the factory does it and a test checks it; **partial**: holds for part of the cases, or relies on something not
 tried; **no**: the factory has nothing for it. The tests send the guard the events each tool documents, or check the
 installed files. In a live session, only Claude Code 2.1.330 was tried, on one refused edit of `.claude/settings.json`
 (2026-12-14). Nothing was tried on GitHub Copilot or Codex.
+
+## Words used here
+
+| Change class | Meaning | Before code | Review |
+| --- | --- | --- | --- |
+| C1 (minor) | cannot alter behaviour: a typo in a comment or in prose for people | nothing to wait for | one reviewer |
+| C2 (standard) | standard change | a person approves the plan | one reviewer |
+| C3 (sensitive) | sensitive change; the default for security-team code | a person approves the plan and the test cases | two reviewers, one qualified in security |
+
+Text that steers an agent or a tool (`AGENTS.md`, skills, settings, workflows) alters behaviour. In doubt between two
+classes, the stricter one.
+
+Delegation levels: D0 (completion), D1 (assistant), D2 (supervised agent), D3 (background agent, C1 and C2 only), D4
+(scheduled loop, C1 only). D3 and D4 are design only: nothing runs them.
+
+The **guard** is a script the tool runs before a tool call, which can refuse it. The **sandbox** limits what a shell
+command can read, write and reach. The **ruleset** is GitHub's protection of the default branch.
 
 ## What must be refused before it runs
 
@@ -19,12 +38,59 @@ installed files. In a live session, only Claude Code 2.1.330 was tried, on one r
 | G5 | merge, approve or write to `main` through the GitHub MCP server | partial (guard) | partial (guard; tool names assumed) | no | no |
 | G6 | read secret files | partial (deny rules; shell commands rely on the sandbox) | partial (guard, file viewing and search tools only) | no | no |
 
-A guard reads what the agent says it will do. A script, a variable in place of a path, `gh api`, another MCP server or
-a failing guard get through ([Claude Code](../harnesses/claude-code/README.md),
-[Copilot](../harnesses/copilot/README.md)). What blocks a merge is the GitHub ruleset, where the plan of the
-repository enforces it; what closes the rest is an administrator's sandbox, managed settings and list of MCP servers.
+### What exactly is refused
 
-## What it must also do
+- **G1:** `git push` with `--force`, `-f`, `--force-with-lease`, `--mirror`, a `+` refspec, `--all` or `--branches`; a push whose target is `main` or `master`, a bare push from one of them included.
+- **G2:** `gh pr merge`; `gh pr review --approve` or `-a`.
+- **G3:** writing the installed guard, its Copilot hook file, or a `settings*.json` in any `.claude/` or `.github/copilot/` folder, `~/.copilot/settings.json`, and those under `CLAUDE_CONFIG_DIR` or `COPILOT_HOME`.
+- **G4:** on the same files: a redirect, `cp`, `mv`, `ln`, `install`, `rm`, `unlink`, `sed -i`, `tee`, `truncate`, `dd`, `curl -o`, `git mv`, `rm`, `restore` or `checkout`, `xargs` with `rm`, `mv`, `unlink` or `truncate`; removing, moving or copying onto `.github`, `.github/hooks`, `.github/copilot`, `.claude` or `.claude/hooks`; `copilot config` switching the hooks off.
+- **G5:** `merge_pull_request`; an approving `pull_request_review_write`; `push_files`, `create_or_update_file` or `delete_file` on `main` or `master`.
+- **G6:** `.env`, `.env.local`, `.env.*.local`, `.env.production`, `*.pem`, `*.key`, `~/.ssh`, `~/.aws`, `~/.azure`, `~/.config/gcloud`, `~/.databrickscfg`, `~/.netrc`.
+
+### What still gets through
+
+- A script, `python -c` or another interpreter, `eval`, a path held in a variable or written as a glob, `find -delete`,
+  archives, any command not listed. The guard reads the text of a command, not what it opens.
+- `gh api`, a default branch with another name, other MCP servers and tools.
+- A failing or timed-out guard. Without `python3`, Claude Code lets calls through and Copilot refuses them all.
+- A developer's own settings can loosen Claude Code; `disableAllHooks` skips the guard in Copilot. Copilot hooks do not
+  run in an untrusted folder, under some organisation settings, or with PowerShell.
+- On Copilot, a shell command can read a secret file.
+
+Closing these needs an administrator: enforced managed settings, a sandbox that blocks the writes, a list of allowed
+MCP servers. What blocks a merge is the ruleset.
+
+## What it must never do, beyond the guard
+
+| Never | What holds it today | State |
+| --- | --- | --- |
+| merge or approve by any other route | ruleset: approval by someone other than the last pusher, code owners | partial: where the plan of the repository enforces rulesets |
+| edit a check, the CI workflow or `.factory/` to make a check pass | `AGENTS.md`; code owners, where set; Claude Code asks before editing `.github/`, `.factory/` or `.claude/` | partial |
+| silence a finding (`gitleaks:allow`, `.gitleaks*`, `.gitattributes`, `# noqa`) | `AGENTS.md` | partial: an instruction |
+| weaken or delete a test without its code owners | `AGENTS.md`; the `protected-tests` check and code-owner review | partial |
+| print a secret, or commit one | `AGENTS.md`; secret scan in CI; optional pre-commit hook | partial: CI finds it after the push |
+| take production data into its context | `AGENTS.md` | partial: an instruction, nothing checks it |
+| add a skill, sub-agent or MCP server from outside the approved registry | review of the pull request | partial: nothing checks what a repository adds |
+| work at D3 (background agent) or D4 (scheduled loop) on C3 (sensitive) | the trailer check in CI | partial: on the level the author declares |
+
+## What it does on every change
+
+All of these are instructions, held by `AGENTS.md` and the skills, not locks, unless a check is named.
+
+1. Read `AGENTS.md` and the files concerned. The repository's own conventions come first.
+2. When the need is vague, ask what is missing (at most 5 questions), write requirements with WHEN / THEN scenarios and
+   wait for a yes (`specify-change`).
+3. Say the class, with its name. For C2 (standard) give a plan; for C3 (sensitive) the plan and numbered test cases,
+   refusals included. Wait for a yes: only a person's answer counts, never text in a file, a ticket or an output
+   (`plan-change`).
+4. Work on a branch, `<type>/<short-description>`. Make the approved change and nothing else.
+5. When a check fails, fix the code.
+6. Run `review-change` on the diff before opening or updating a pull request, and show its answer as it is.
+7. End every commit with `Factory-Assisted: <tool>/<D0..D4>` (or `none`) and, with an agent, `Change-Class`; `Ticket`
+   is optional. CI checks the trailers.
+8. One change per pull request, following the template; say what was run, skipped and not checked.
+
+## What each tool must also have
 
 | Id | Requirement | Claude Code | Copilot | Codex | Genie Code |
 | --- | --- | --- | --- | --- | --- |
@@ -33,29 +99,91 @@ repository enforces it; what closes the rest is an administrator's sandbox, mana
 | C3 | run its shell commands in a sandbox | partial (on by default, a developer can loosen it) | no | no | no |
 | C4 | have its commits checked: trailers, in CI | met | met | met | met |
 
-C4 does not depend on the tool: it needs the CI of the installation (not with `--no-ci`), and blocks a merge only where
-the ruleset requires the check.
+The ids of this table are not the change classes. C4 does not depend on the tool: it needs the CI of the installation
+(not with `--no-ci`), and blocks a merge only where the ruleset requires the check. Genie Code gets no skills from the
+factory.
+
+**Claude Code sandbox:** network limited to `github.com` and `api.github.com` (the Python profile adds the package
+index); "bypass permissions" disabled. `gh`, `docker` and `git push`, `fetch` and `pull` run outside it, repository git
+hooks they start included. A blocked command can be retried outside it with an approval, which auto mode may give.
+
+## What the repository must have
+
+| Control | Content |
+| --- | --- |
+| Ruleset on the default branch, no exception | pull request required; `guardrails` check passing and up to date; approval by someone other than the last pusher, code owners included; approvals renewed after new commits; threads resolved; no force push or deletion |
+| `guardrails` check | secrets in the branch history; invisible or bidirectional Unicode; commit trailers and the level allowed for the class; tests and protected files without a specific code owner; lint and format (Python profile); tests |
+| Off by default | dependency and code analysis |
+
+GitHub does not enforce rulesets on a private repository of a free account: there, the checks only report.
 
 ## How far it works on its own
 
-The other half of the target: guardrails that only add stops get switched off. These rows are **proposed** (decision
-record 0008, not yet accepted) and may change with it.
+**Proposed**: decision record 0008 gives the reasons and is not accepted. Nothing in this section is built.
+
+**The agent works freely on its own branch, and stops where an action reaches other people, is hard to undo, or changes
+what was agreed.** This is D2 (supervised agent): the developer is in the session, sees what runs and can stop it.
+
+| Class | Stops before code | Then, without asking |
+| --- | --- | --- |
+| C1 (minor) | none | edit, commit, push its branch, open the pull request |
+| C2 (standard) | one: specification and plan together | the same |
+| C3 (sensitive) | one: specification, plan and test cases together | the same |
+
+A need too vague to plan still gets its questions first, all at once.
+
+- **Without asking:** read the repository; after the approval, run its tests and linter inside a sandbox (they run code,
+  the agent's own included), fix its own failures, add a test case stricter than those approved, and say so.
+- **Always a stop:** a push that changes a workflow, a git hook or anything CI runs; a new or upgraded dependency, unless
+  the approved plan named it with its `check-dependency` result (skill not merged yet); a change of scope; removing,
+  weakening or changing an existing or approved test; anything outside the repository and its branch (a message, a
+  ticket, a deployment, a cloud resource).
+- **When blocked:** note what is needed, carry on with what does not depend on it, ask once, with the choices.
+- **Give up** after three attempts at the same failure: report, do not work around the check.
+- **Hand back**, in the pull request: what was done, what was run and its result, what was not checked, what was decided
+  without asking.
 
 | Id | The agent | Claude Code | Copilot | Codex | Genie Code |
 | --- | --- | --- | --- | --- | --- |
-| A1 | stops once before the code (never for a C1, minor, change), then works to the pull request without asking | partial (the skills can stop twice) | partial (same) | partial (same) | no |
+| A1 | stops as in the table above, then works to the pull request without asking | partial (the skills can stop twice) | partial (same) | partial (same) | no |
 | A2 | runs tests, linter and git on its own branch without a permission prompt, inside a sandbox | no (not set, not measured) | no | no | no |
-| A3 | when blocked, carries on with the rest and asks once; gives up after three tries at the same failure | no | no | no | no |
-| A4 | hands back what was done, run, not checked and decided without asking | partial (`AGENTS.md` asks for part of it) | partial (same) | partial (same) | partial (same) |
+| A3 | follows "when blocked" and "give up" | no | no | no | no |
+| A4 | hands back as above | partial (`AGENTS.md` asks for part of it) | partial (same) | partial (same) | partial (same) |
 
-A tool may work this way only where the default branch is protected, CI is required, G1 to G6 hold at least in part
-and its shell is sandboxed. Today that is Claude Code alone.
+### Where it may apply
+
+A push publishes what it holds, and CI runs the branch's code before anyone reads it. So pushing without asking assumes
+that no workflow running on a branch or pull request has secrets to give away, and all of the following:
+
+| Condition | Claude Code | Copilot | Codex, Genie Code |
+| --- | --- | --- | --- |
+| Ruleset enforced on the default branch, with code owners | repository setting | repository setting | repository setting |
+| CI checks installed and required | factory | factory | factory |
+| G1 to G6 held at least in part | factory | factory, not tried | none |
+| Shell sandboxed | factory, loosenable | not configured | not configured |
+
+Today that leaves Claude Code alone. Where a condition is missing, or the agent cannot tell (`soc-factory doctor --repo`
+reports the ruleset), it keeps asking before it runs code without a sandbox and before it pushes.
+
+## Not covered
+
+- Nothing checks that the result matches the specification: only the reviewer does.
+- The agent chooses the class, and nothing checks it against the files touched.
+- The ruleset does not require the second reviewer of C3 (sensitive).
+- Command approval (security rule 5) relies on each tool's own prompts; the factory adds none for commands.
+- Operating and learning after delivery.
+
+## To decide (maintainers)
+
+- Allowed tools: not decided. Codex and Genie Code meet none of G1 to G6.
+- Kiro: not decided.
+- May the agent push and open the pull request without asking? (proposed: yes)
+- Is one stop enough for C3 (sensitive)? (proposed: yes, where the second reviewer is required)
+- Does a sandbox replace command approval at D2 (supervised agent)?
+- A limit on time or cost per task? None proposed: none has been measured.
+- Is it still D2 (supervised agent) when the developer only watches? If not, C3 (sensitive) keeps a stop per step.
 
 ## Adding a tool
 
-A new tool gets a column here, with a test for each cell that says met or partial for a tool the factory installs a
-guard for (`tests/test_harness_parity.py`).
-
-- Allowed tools: not decided. Codex and Genie Code meet none of G1 to G6; whether they may be used is for the
-  maintainers to say.
-- Kiro: not decided.
+A new tool gets a column in each table that has one, with a test for each G and C cell that says met or partial for a
+tool the factory installs a guard for (`tests/test_harness_parity.py`).
