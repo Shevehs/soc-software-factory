@@ -22,7 +22,8 @@ guard the documented input. The names of the tool arguments are not documented.
 - **A shell command can still read a secret file.** The guard sees the text of a command, not the files it opens, and
   nothing here sandboxes the shell. Keep production secrets off the machine. A search of a folder that holds one is not
   refused either.
-- **The agent can still rewrite its guard**, with a shell command or with an edit tool not named here. Other files under
+- **The agent can still rewrite its guard**, with a shell command or with an edit tool not named here
+  (`apply_patch`, for one). Other files under
   `.github/`, workflows included, are not protected. `CODEOWNERS` and `doctor` are what notice a change.
 - **Only the `bash`, `powershell`, `view`, `grep`, `edit` and `create` tools are looked at.** Other tools are not: an MCP tool that
   merges a pull request, or another way to read or write to a shell, goes through.

@@ -73,7 +73,7 @@ class SubAgentSourceTests(unittest.TestCase):
     def test_5_a_new_file_is_installed_and_the_readme_is_not(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
-            for folder in ("assets", "harnesses"):
+            for folder in ("assets", "guardrails", "harnesses"):
                 shutil.copytree(factory.ROOT / folder, root / folder)
             (root / "assets/agents/demo.md").write_text("---\nname: demo\ndescription: d\ntools: Read\n---\n")
             with mock.patch.object(factory, "ROOT", root):
