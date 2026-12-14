@@ -10,6 +10,8 @@ name = "soc-software-factory"
 dynamic = ["version"]
 description = "Install and check the SOC software factory guardrails in a repository"
 requires-python = ">=3.9"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 dependencies = []
 
 [project.scripts]
