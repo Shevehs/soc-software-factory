@@ -9,7 +9,7 @@ and the guard runs.
 | File | What it does |
 | --- | --- |
 | `.claude/settings.json` | sandbox on; secret files denied; "bypass permissions" mode disabled; editing `.github/`, `.factory/` or `.claude/` asks first |
-| `.claude/hooks/guard.py` | refuses force pushes, pushes to `main` or `master`, `gh pr merge` and `gh pr review --approve` |
+| `.claude/hooks/guard.py` | refuses force pushes, pushes to `main` or `master`, `gh pr merge` and `gh pr review --approve`; changing itself or the settings files (yours in `~/.claude` too), and GitHub MCP merges, approvals and writes to `main` |
 
 Sources: [settings.json](settings.json), [guard.py](../../guardrails/agents/guard.py). The Python profile adds `pypi.org` and
 `files.pythonhosted.org` to the allowed domains.
@@ -17,6 +17,15 @@ Sources: [settings.json](settings.json), [guard.py](../../guardrails/agents/guar
 Tried on macOS with Claude Code 2.1.330: reading `.env` was refused to the file tool, `cat` and a Python script, an
 unlisted host and a write outside the folder were blocked, the guard refused a force push and `gh pr merge`, and edits
 under `.github/`, `.factory/` and `.claude/` asked first. Not tried: Linux, WSL2, `git push` over SSH, `docker`.
+
+## What an agent can no longer do
+
+It cannot change the guard or a `settings.json` or `settings.local.json`, in the repository or in `~/.claude`: you do,
+including a permission rule, a status line or a theme there, and merging `settings.json.factory-new`. Copying or moving
+a file directly into a `.claude` folder, or removing one, is refused too, whichever project it is in. An installation
+whose settings you changed keeps them: until you copy the factory's two `PreToolUse` matchers, `doctor` warns that the
+guard does not run before the editing and MCP tools. The [agent contract](../../docs/agent-contract.md) compares the
+tools.
 
 ## What this does not guarantee
 
@@ -27,8 +36,9 @@ under `.github/`, `.factory/` and `.claude/` asked first. Not tried: Linux, WSL2
 - **`gh`, `docker` and `git push`, `fetch`, `pull` run outside the sandbox**, with no file or network limit; repository
   git hooks started by those commands do too. `docker` gives wide access to the machine. According to the settings
   reference, a line that chains one of them with another command stays in the sandbox.
-- **The guard reads the text of a `Bash` command.** A script, an alias, a variable, `eval` or `xargs` can get around
-  it; `gh api` is not looked at. It judges a push on the branch the line switches to, even if that switch fails. It lets
+- **The guard reads the text of a command, the path of an edit and the arguments of a GitHub MCP call.** A script, an
+  interpreter, a variable or glob in place of a path, `eval` or a command it does not list can get around it; `gh api`
+  and other MCP servers are not looked at; PowerShell is read as a POSIX shell. It judges a push on the branch the line switches to, even if that switch fails. It lets
   the command through if it fails, or if `python3` is missing. The GitHub ruleset is what blocks a merge.
 - Test files are protected by CODEOWNERS and CI, not by a hook.
 

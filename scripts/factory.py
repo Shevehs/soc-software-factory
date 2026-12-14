@@ -507,6 +507,45 @@ def guard_registered(target):
         return False
 
 
+# one call of each kind the guard looks at besides Bash
+GUARDED_TOOLS = ("PowerShell", "Edit", "Write", "NotebookEdit", "mcp__github__merge_pull_request")
+
+
+def matcher_covers(matcher, tool):
+    """Whether a hook `matcher` selects `tool`, as Claude Code reads it."""
+    if matcher in ("", "*"):
+        return True
+    if re.fullmatch(r"[\w\- ,|]+", matcher):  # a list of exact names
+        return tool in [name.strip() for name in re.split(r"[|,]", matcher)]
+    try:
+        return re.search(matcher, tool) is not None
+    except re.error:
+        return False
+
+
+def guard_unseen(target):
+    """The tools the repository's Claude Code settings do not run the command guard before."""
+    try:
+        data = json.loads((target / CLAUDE_SETTINGS).read_text(encoding="utf-8"))
+        matchers = [
+            entry.get("matcher") or ""
+            for entry in data["hooks"]["PreToolUse"]
+            if any(CLAUDE_GUARD in h.get("command", "") for h in entry["hooks"])
+        ]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return []  # `guard_registered` already says so
+    return [tool for tool in GUARDED_TOOLS if not any(matcher_covers(m, tool) for m in matchers)]
+
+
+def guard_unseen_message(tools):
+    """What `doctor` and `sync` say when the guard is registered for Bash only, or not for all it reads."""
+    names = ", ".join("MCP tools" if tool.startswith("mcp__") else tool for tool in tools)
+    return (
+        "%s: the guard does not run before %s" % (CLAUDE_SETTINGS, names),
+        "copy the matchers of the factory's hooks entries (harnesses/claude-code/settings.json)",
+    )
+
+
 # repository settings Copilot reads: `disableAllHooks` in any of them skips the guard
 COPILOT_SWITCH_FILES = (
     ".github/copilot/settings.json",
@@ -1742,6 +1781,8 @@ def cmd_doctor(args, log=print):
         report("ok", "%s what this factory ships" % what)
     if CLAUDE_GUARD in shipped and CLAUDE_GUARD in lock["files"] and not guard_registered(target):
         report("FAIL", *guard_missing_message())
+    elif CLAUDE_GUARD in shipped and CLAUDE_GUARD in lock["files"] and guard_unseen(target):
+        report("WARN", *guard_unseen_message(guard_unseen(target)))
     if params.get("tool") == "copilot":
         for problem, fix in hooks_switched_off(target):
             report("FAIL", problem, fix)

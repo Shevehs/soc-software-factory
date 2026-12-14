@@ -212,6 +212,9 @@ def check_files(factory, clone, lock, commit, repo, target, log):
         if not factory.guard_registered(clone):
             log("files: %s: %s" % factory.guard_missing_message())
             return "step"
+        unseen = factory.guard_unseen(clone)
+        if unseen:  # a warning: nothing to stop on
+            log("files: %s: %s" % factory.guard_unseen_message(unseen))
 
     if params.get("tool") == "copilot":
         off = factory.hooks_switched_off(clone)

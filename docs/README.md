@@ -4,6 +4,7 @@
 | --- | --- |
 | [usage.md](usage.md) | Options, updates, code owners and ruleset of `soc-factory` |
 | [lifecycle.md](lifecycle.md) | What the factory has for each step of a change |
+| [agent-contract.md](agent-contract.md) | What a coding agent must do to be used, and how each tool meets it |
 | [security-baseline.md](security-baseline.md) | How far each of the eight rules is enforced |
 | [adr/](adr/) | Decisions of this repository |
 | [factory-lane.md](factory-lane.md) | The software-factory lane (planned, design only) |
