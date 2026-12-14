@@ -73,6 +73,7 @@ class FactoryTests(unittest.TestCase):
         self.assertNotIn("OWNER/", workflow)
         self.assertRegex(workflow, r'trailers@\w+\n\s+with:\n\s+require: "true"')
         lock = json.loads((self.target / ".factory/lock.json").read_text())
+        # The exact list of what is shipped: add each new skill or sub-agent here (assets/skills/README.md).
         self.assertEqual(
             set(lock["files"]),
             {
@@ -82,6 +83,7 @@ class FactoryTests(unittest.TestCase):
                 ".claude/settings.json",
                 ".claude/skills/soc-factory/SKILL.md",
                 ".claude/skills/plan-change/SKILL.md",
+                ".claude/skills/specify-change/SKILL.md",
                 ".claude/agents/review-change.md",
                 ".github/pull_request_template.md",
                 ".github/workflows/guardrails.yml",
