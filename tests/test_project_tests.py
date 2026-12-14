@@ -1,6 +1,7 @@
 """CI runs a repository's Python tests: the installed job, its runner, and update/doctor."""
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -8,8 +9,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import run_tests  # noqa: E402  (test_factory puts scripts/ on the path)
-from test_factory import SHA1, run
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
+
+import run_tests  # noqa: E402
+from test_factory import SHA1, run  # noqa: E402
 
 WORKFLOW = ".github/workflows/guardrails.yml"
 ACTION = ".github/factory/actions/tests/action.yml"
