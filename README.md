@@ -25,6 +25,7 @@ The skill library, further sub-agents, settings for Codex and the guardrail test
 - [The socle: eight security rules](#the-socle-eight-security-rules)
 - [Documentation](#documentation)
 - [Development](#development)
+- [License](#license)
 
 ## Concepts
 
@@ -238,3 +239,7 @@ python3 scripts/check_unicode.py
 In a clone the installer also runs without being installed (`python3 scripts/factory.py`).
 
 Layout and conventions for agents: [AGENTS.md](AGENTS.md). Some documents are kept in local working copies only and are not part of the repository.
+
+## License
+
+[Apache License 2.0](LICENSE).
