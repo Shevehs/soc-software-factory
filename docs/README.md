@@ -3,6 +3,7 @@
 | File | Purpose |
 | --- | --- |
 | [usage.md](usage.md) | Options, updates, code owners and ruleset of `soc-factory` |
+| [lifecycle.md](lifecycle.md) | What the factory has for each step of a change |
 | [security-baseline.md](security-baseline.md) | How far each of the eight rules is enforced |
 | [adr/](adr/) | Decisions of this repository |
 | [factory-lane.md](factory-lane.md) | The software-factory lane (planned, design only) |
