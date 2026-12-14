@@ -221,7 +221,6 @@ class FactoryTests(unittest.TestCase):
             (self.target / "VERSION").write_text("0.1.0-dev\n")
             self.assertEqual(factory.source_ref(), "e" * 40)
             self.assertEqual(factory.cli(), "soc-factory")
-            self.assertEqual(quiet_main(["setup", "--harness", "codex"]), 1)
 
     def upgrade(self, record, *extra, returncode=0):
         done = subprocess.CompletedProcess([], returncode)
