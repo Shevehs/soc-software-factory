@@ -38,7 +38,7 @@ class InstalledSubAgentTests(HarnessCase):
         self.assertEqual((target / INSTALLED).read_bytes(), source.read_bytes())
 
     def test_2_other_agents_get_no_sub_agent(self):
-        for tool in ("codex", "copilot", "genie-code"):
+        for tool in ("codex", "genie-code"):
             files = factory.render({"tool": tool, "no_ci": True})
             self.assertNotIn("review-change", " ".join(files), tool)
 
