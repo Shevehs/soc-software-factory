@@ -23,6 +23,7 @@ class SetupAssessmentTests(unittest.TestCase):
         self.assertIn("Run the repository's own tests or linter only after a yes", self.setup)
         self.assertIn("Change nothing without a yes", self.setup)
         self.assertIn("never print a secret's value", self.setup)
+        self.assertIn("pushing this history uploads it", self.setup)
 
 
 if __name__ == "__main__":

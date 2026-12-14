@@ -40,6 +40,7 @@ Rules:
      so existing errors block nothing until then.
    - secrets already in the history: `gitleaks git --redact --verbose --log-opts="--full-history HEAD"`, if installed.
      Report file, line and commit only: never open what was flagged, and never print a secret's value.
+     If one is found, say first that pushing this history uploads it, and that it must be revoked.
    - invisible Unicode: `python3 -I .github/scripts/check_unicode.py`, when that file was installed.
    - CODEOWNERS, when the workflow has `protected-tests`: existing tests and protected files without a specific owner.
    - `AGENTS.md`: draft its `TODO` sections (build, test and lint commands, architecture) from what you read, marking
