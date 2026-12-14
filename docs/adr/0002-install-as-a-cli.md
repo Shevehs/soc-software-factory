@@ -134,7 +134,8 @@ A target repository can serve several agents (for example Claude Code and Codex 
    write over a newer install, checks copied by default, and a CI job that installs the built wheel
    outside the checkout.
 2. One `/soc-factory` skill; remove `factory-setup`, `factory.py setup` and `FACTORY_HOME`, and
-   retire the old files in installed repositories.
+   retire the old files in installed repositories. Done: the skill only exists once `init` has run, so `init` asks
+   in a terminal for the options left out.
 3. Several agents per repository, and reconfiguration without deleting the lock file. Remove the
    `github.com` assumption and the agent name in the `AGENTS.md` template.
 4. First release.

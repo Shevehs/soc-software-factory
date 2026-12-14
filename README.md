@@ -9,7 +9,7 @@ The factory is made for security teams, not for software development in general:
 the shared definitions an agent needs to do this work (data sources, fields, vocabulary, detection conventions),
 reviewed like code and installed with the guardrails. **Planned: not designed or built yet.**
 
-**Status: early (v0.1.0-dev).** The CI guardrails, the `soc-factory` installer, a Python profile, three skills, one review sub-agent and its trial cases exist.
+**Status: early (v0.1.0-dev).** The CI guardrails, the `soc-factory` installer, a Python profile, two skills, one review sub-agent and its trial cases exist.
 The skill library, further sub-agents, per-agent settings and the guardrail test bench are planned.
 
 ## Contents
@@ -61,7 +61,7 @@ The **target repository** is the one you want to protect. Setting it up takes tw
 
 Do step 2 after the pull request of step 1 is merged: the ruleset applies to every change to the default branch.
 
-`init` writes the guardrails, `AGENTS.md`, the `/factory` and `/plan-change` skills (none for Genie Code) and, for Claude Code and Copilot, the `review-change` sub-agent into the target repository,
+`init` writes the guardrails, `AGENTS.md`, the `/soc-factory` and `/plan-change` skills (none for Genie Code) and, for Claude Code and Copilot, the `review-change` sub-agent into the target repository,
 and only there. Nothing is written to your agent configuration (`~/.claude`, `~/.codex`, ...).
 
 Requirements: the command above, `git` with a configured identity, and for GitHub steps the CLI `gh` logged in
@@ -94,7 +94,7 @@ It adds these files:
 | `.github/CODEOWNERS` | who must approve which files (with `--codeowner` or `--with-codeowners`) |
 | `.github/pull_request_template.md` | the description and checklist of a pull request |
 | `AGENTS.md` | the rules for coding agents; complete its `TODO` sections |
-| the `factory` skill | lets your agent check and update the guardrails (`.claude/`, `.agents/` or `.github/skills/`; not for [Genie Code](harnesses/genie-code/README.md)) |
+| the `soc-factory` skill | lets your agent finish the setup, check and update the guardrails (`.claude/`, `.agents/` or `.github/skills/`; not for [Genie Code](harnesses/genie-code/README.md)) |
 | the `plan-change` skill | your agent says the change class, gives a plan (and test cases for C3) and, for C2 and C3, waits for your yes; an instruction, not a lock (same folders) |
 | `.claude/agents/review-change.md` | for Claude Code: a read-only review of a change before its pull request; advice, not an approval |
 | `CLAUDE.md` or `.github/copilot-instructions.md` | for Claude Code or Copilot: points to `AGENTS.md` |
@@ -113,6 +113,10 @@ soc-factory init --harness codex --codeowner @you --dry-run
 ```bash
 soc-factory init --harness codex --codeowner @you
 ```
+
+In a terminal, `init` asks for what you leave out (coding agent, code owner, level and profile), shows the files and
+waits for your yes. Then open your agent in the repository and run `/soc-factory setup` (`$soc-factory setup` in Codex) for
+the pull request and the ruleset.
 
 Existing files are never overwritten. All options (other agents, code owners, starter level, language profile), updates and what stays manual:
 [docs/usage.md](docs/usage.md).
@@ -201,10 +205,7 @@ python3 -m unittest discover -s tests -v
 python3 scripts/check_unicode.py
 ```
 
-In a clone the installer also runs without being installed (`python3 scripts/factory.py`), and
-`python3 scripts/factory.py setup --harness <agent>` writes the `factory-setup` skill, which walks an agent through the
-installation (not for Genie Code). That skill is to be replaced by a single `/soc-factory` skill
-([ADR 0002](docs/adr/0002-install-as-a-cli.md)).
+In a clone the installer also runs without being installed (`python3 scripts/factory.py`).
 
 Layout and conventions for agents: [AGENTS.md](AGENTS.md). Reference and research notes: [docs/README.md](docs/README.md);
 decisions: [docs/adr/](docs/adr/). Some documents are kept in local working copies only and are not part of the repository.
