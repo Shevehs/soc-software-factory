@@ -1,0 +1,18 @@
+name: guardrail-tests
+description: The repository's Python tests, after installing what it lists (requirements.txt, pyproject.toml).
+inputs:
+  pytest-version:
+    description: Exact pytest version to install when the tests need pytest
+    required: true
+  index-url:
+    description: Package index to install from (internal mirror such as Artifactory or Nexus). Empty = pip's own configuration.
+    default: ""
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        PYTEST_VERSION: ${{ inputs.pytest-version }}
+        INDEX_URL: ${{ inputs.index-url }}
+        SCRIPT: ${{ github.action_path }}/../../../scripts/run_tests.py
+      run: python3 -I "$SCRIPT" --root . --pytest-version "$PYTEST_VERSION" --index-url "$INDEX_URL"

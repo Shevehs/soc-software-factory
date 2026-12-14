@@ -1,0 +1,201 @@
+"""CI runs a repository's Python tests: the installed job, its runner, and update/doctor."""
+
+import json
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import run_tests  # noqa: E402  (test_factory puts scripts/ on the path)
+from test_factory import SHA1, run
+
+WORKFLOW = ".github/workflows/guardrails.yml"
+ACTION = ".github/factory/actions/tests/action.yml"
+RUNNER = ".github/scripts/run_tests.py"
+PASSING = "import unittest\n\nclass T(unittest.TestCase):\n    def test_ok(self):\n        pass\n"
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.target = Path(tmp.name)
+
+    def write(self, rel, text):
+        (self.target / rel).parent.mkdir(parents=True, exist_ok=True)
+        (self.target / rel).write_text(text, encoding="utf-8")
+
+    def install(self, *extra):
+        return run("install", "--tool", "codex", "--target", str(self.target), *extra)
+
+    def update(self, *extra):
+        return run("update", "--target", str(self.target), *extra)
+
+    def workflow(self):
+        return (self.target / WORKFLOW).read_text()
+
+    def job(self, name):
+        match = re.search(r"(?m)^  %s:\n((?:(?:    .*)?\n)+)" % name, self.workflow())
+        return match.group(1) if match else None
+
+    def params(self):
+        return json.loads((self.target / ".factory/lock.json").read_text())["params"]
+
+
+class JobTests(Case):
+    def test_1_a_job_only_when_there_are_python_tests(self):
+        self.install()
+        self.assertIsNone(self.job("tests"))
+        self.assertNotIn("needs:", self.workflow())
+        self.assertFalse((self.target / ACTION).exists())
+        self.assertNotIn("tests", self.params())
+
+    def test_1_with_tests_the_job_and_its_runner_are_installed(self):
+        self.write("tests/unit/test_a.py", PASSING)
+        self.install()
+        self.assertIn("./.github/factory/actions/tests", self.job("tests"))
+        self.assertTrue((self.target / ACTION).is_file())
+        self.assertTrue((self.target / RUNNER).is_file())
+
+    def test_1_starter_level_and_scaffold_get_it_too(self):
+        self.write("tests/test_a.py", PASSING)
+        self.install("--level", "starter")
+        self.assertIsNotNone(self.job("tests"))
+        scaffolded = self.target / "new"
+        scaffolded.mkdir()
+        run(
+            "install",
+            "--tool",
+            "codex",
+            "--target",
+            str(scaffolded),
+            "--profile",
+            "python",
+            "--scaffold",
+            "pkg",
+        )
+        self.assertIn("\n  tests:\n", (scaffolded / WORKFLOW).read_text())
+
+    def test_2_the_job_only_reads_and_keeps_no_credentials(self):
+        self.write("tests/test_a.py", PASSING)
+        self.install()
+        job = self.job("tests")
+        self.assertIn("permissions:\n      contents: read\n    steps:", job)
+        self.assertNotIn("write", job)
+        self.assertIn("persist-credentials: false", job)
+        self.assertRegex(job, r"actions/checkout@[0-9a-f]{40}")
+
+    def test_3_guardrails_fails_unless_the_tests_succeeded(self):
+        self.write("tests/test_a.py", PASSING)
+        self.install()
+        job = self.job("guardrails")
+        self.assertIn("needs: tests\n", job)
+        self.assertIn("if: ${{ always() }}\n", job)  # a skipped required check would let the merge through
+        self.assertIn("if: ${{ needs.tests.result != 'success' }}\n        run: exit 1", job)
+
+
+class RunnerTests(Case):
+    def runner(self):
+        script = str(Path(run_tests.__file__))
+        return subprocess.run(
+            [sys.executable, "-I", script, "--root", str(self.target), "--pytest-version", "0"],
+            capture_output=True,
+            text=True,
+        )
+
+    def test_3_a_failing_test_fails_and_a_passing_one_passes(self):
+        self.write("tests/test_a.py", PASSING)
+        self.assertEqual(self.runner().returncode, 0)
+        self.write("tests/test_b.py", PASSING.replace("pass\n", "self.fail()\n"))
+        self.assertNotEqual(self.runner().returncode, 0)
+
+    def test_4_no_test_to_run_is_a_failure(self):
+        self.write("tests/test_a.py", "x = 1\n")
+        self.assertNotEqual(self.runner().returncode, 0)
+
+    def test_8_listed_dependencies_are_installed(self):
+        self.assertEqual(run_tests.installs(self.target), [])
+        self.write("requirements.txt", "requests\n")
+        self.write("pyproject.toml", "[tool.ruff]\nline-length = 100\n")
+        self.assertEqual(run_tests.installs(self.target), ["-r", "requirements.txt"])
+        self.write("pyproject.toml", "[project]\nname = 'x'\n")
+        self.assertEqual(run_tests.installs(self.target), ["-r", "requirements.txt", "."])
+
+    def test_8_pytest_only_when_the_tests_need_it(self):
+        self.write("tests/test_a.py", PASSING)
+        self.assertFalse(run_tests.needs_pytest(self.target))
+        for rel, text in (
+            ("tests/test_b.py", "def test_x():\n    assert True\n"),
+            ("tests/test_b.py", "import pytest\n"),
+            ("tests/conftest.py", ""),
+            ("tests/b_test.py", ""),
+            ("pytest.ini", "[pytest]\n"),
+            ("pyproject.toml", "[tool.pytest.ini_options]\n"),
+        ):
+            with self.subTest(rel=rel, text=text):
+                self.write(rel, text)
+                self.assertTrue(run_tests.needs_pytest(self.target))
+                (self.target / rel).unlink()
+
+
+class LifecycleTests(Case):
+    def test_5_no_tests_turns_it_off_and_is_remembered(self):
+        self.write("tests/test_a.py", PASSING)
+        self.install("--no-tests")
+        self.assertIsNone(self.job("tests"))
+        self.update()
+        self.assertIsNone(self.job("tests"))
+        self.assertTrue(self.params()["no_tests"])
+
+    def test_5_update_can_turn_it_off(self):
+        self.write("tests/test_a.py", PASSING)
+        self.install()
+        rc, _ = self.update("--no-tests")
+        self.assertEqual(rc, 0)
+        self.assertIsNone(self.job("tests"))
+        self.assertNotIn("tests", self.params())
+
+    def test_6_update_adds_the_job_and_says_so(self):
+        self.install()
+        self.write("tests/test_a.py", PASSING)
+        _, lines = self.update()
+        self.assertIsNotNone(self.job("tests"))
+        self.assertTrue((self.target / RUNNER).is_file())
+        self.assertIn("--no-tests", "\n".join(lines))
+
+    def test_6_removing_the_tests_does_not_remove_the_job(self):
+        self.write("tests/test_a.py", PASSING)
+        self.install()
+        (self.target / "tests/test_a.py").unlink()
+        self.update()
+        self.assertIsNotNone(self.job("tests"))
+
+    def test_6_pinned_actions_need_a_commit_that_has_the_action(self):
+        self.install("--factory-repo", "acme/factory", "--sha", SHA1)
+        self.write("tests/test_a.py", PASSING)
+        _, lines = self.update()
+        self.assertIsNone(self.job("tests"))
+        self.assertIn("--sha", "\n".join(lines))
+        self.update("--sha", "b" * 40)
+        self.assertIn("acme/factory/.github/actions/tests@" + "b" * 40, self.job("tests"))
+
+    def test_7_doctor_fails_on_an_edited_job_and_warns_without_one(self):
+        _, lines = (self.install(), run("doctor", "--target", str(self.target)))[1]
+        self.assertIn("tests are not run", "\n".join(lines))
+        other = self.target / "other"
+        (other / "tests").mkdir(parents=True)
+        (other / "tests/test_a.py").write_text(PASSING)
+        run("install", "--tool", "codex", "--target", str(other))
+        _, lines = run("doctor", "--target", str(other))
+        self.assertNotIn("tests are not run", "\n".join(lines))
+        path = other / WORKFLOW
+        path.write_text(path.read_text().replace("needs.tests.result != 'success'", "false"))
+        rc, lines = run("doctor", "--target", str(other))
+        self.assertEqual(rc, 1)
+        self.assertIn(WORKFLOW, "\n".join(lines))
+
+
+if __name__ == "__main__":
+    unittest.main()

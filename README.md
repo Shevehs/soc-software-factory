@@ -146,9 +146,10 @@ The `guardrails` check fails on:
 - a commit with missing or invalid trailers (`Factory-Assisted`, plus `Change-Class` when an agent helped), or a
   delegation level not allowed for its change class;
 - a change to existing tests or protected files that have no specific code owner;
-- lint or format errors, with the Python profile.
+- lint or format errors, with the Python profile;
+- failing Python tests, when the repository has a `tests/` folder (`--no-tests` turns this off).
 
-`--level starter` runs the first three only. Dependency and code analysis are off by default: see
+`--level starter` runs the first three only, and the tests. Dependency and code analysis are off by default: see
 [guardrails/github](guardrails/github/README.md).
 
 Without the ruleset the checks only report. GitHub does not enforce rulesets on a private repository of a free account.

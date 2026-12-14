@@ -53,10 +53,12 @@ PACKAGE_RE = re.compile(r"^[a-z_][a-z0-9_]*$")
 TARGET_RE = re.compile(r"^py3\d{1,2}$")
 PROFILES = {"python": {"dir": "assets/profiles/python", "protect": "ruff.toml Makefile"}}
 RUFF_VERSION = "0.17.7"  # pinned; bump with a reviewed change
+PYTEST_VERSION = "9.2.0"  # pinned; bump with a reviewed change
 RULESET_PATH = "guardrails/github/rulesets/default-branch.json"
 LEVELS = ("standard", "starter")
 TARGET_HELP = "repository to work on (default: the git repository you are in)"
 SKILL_DIRS = {"claude-code": ".claude/skills", "codex": ".agents/skills", "copilot": ".github/skills"}
+NO_TESTS_HELP = "do not run the project's Python tests in CI, and remember it"
 WITHOUT_HELP = "do not install this skill or sub-agent, and remember it (repeatable)"
 SETUP_SKILL = "factory-setup"  # for a clone of the factory only, never installed in a target repository
 STARTER_ACTIONS = ("secrets", "unicode", "trailers")  # what the starter level runs
@@ -64,6 +66,7 @@ VENDOR_ACTIONS = "./.github/factory/actions"  # actions copied into the target w
 VENDOR_SCRIPTS = ".github/scripts"  # where the copied actions find ../../../scripts/<name>
 STARTER_SCRIPTS = ("check_unicode.py", "check_trailers.py")
 ALL_SCRIPTS = (*STARTER_SCRIPTS, "check_protected_tests.py")
+TEST_SCRIPT = "run_tests.py"  # copied only when CI runs the project's tests
 
 
 class FactoryError(Exception):
@@ -209,7 +212,8 @@ def lint_exclude(params):
     if guard:
         skipped.append(guard)
     if params.get("vendor"):
-        skipped += ["%s/%s" % (VENDOR_SCRIPTS, name) for name in ALL_SCRIPTS]
+        scripts = ALL_SCRIPTS + ((TEST_SCRIPT,) if params.get("tests") else ())
+        skipped += ["%s/%s" % (VENDOR_SCRIPTS, name) for name in scripts]
     if not skipped:
         return ""
     names = "".join('    "%s",\n' % name for name in skipped)
@@ -288,6 +292,48 @@ def finish_workflow(text, params):
         else:
             out.append(line)
     return "\n".join(out)
+
+
+def has_tests(target):
+    """True when `tests/` holds Python test files."""
+    tests = target / "tests"
+    return any(next(tests.rglob(pattern), None) for pattern in ("test*.py", "*_test.py"))
+
+
+def add_tests_job(workflow, params):
+    """Run the project's tests in a read-only job that the required `guardrails` job depends on.
+
+    `guardrails` runs even when the tests fail or are cancelled: GitHub counts a skipped required check
+    as passed.
+    """
+    checkout = re.search(r"- uses: (actions/checkout@.*)", workflow).group(1)
+    job = [
+        "  tests:",
+        "    runs-on: ubuntu-latest",
+        "    permissions:",
+        "      contents: read",
+        "    steps:",
+        "      - uses: %s" % checkout,
+        "        with:",
+        "          persist-credentials: false",
+        "      - uses: %s" % action_ref(params, "tests"),
+        "        with:",
+        '          pytest-version: "%s"' % PYTEST_VERSION,
+        "",
+        "  guardrails:",
+        "    needs: tests",
+        "    if: ${{ always() }}",
+    ]
+    result = [
+        "      - name: Project tests passed",
+        "        if: ${{ needs.tests.result != 'success' }}",
+        "        run: exit 1",
+    ]
+    workflow = workflow.replace("  guardrails:", "\n".join(job), 1)
+    # after the last step, before the commented-out ones, so that every other check still reports
+    lines = workflow.rstrip("\n").split("\n")
+    end = next((i for i, line in enumerate(lines) if line.strip().startswith("# deps:")), len(lines))
+    return "\n".join(lines[:end] + result + lines[end:]) + "\n"
 
 
 def installed_skills():
@@ -393,6 +439,8 @@ def render(params):
             workflow,
         )
         files[WORKFLOW_PATH] = finish_workflow(workflow, params)
+        if params.get("tests"):
+            files[WORKFLOW_PATH] = add_tests_job(files[WORKFLOW_PATH], params)
         if params.get("vendor"):
             files.update(vendor_files(params))
     if params.get("codeowners_org") or params.get("codeowner"):
@@ -467,12 +515,14 @@ def vendor_files(params):
     """Copies of the CI actions and of the scripts they call, for --vendor."""
     starter = params.get("level") == "starter"
     names = STARTER_ACTIONS if starter else sorted(p.name for p in (ROOT / ".github/actions").iterdir())
+    names = [name for name in names if name != "tests"] + (["tests"] if params.get("tests") else [])
     files = {}
     for name in names:
         files["%s/%s/action.yml" % (VENDOR_ACTIONS[2:], name)] = read_source(
             ".github/actions/%s/action.yml" % name
         )
     scripts = STARTER_SCRIPTS if starter else ALL_SCRIPTS
+    scripts += (TEST_SCRIPT,) if params.get("tests") else ()
     for script in scripts:
         files["%s/%s" % (VENDOR_SCRIPTS, script)] = read_source("scripts/%s" % script)
     return files
@@ -787,7 +837,7 @@ def target_dir(arg):
     return target
 
 
-def params_from_args(args, log=print):
+def params_from_args(args, target, log=print):
     """Parameters of an install. The checks are copied unless pinning (or no CI) is asked for."""
     factory_repo, sha = args.factory_repo, args.sha
     vendor = args.vendor or not (args.no_ci or args.pinned_actions or sha or factory_repo)
@@ -797,7 +847,14 @@ def params_from_args(args, log=print):
         if not sha and SHA_RE.fullmatch(source_ref()):
             sha = source_ref()
             log("using --sha %s (the commit of this factory)" % sha)
+    if args.no_tests:
+        tests = {"no_tests": True}
+    elif not args.no_ci and (args.scaffold or has_tests(target)):
+        tests = {"tests": True}
+    else:
+        tests = {}
     return {
+        **tests,
         "tool": args.tool,
         "factory_repo": factory_repo,
         "sha": sha,
@@ -828,7 +885,7 @@ def cmd_install(args, log=print):
         log("target: %s" % clean(target))
     if load_lock(target) is not None:
         raise FactoryError("already installed here: use `update`")
-    params = params_from_args(args, log)
+    params = params_from_args(args, target, log)
     files = render(params)
     for warning in checkout_warnings(params):
         log(warning)
@@ -857,6 +914,17 @@ def cmd_update(args, log=print):
         if value:
             params[key] = value
     params.update(without_params(args.without, params.get("without") or []))
+    if args.no_tests:
+        params.pop("tests", None)
+        params["no_tests"] = True
+    elif not (params.get("no_tests") or params.get("tests") or params.get("no_ci")) and has_tests(target):
+        if params.get("vendor") or args.sha:
+            params["tests"] = True
+            log("tests/ found: CI now runs them (--no-tests to turn this off)")
+        else:  # the pinned commit may not have the action
+            log(
+                "tests/ found: to run them in CI, update with --sha <factory commit with the tests action>"
+            )
     files = render(params)
     for warning in checkout_warnings(params):
         log(warning)
@@ -1547,6 +1615,8 @@ def cmd_doctor(args, log=print):
             "run: %s update --target %s; to keep your own version add --keep PATH"
             % (cli(), shlex.quote(str(target))),
         )
+    if not params.get("no_ci") and not params.get("tests"):
+        report("WARN", "the project's tests are not run in CI")
     if params.get("no_ci"):
         report("WARN", "installed with --no-ci: nothing runs the guardrails")
     elif not (target / WORKFLOW_PATH).is_file():
@@ -1712,6 +1782,7 @@ def add_install_arguments(install):
         help="starter = secrets, Unicode and trailers only; standard = everything (default)",
     )
     install.add_argument("--without", action="append", metavar="NAME", help=WITHOUT_HELP)
+    install.add_argument("--no-tests", action="store_true", help=NO_TESTS_HELP)
     install.add_argument("--dry-run", action="store_true")
 
 
@@ -1739,6 +1810,7 @@ def build_parser():
     )
     update.add_argument("--restore", action="store_true", help="recreate installed files that were deleted")
     update.add_argument("--without", action="append", metavar="NAME", help=WITHOUT_HELP)
+    update.add_argument("--no-tests", action="store_true", help=NO_TESTS_HELP)
     update.add_argument(
         "--keep",
         action="append",
