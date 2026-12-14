@@ -22,7 +22,7 @@ guard the documented input. The names of the tool arguments are not documented.
 - **A shell command can still read a secret file.** The guard sees the text of a command, not the files it opens, and
   nothing here sandboxes the shell. Keep production secrets off the machine. A search of a folder that holds one is not
   refused either.
-- **The guard can be worked around** (a script, an alias, a variable), and it lets the call through when it fails. A
+- **Only the `bash`, `powershell`, `view` and `grep` tools are looked at.** Other tools are not: an MCP tool that\n  merges a pull request, or another way to read or write to a shell, goes through.\n- **The guard can be worked around** (a script, an alias, a variable), and it lets the call through when it fails. A
   hook that times out lets the call through too. The GitHub ruleset is what blocks a merge.
 - **Without `python3` every tool call is refused**: Copilot treats a failing hook as a refusal.
 - **The hook has a `bash` command only**, so it does not run with PowerShell.

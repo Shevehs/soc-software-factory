@@ -349,7 +349,9 @@ def is_secret(path, cwd):
             return True
         if found in [os.path.expanduser(p) for p in SECRET_HOME_FILES]:
             return True
-        if any((found + os.sep).startswith(os.path.expanduser(f) + os.sep) for f in SECRET_FOLDERS):
+        # ignoring case, as the file system of macOS does
+        inside = (found + os.sep).lower()
+        if any(inside.startswith((os.path.expanduser(f) + os.sep).lower()) for f in SECRET_FOLDERS):
             return True
     return False
 
@@ -357,7 +359,8 @@ def is_secret(path, cwd):
 def strings(value):
     """Every string in tool arguments, but not what is searched for."""
     if isinstance(value, str):
-        yield value
+        if not value.startswith("!"):  # a glob that leaves files out
+            yield value
     elif isinstance(value, dict):
         for key, item in value.items():
             if key not in ("pattern", "query", "regex"):

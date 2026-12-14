@@ -35,6 +35,16 @@ class ReviewerTests(HarnessCase):
         self.assertTrue((target / GUARD).exists())
 
 
+class LintTests(HarnessCase):
+    def test_the_python_profile_does_not_lint_the_installed_guard(self):
+        for tool, guard in (("claude-code", ".claude/hooks/guard.py"), ("copilot", GUARD)):
+            for extra in ((), ("--no-ci",)):
+                with self.subTest(tool=tool, extra=extra):
+                    text = (self.repo(tool, "--profile", "python", *extra) / "ruff.toml").read_text()
+                    self.assertIn('"%s",' % guard, text)
+                    self.assertIn("force-exclude = true", text)
+
+
 class GuardTests(HarnessCase):
     def setUp(self):
         self.target = self.repo("copilot")
@@ -96,6 +106,12 @@ class GuardTests(HarnessCase):
         ours = list(guard.SECRET_NAMES) + [folder + "/**" for folder in guard.SECRET_FOLDERS]
         ours += list(guard.SECRET_HOME_FILES)
         self.assertEqual(sorted("Read(%s)" % p for p in ours), sorted(denied))
+
+    def test_5_secret_folders_are_refused_whatever_the_case(self):
+        self.assertTrue(self.call("view", {"path": "~/.AWS/credentials"}))
+
+    def test_6_a_glob_that_leaves_secrets_out_goes_through(self):
+        self.assertFalse(self.call("grep", {"pattern": "x", "path": "src", "glob": "!*.pem"}))
 
     def test_6_ordinary_work_goes_through(self):
         for tool, args in (

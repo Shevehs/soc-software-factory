@@ -202,12 +202,20 @@ def validate(params):
         raise FactoryError("--codeowner and --with-codeowners are mutually exclusive")
 
 
-def vendor_exclude(params):
-    """ruff setting that skips the scripts copied by --vendor: the factory's own CI lints them."""
-    if not params.get("vendor"):
+def lint_exclude(params):
+    """ruff setting that skips the files the factory copies: its own CI lints them."""
+    skipped = []
+    guard = {"claude-code": CLAUDE_GUARD, "copilot": COPILOT_GUARD}.get(params["tool"])
+    if guard:
+        skipped.append(guard)
+    if params.get("vendor"):
+        skipped += ["%s/%s" % (VENDOR_SCRIPTS, name) for name in ALL_SCRIPTS]
+    if not skipped:
         return ""
-    names = "".join('    "%s/%s",\n' % (VENDOR_SCRIPTS, name) for name in ALL_SCRIPTS)
-    comment = "# copied from the factory and checked there; your own files in that folder are still linted\n"
+    names = "".join('    "%s",\n' % name for name in skipped)
+    comment = (
+        "# copied from the factory and checked there; your own files in those folders are still linted\n"
+    )
     # force-exclude: CI passes the changed files by name, and ruff would lint them despite the exclusion
     return "%sforce-exclude = true\nextend-exclude = [\n%s]\n" % (comment, names)
 
@@ -221,7 +229,7 @@ def profile_files(params):
         "{{PYTHON_TARGET}}": target,
         "{{PYTHON_REQUIRES}}": "%s.%s" % (target[2], target[3:]),
         "{{PACKAGE}}": package,
-        "{{EXCLUDE}}\n": vendor_exclude(params),
+        "{{EXCLUDE}}\n": lint_exclude(params),
     }
 
     def fill(text):
