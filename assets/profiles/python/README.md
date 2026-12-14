@@ -19,6 +19,7 @@ Install: `soc-factory init --profile python [--scaffold mypkg] [--python-target 
 - `ruff.toml` and `Makefile` are listed as protected files: a PR that changes them needs a specific CODEOWNERS owner.
 - Tool: ruff (lint and format), pinned in the workflow. Replace it with the organisation's tool by editing
   `lint-python/action.yml` (in `.github/factory/actions/` of the target, or in the factory with `--pinned-actions`)
-  and the Makefile; the interface (`make check`) stays the same.
+  and the Makefile; the interface (`make check`) stays the same. `doctor` then fails on a copied action, and there is no
+  way yet to accept the edit ([known limits](../../../guardrails/github/README.md)).
 
 Source files end in `.tmpl` so tools do not parse unrendered templates; `__PACKAGE__` in a path is replaced by the package name.

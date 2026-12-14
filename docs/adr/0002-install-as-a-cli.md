@@ -1,6 +1,6 @@
 # 0002. Install the factory as a command line tool
 
-Status: accepted (2026-12-12)
+Status: accepted (2026-12-12). Not built yet: several agents per repository (step 3) and the first release (step 4).
 
 ## Context
 
@@ -105,7 +105,8 @@ Until then, neither its branch nor its tags are protected (private repository on
 
 A target repository can serve several agents (for example Claude Code and Codex in one team).
 
-- `init` accepts `--harness` more than once. Later, `update --add-harness <agent>` and
+- Not built yet (one agent per repository today; a second `--harness` replaces the first):
+  `init` accepts `--harness` more than once. Later, `update --add-harness <agent>` and
   `update --remove-harness <agent>` change the list; removing one retires its files like any other
   retired file (deleted if unmodified, reported otherwise).
 - The lock file records a list. Each chosen agent gets its adapter file and its copy of the

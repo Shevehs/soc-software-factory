@@ -11,7 +11,7 @@ Figures are the publishers' own, not verified. "We take" and the directions are 
 | # | Direction | Why | Seen in | Today |
 | --- | --- | --- | --- | --- |
 | 1 | Run the project's tests in the installed CI | a change that breaks every test can pass our check | article on proof of work; Anthropic (tests before the pull request) | not started |
-| 2 | Build a test set from real past bugs and replay it on our skills and reviewer | a way to check that a change to them helps | Anthropic, Uber; cookbooks (injected defects) | small trials only; `bench/` empty |
+| 2 | Build a test set from real past bugs and replay it on our skills and reviewer | a way to check that a change to them helps | Anthropic, Uber; cookbooks (injected defects) | small trials only: `bench/` holds `review-change` cases |
 | 3 | Grow review rules from real findings, and cite the rule in each blocker | the reviewer learns the team's failures | Anthropic, Netflix, Careem, Uber | not started |
 | 4 | Measure how often agent-assisted changes are reverted or fixed afterwards | few sources show quality held, none with counts and causes; our commit trailers make it measurable | Uber (paired metrics), gap at Careem | not started |
 | 5 | For a bug fix, write the failing test first | proves the bug and the fix | cookbooks (a test proves a review finding) | not started; ADR 0003 (proposed) is close |
@@ -33,7 +33,7 @@ running with permissions bypassed (Archon); a plugin that runs hooks in every se
 - **We take:** verify before the pull request; cap review rounds (three) and re-review only the new diff; fix the whole
   class of a bug; past incidents as the reviewer's test set; a `REVIEW.md` per repository.
 - **We leave:** merging low-risk changes with no person.
-- **In pull request 26, open:** fresh-context read-only review (`review-change`).
+- **Merged since (pull request 26):** fresh-context read-only review (`review-change`).
 
 ### Netflix — [InfoQ account of a QCon talk](https://www.infoq.com/news/2026/11/netflix-sdlc-ai-coding-agents/)
 
