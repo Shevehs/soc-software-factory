@@ -94,12 +94,12 @@ All of these are instructions, held by `AGENTS.md` and the skills, not locks, un
 
 | Id | Requirement | Claude Code | Copilot | Codex | Genie Code |
 | --- | --- | --- | --- | --- | --- |
-| C1 | read the repository's `AGENTS.md` | met | met | met | partial (read from the workspace; not verified) |
-| C2 | offer a read-only reviewer (`review-change`) | met | met | no | no |
-| C3 | run its shell commands in a sandbox | partial (on by default, a developer can loosen it) | no | no | no |
-| C4 | have its commits checked: trailers, in CI | met | met | met | met |
+| R1 | read the repository's `AGENTS.md` | met | met | met | partial (read from the workspace; not verified) |
+| R2 | offer a read-only reviewer (`review-change`) | met | met | no | no |
+| R3 | run its shell commands in a sandbox | partial (on by default, a developer can loosen it) | no | no | no |
+| R4 | have its commits checked: trailers, in CI | met | met | met | met |
 
-The ids of this table are not the change classes. C4 does not depend on the tool: it needs the CI of the installation
+R4 does not depend on the tool: it needs the CI of the installation
 (not with `--no-ci`), and blocks a merge only where the ruleset requires the check. Genie Code gets no skills from the
 factory.
 
@@ -185,5 +185,5 @@ reports the ruleset), it keeps asking before it runs code without a sandbox and 
 
 ## Adding a tool
 
-A new tool gets a column in each table that has one, with a test for each G and C cell that says met or partial for a
+A new tool gets a column in each table that has one, with a test for each G and R cell that says met or partial for a
 tool the factory installs a guard for (`tests/test_harness_parity.py`).

@@ -195,7 +195,7 @@ class ContractTests(Claude):
         rows = {}
         for line in CONTRACT.read_text(encoding="utf-8").split("\n"):
             cells = [cell.strip() for cell in line.strip("|").split("|")]
-            if line.startswith("|") and re.fullmatch(r"[GC]\d", cells[0]):
+            if line.startswith("|") and re.fullmatch(r"[GR]\d", cells[0]):
                 rows[cells[0]] = cells[1:]
         return rows
 
@@ -238,11 +238,11 @@ class ContractTests(Claude):
         claude, copilot = self.repo(), self.repo("copilot")
         both = (claude, copilot)
         installed = {
-            "C1": all((t / "AGENTS.md").is_file() for t in both),
-            "C2": (claude / ".claude/agents/review-change.md").is_file()
+            "R1": all((t / "AGENTS.md").is_file() for t in both),
+            "R2": (claude / ".claude/agents/review-change.md").is_file()
             and (copilot / ".github/agents/review-change.agent.md").is_file(),
-            "C3": self.settings(claude)["sandbox"]["enabled"],
-            "C4": all("trailers" in (t / factory.WORKFLOW_PATH).read_text() for t in both),
+            "R3": self.settings(claude)["sandbox"]["enabled"],
+            "R4": all("trailers" in (t / factory.WORKFLOW_PATH).read_text() for t in both),
         }
         checked = {control for control, _ in REFUSED} | {"G6"} | set(installed)
         self.assertEqual(sorted(rows), sorted(checked))
