@@ -50,9 +50,9 @@ of it changes. `verify` still lists it as modified and `doctor` warns, because i
   ones [guardrails/github](../guardrails/github/README.md) describes (a guard on forks, another runner, actions pinned
   by SHA, another tool): there is no way yet to accept them. Put your own CI steps in another workflow. After `soc-factory upgrade`, run `soc-factory update` if the checks changed.
 - A `.factory-new` file is left, a file of the factory was never installed, or an installed file is missing.
-- A protected path has no specific code owner, or (standard level with CI) there is no CODEOWNERS file.
+- At the standard level with CI: there is no CODEOWNERS file, or a protected path has no specific code owner.
 - The Claude Code settings do not run the command guard, or lack the sandbox or a denied secret file.
-- The repository was installed by a newer factory version, or the lock file says no CI while guardrail files are present.
+- The lock file is missing or the installed files cannot be rebuilt from it, the repository was installed by a newer factory version, or the lock file says no CI while guardrail files are present.
 - With `--repo`: the ruleset is missing, differs or cannot be read.
 
 It trusts the options recorded in the lock file (level, profile, pinned repository and commit, no CI, code owner):
@@ -105,7 +105,7 @@ delete `.factory/lock.json`, run `soc-factory install` again with the new option
 
 Without a CODEOWNERS option, write `.github/CODEOWNERS` yourself. Each of these needs a **specific** owner (`*` does
 not count): `tests/`, `/.github/` (workflow, copied actions and scripts, CODEOWNERS itself), `/.factory/`, with
-Claude Code `/.claude/` and, with the Python profile, `/ruff.toml` and `/Makefile`. `doctor` names what is missing.
+Claude Code and copied checks `/.claude/` and, with the Python profile, `/ruff.toml` and `/Makefile`. `doctor` names what is missing.
 
 Every commit needs the trailers (`Factory-Assisted: none` is valid); `init --commit` adds them.
 

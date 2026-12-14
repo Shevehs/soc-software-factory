@@ -1,6 +1,7 @@
 # 0002. Install the factory as a command line tool
 
-Status: accepted (2026-12-12). Not built yet: several agents per repository (step 3) and the first release (step 4).
+Status: accepted (2026-12-12). Step 1 (the package) is built; several agents per repository (step 3) and the first
+release (step 4) are not. Progress on step 2 is noted under Order of work.
 
 ## Context
 
