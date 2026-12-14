@@ -40,6 +40,8 @@ LOCK_PATH = ".factory/lock.json"
 WORKFLOW_PATH = ".github/workflows/guardrails.yml"
 CLAUDE_SETTINGS = ".claude/settings.json"
 CLAUDE_GUARD = ".claude/hooks/guard.py"
+COPILOT_GUARD = ".github/hooks/guard.py"
+COPILOT_HOOKS = ".github/hooks/factory-guard.json"
 LOCK_SCHEMA = 1  # raise when a lock file can no longer be understood by older commands
 VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)(-dev)?$")
 TOOLS = ("claude-code", "codex", "copilot", "genie-code")
@@ -287,7 +289,7 @@ def installed_skills():
 
 
 def installed_agents():
-    """Sub-agents copied into a Claude Code repository: each file of assets/agents but its README."""
+    """Sub-agents copied for Claude Code and Copilot: each file of assets/agents but its README."""
     return sorted(path.name for path in (ROOT / "assets/agents").glob("*.md") if path.name != "README.md")
 
 
@@ -314,6 +316,8 @@ def is_asset(rel):
     """A skill or a sub-agent: the only files `update` removes once they are no longer rendered."""
     if rel.startswith(".claude/agents/"):
         return rel.count("/") == 2 and rel.endswith(".md")
+    if rel.startswith(".github/agents/"):
+        return rel.count("/") == 2 and rel.endswith(".agent.md")
     return rel.endswith("/SKILL.md") and any(rel.startswith(d + "/") for d in SKILL_DIRS.values())
 
 
@@ -345,6 +349,12 @@ def render(params):
             files[".claude/agents/" + name] = read_source("assets/agents/" + name)
     elif tool == "copilot":
         files[".github/copilot-instructions.md"] = "Read and follow AGENTS.md at the repository root.\n"
+        files[COPILOT_HOOKS] = read_source("harnesses/copilot/hooks.json")
+        files[COPILOT_GUARD] = read_source("harnesses/claude-code/guard.py")
+        for name in installed_agents():
+            stem = name[: -len(".md")]
+            if stem not in without:  # Copilot accepts the tool names Claude Code uses
+                files[".github/agents/%s.agent.md" % stem] = read_source("assets/agents/" + name)
     if tool in SKILL_DIRS:  # Genie Code does not load skills from a repository
         for skill in installed_skills():
             if skill in without:
@@ -492,7 +502,9 @@ def codeowners_text(params, tool):
 
 def is_check_file(rel):
     """True for the installed files that are controls: the workflow, the copied checks, the command guard."""
-    return rel in (WORKFLOW_PATH, CLAUDE_GUARD) or rel.startswith((".github/factory/", VENDOR_SCRIPTS + "/"))
+    return rel in (WORKFLOW_PATH, CLAUDE_GUARD, COPILOT_GUARD, COPILOT_HOOKS) or rel.startswith(
+        (".github/factory/", VENDOR_SCRIPTS + "/")
+    )
 
 
 def significant_lines(text):
@@ -1498,7 +1510,8 @@ def cmd_doctor(args, log=print):
             % (cli(), shlex.quote(str(target))),
         )
     elif states:
-        what = "command guard matches" if set(states) == {CLAUDE_GUARD} else "workflow and checks match"
+        guards = {CLAUDE_GUARD, COPILOT_GUARD, COPILOT_HOOKS}
+        what = "command guard matches" if set(states) <= guards else "workflow and checks match"
         report("ok", "%s what this factory ships" % what)
     if CLAUDE_GUARD in shipped and CLAUDE_GUARD in lock["files"] and not guard_registered(target):
         report("FAIL", *guard_missing_message())

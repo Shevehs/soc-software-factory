@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Claude Code PreToolUse hook: refuse a few commands an agent must not run (socle rule 2).
+"""Pre-tool hook of Claude Code and GitHub Copilot: refuse what an agent must not do (socle rule 2).
 
-Force pushes, pushes to main or master, merging and approving a pull request. It reads the text of the
-command, so it can be worked around: the GitHub ruleset is what blocks a merge. Exit 2 refuses; anything
-else lets the command through, including an error in this script.
+Force pushes, pushes to main or master, merging and approving a pull request. For Copilot, which has no
+deny rules, also reading a secret file with its file tools. It reads the text of the command, so it can be
+worked around: the GitHub ruleset is what blocks a merge. Exit 2 refuses; anything else lets the call
+through, including an error in this script.
 """
 
+import fnmatch
 import json
 import os
 import re
@@ -13,6 +15,10 @@ import subprocess
 import sys
 
 DEFAULT_BRANCHES = ("main", "master")
+# the files the Claude Code settings deny; a test keeps the two lists the same
+SECRET_NAMES = (".env", ".env.local", ".env.*.local", ".env.production", "*.pem", "*.key")
+SECRET_FOLDERS = ("~/.ssh", "~/.aws", "~/.azure", "~/.config/gcloud")
+SECRET_HOME_FILES = ("~/.databrickscfg", "~/.netrc")
 SHELLS = ("bash", "sh", "zsh")
 KEYWORDS = ("if", "then", "else", "elif", "while", "until", "do", "!", "{", "}")
 # programs that run the rest of their arguments, with their options that take a value
@@ -334,16 +340,61 @@ def reason(text, cwd):
     return None
 
 
+def is_secret(path, cwd):
+    """True when `path`, or what it links to, is one of the secret files."""
+    full = os.path.join(cwd, os.path.expanduser(path))
+    for found in (os.path.normpath(full), os.path.realpath(full)):
+        name = os.path.basename(found).lower()
+        if any(fnmatch.fnmatchcase(name, pattern) for pattern in SECRET_NAMES):
+            return True
+        if found in [os.path.expanduser(p) for p in SECRET_HOME_FILES]:
+            return True
+        if any((found + os.sep).startswith(os.path.expanduser(f) + os.sep) for f in SECRET_FOLDERS):
+            return True
+    return False
+
+
+def strings(value):
+    """Every string in tool arguments, but not what is searched for."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            if key not in ("pattern", "query", "regex"):
+                yield from strings(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from strings(item)
+
+
+def copilot_reason(event, cwd):
+    """Why a GitHub Copilot tool call is refused, or None."""
+    tool, args = event["toolName"], event["toolArgs"]
+    if isinstance(args, str):
+        args = json.loads(args)
+    if tool in ("bash", "powershell"):
+        return reason(args["command"], cwd)
+    # the names of the path arguments are not documented, so every one is looked at
+    if tool in ("view", "grep") and any(is_secret(path, cwd) for path in strings(args)):
+        return "secret files are not read"
+    return None
+
+
 def main():
-    """Read the hook event on stdin; exit 2 to refuse the command."""
+    """Read the hook event on stdin; exit 2 to refuse the call."""
     try:
         event = json.load(sys.stdin)
-        why = reason(event["tool_input"]["command"], event.get("cwd") or os.getcwd())
-    except Exception as exc:  # a broken guard must not stop all shell work
+        cwd = event.get("cwd") or os.getcwd()
+        copilot = "toolName" in event
+        why = copilot_reason(event, cwd) if copilot else reason(event["tool_input"]["command"], cwd)
+    except Exception as exc:  # a broken guard must not stop all work
         print("factory guard: not checked (%s)" % type(exc).__name__, file=sys.stderr)
         return 0
     if why:
-        print("factory guard: refused, %s" % why, file=sys.stderr)
+        message = "factory guard: refused, %s" % why
+        if copilot:
+            print(json.dumps({"permissionDecision": "deny", "permissionDecisionReason": message}))
+        print(message, file=sys.stderr)
         return 2
     return 0
 
