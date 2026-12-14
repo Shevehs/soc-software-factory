@@ -5,7 +5,8 @@ Status: accepted (2026-12-14). None of the new behaviour is built.
 ## Context
 
 The factory says what an agent must not do, and little about how far it may go on its own. Today it can stop for a
-specification, then a plan, then at permission prompts of the tool, and nothing says what to do while it waits. Guardrails that only add stops get switched off.
+specification, then a plan, then at permission prompts of the tool, and nothing says what to do while it waits.
+Guardrails that only add stops get switched off.
 
 This is about a developer working with an agent, D2 (supervised agent): **the developer is in the session, sees what
 runs and can stop it.** With nobody there it is D3 (background agent), which security rule 6 forbids on C3 (sensitive);
@@ -30,10 +31,9 @@ A need too vague to plan still gets its questions first, all at once.
 run code, the agent's own included), fix its own failures, add a test case stricter than those approved (and say so).
 
 **Always a stop:** a push that changes a workflow, an action, a check script, a git hook or what decides what CI
-installs; a new or upgraded dependency, unless
-the approved plan named it with its `check-dependency` result (that skill is not merged yet); a change of scope; removing, weakening
-or changing an existing or approved test; anything outside the repository and its branch (a message, a ticket, a
-deployment, a cloud resource).
+installs; a new or upgraded dependency, unless the approved plan named it with its `check-dependency` result (that skill
+is not merged yet); a change of scope; removing, weakening or changing an existing or approved test; anything outside
+the repository and its branch (a message, a ticket, a deployment, a cloud resource).
 
 **Never, approval or not:** approve or merge; push to the default branch; read secrets; change its own guard or
 settings; edit a check, the CI workflow or `.factory/` to make a check pass; silence a finding; weaken a test to make a
@@ -69,8 +69,8 @@ GitHub account has no enforced ruleset.
 
 - `plan-change` and `specify-change` ask once instead of twice, and `plan-change` lets a stricter test through.
 - The `soc-factory` skill still asks for a yes before it pushes, opens a pull request or runs tests; this record does
-  not change it yet. Its setup and update steps can also let the agent merge a `.factory-new` settings or guard file,
-  which "never" forbids: the skill has to leave those to a person.
+  not change it yet. Its setup step can also let the agent merge a `.factory-new` settings or guard file, which "never"
+  forbids: the skill has to leave those to a person.
 - The Claude Code settings would list the commands that run without a prompt (tests, linter, git on a branch). Which
   prompts a sandboxed command still raises has to be measured first.
 - A person reviews larger, finished changes instead of following each step. A wrong plan costs more.
