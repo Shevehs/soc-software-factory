@@ -36,8 +36,11 @@ is not merged yet); a change of scope; removing, weakening or changing an existi
 the repository and its branch (a message, a ticket, a deployment, a cloud resource).
 
 **Never, approval or not:** approve or merge; push to the default branch; read secrets; change its own guard or
-settings; edit a check, the CI workflow or `.factory/` to make a check pass; silence a finding; weaken a test to make a
-check pass; use production data.
+settings itself; edit a check, the CI workflow or `.factory/` to make a check pass; silence a finding; weaken a test to
+make a check pass; use production data.
+
+Running `soc-factory update` after a yes is not the agent changing them: the command installs the factory's version of
+the files and leaves locally modified ones alone, with a `.factory-new` copy that a person merges.
 
 **When blocked,** note what is needed, carry on with everything that does not depend on it, and ask once, with the
 choices. **Give up** after three attempts at the same failure: report, do not work around the check.
