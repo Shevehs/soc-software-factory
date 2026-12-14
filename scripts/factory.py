@@ -52,10 +52,15 @@ PACKAGE_RE = re.compile(r"^[a-z_][a-z0-9_]*$")
 TARGET_RE = re.compile(r"^py3\d{1,2}$")
 PROFILES = {"python": {"dir": "assets/profiles/python", "protect": "ruff.toml Makefile"}}
 RUFF_VERSION = "0.17.7"  # pinned; bump with a reviewed change
+PYTEST_VERSION = "9.2.0"  # pinned; bump with a reviewed change
+OLD_PYTEST_VERSION = "8.4.2"  # the last to support Python 3.9
+SETUP_PYTHON = "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0"
+PYTHON_RE = re.compile(r"^3\.\d{1,2}(\.\d{1,3})?$")
 RULESET_PATH = "guardrails/github/rulesets/default-branch.json"
 LEVELS = ("standard", "starter")
 TARGET_HELP = "repository to work on (default: the git repository you are in)"
 SKILL_DIRS = {"claude-code": ".claude/skills", "codex": ".agents/skills", "copilot": ".github/skills"}
+NO_TESTS_HELP = "do not run the project's Python tests in CI, and remember it"
 WITHOUT_HELP = "do not install this skill or sub-agent, and remember it (repeatable)"
 RENAMED = {"factory": "soc-factory"}  # assets that changed name: an opt-out under the old one still holds
 STARTER_ACTIONS = ("secrets", "unicode", "trailers")  # what the starter level runs
@@ -63,6 +68,7 @@ VENDOR_ACTIONS = "./.github/factory/actions"  # actions copied into the target w
 VENDOR_SCRIPTS = ".github/scripts"  # where the copied actions find ../../../scripts/<name>
 STARTER_SCRIPTS = ("check_unicode.py", "check_trailers.py")
 ALL_SCRIPTS = (*STARTER_SCRIPTS, "check_protected_tests.py")
+TEST_SCRIPT = "run_tests.py"  # copied only when CI runs the project's tests
 
 
 class FactoryError(Exception):
@@ -191,6 +197,8 @@ def validate(params):
             raise FactoryError("--scaffold needs --profile")
         if not PACKAGE_RE.fullmatch(params["scaffold"]):
             raise FactoryError("--scaffold must be a Python package name (lowercase letters, digits, _)")
+    if params.get("test_python") and not PYTHON_RE.fullmatch(str(params["test_python"])):
+        raise FactoryError("`test_python` in the lock file must be a Python version such as 3.11")
     if profile and not TARGET_RE.fullmatch(params.get("python_target") or "py311"):
         raise FactoryError("--python-target must look like py311")
     if params.get("codeowners_org") and not ORG_RE.fullmatch(params["codeowners_org"]):
@@ -208,7 +216,8 @@ def lint_exclude(params):
     if guard:
         skipped.append(guard)
     if params.get("vendor"):
-        skipped += ["%s/%s" % (VENDOR_SCRIPTS, name) for name in ALL_SCRIPTS]
+        scripts = ALL_SCRIPTS + ((TEST_SCRIPT,) if params.get("tests") else ())
+        skipped += ["%s/%s" % (VENDOR_SCRIPTS, name) for name in scripts]
     if not skipped:
         return ""
     names = "".join('    "%s",\n' % name for name in skipped)
@@ -287,6 +296,78 @@ def finish_workflow(text, params):
         else:
             out.append(line)
     return "\n".join(out)
+
+
+def has_tests(target):
+    """True when `tests/` holds Python test files."""
+    tests = target / "tests"
+    return any(next(tests.rglob(pattern), None) for pattern in ("test*.py", "*_test.py"))
+
+
+def detect_python(target, python_target, log=print):
+    """The Python version the repository says it uses, for the tests job.
+
+    `.python-version` first, then the lowest version `requires-python` allows, then the profile's setting.
+    Only a plain version number is taken: the value ends up in the workflow. Nothing below 3.9, which is the
+    oldest the runner and pytest both handle.
+    """
+
+    def read(name):
+        path = target / name
+        return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+
+    found = read(".python-version").split("\n")[0].strip()
+    if not PYTHON_RE.fullmatch(found):
+        declared = re.search(r"""(?m)^requires-python\s*=\s*["']([^"']*)["']""", read("pyproject.toml"))
+        lowest = declared and re.search(r"(?:>=|~=|==)\s*(3\.\d{1,2})", declared.group(1))
+        target_version = python_target or "py311"
+        found = lowest.group(1) if lowest else "%s.%s" % (target_version[2], target_version[3:])
+    if int(found.split(".")[1]) < 9:
+        log("tests run on Python 3.9 instead of %s, which is no longer supported" % found)
+        return "3.9"
+    return found
+
+
+def add_tests_job(workflow, params):
+    """Run the project's tests in a read-only job that the required `guardrails` job depends on.
+
+    `guardrails` runs even when the tests fail or are cancelled: GitHub counts a skipped required check
+    as passed.
+    """
+    checkout = re.search(r"- uses: (actions/checkout@.*)", workflow).group(1)
+    python = params.get("test_python") or "3.11"
+    pytest = OLD_PYTEST_VERSION if int(python.split(".")[1]) < 10 else PYTEST_VERSION
+    job = [
+        "  tests:",
+        "    runs-on: ubuntu-latest",
+        "    timeout-minutes: 15",
+        "    permissions:",
+        "      contents: read",
+        "    steps:",
+        "      - uses: %s" % checkout,
+        "        with:",
+        "          persist-credentials: false",
+        "      - uses: %s" % SETUP_PYTHON,
+        "        with:",
+        '          python-version: "%s"' % python,
+        "      - uses: %s" % action_ref(params, "tests"),
+        "        with:",
+        '          pytest-version: "%s"' % pytest,
+        "",
+        "  guardrails:",
+        "    needs: tests",
+        "    if: ${{ always() }}",
+    ]
+    result = [
+        "      - name: Project tests passed",
+        "        if: ${{ needs.tests.result != 'success' }}",
+        "        run: exit 1",
+    ]
+    workflow = workflow.replace("  guardrails:", "\n".join(job), 1)
+    # after the last step, before the commented-out ones, so that every other check still reports
+    lines = workflow.rstrip("\n").split("\n")
+    end = next((i for i, line in enumerate(lines) if line.strip().startswith("# deps:")), len(lines))
+    return "\n".join(lines[:end] + result + lines[end:]) + "\n"
 
 
 def installed_skills():
@@ -392,6 +473,8 @@ def render(params):
             workflow,
         )
         files[WORKFLOW_PATH] = finish_workflow(workflow, params)
+        if params.get("tests"):
+            files[WORKFLOW_PATH] = add_tests_job(files[WORKFLOW_PATH], params)
         if params.get("vendor"):
             files.update(vendor_files(params))
     if params.get("codeowners_org") or params.get("codeowner"):
@@ -466,12 +549,14 @@ def vendor_files(params):
     """Copies of the CI actions and of the scripts they call, for --vendor."""
     starter = params.get("level") == "starter"
     names = STARTER_ACTIONS if starter else sorted(p.name for p in (ROOT / ".github/actions").iterdir())
+    names = [name for name in names if name != "tests"] + (["tests"] if params.get("tests") else [])
     files = {}
     for name in names:
         files["%s/%s/action.yml" % (VENDOR_ACTIONS[2:], name)] = read_source(
             ".github/actions/%s/action.yml" % name
         )
     scripts = STARTER_SCRIPTS if starter else ALL_SCRIPTS
+    scripts += (TEST_SCRIPT,) if params.get("tests") else ()
     for script in scripts:
         files["%s/%s" % (VENDOR_SCRIPTS, script)] = read_source("scripts/%s" % script)
     return files
@@ -726,6 +811,37 @@ def retire(target, files, locked, dry_run, log):
         del locked[rel]
 
 
+def workflow_text(target, files, locked, dry_run):
+    """The workflow as this update leaves it: on disk, or in a dry run the one it would write."""
+    if dry_run and WORKFLOW_PATH in files and locked.get(WORKFLOW_PATH) == digest(files[WORKFLOW_PATH]):
+        return files[WORKFLOW_PATH]
+    path = target / WORKFLOW_PATH
+    return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+
+
+def retire_test_files(target, files, locked, dry_run, log):
+    """Remove the unmodified runner and action once tests are turned off: lint would no longer skip them."""
+    if "/actions/tests" in workflow_text(
+        target, files, locked, dry_run
+    ):  # deleting them would break the job that calls them
+        log(
+            "your workflow still runs the tests: merge %s.factory-new by hand, then update again"
+            % WORKFLOW_PATH
+        )
+        return
+    for rel in ("%s/%s" % (VENDOR_SCRIPTS, TEST_SCRIPT), VENDOR_ACTIONS[2:] + "/tests/action.yml"):
+        path = target / rel
+        if rel in files or rel not in locked or os.path.islink(path) or not path.is_file():
+            continue
+        if file_digest(path) != locked[rel]:
+            log("kept (you changed it): %s" % rel)
+            continue
+        log("remove %s" % rel)
+        del locked[rel]
+        if not dry_run:
+            path.unlink()
+
+
 def checkout_warnings(params):
     """Warnings when the pinned SHA does not describe the checkout the files come from."""
     warnings = []
@@ -786,7 +902,7 @@ def target_dir(arg):
     return target
 
 
-def params_from_args(args, log=print):
+def params_from_args(args, target, log=print):
     """Parameters of an install. The checks are copied unless pinning (or no CI) is asked for."""
     factory_repo, sha = args.factory_repo, args.sha
     vendor = args.vendor or not (args.no_ci or args.pinned_actions or sha or factory_repo)
@@ -796,7 +912,14 @@ def params_from_args(args, log=print):
         if not sha and SHA_RE.fullmatch(source_ref()):
             sha = source_ref()
             log("using --sha %s (the commit of this factory)" % sha)
+    if args.no_tests:
+        tests = {"no_tests": True}
+    elif not args.no_ci and (args.scaffold or has_tests(target)):
+        tests = {"tests": True, "test_python": detect_python(target, args.python_target, log)}
+    else:
+        tests = {}
     return {
+        **tests,
         "tool": args.tool,
         "factory_repo": factory_repo,
         "sha": sha,
@@ -828,7 +951,7 @@ def cmd_install(args, log=print):
         log("target: %s" % clean(target))
     if load_lock(target) is not None:
         raise FactoryError("already installed here: use `update`")
-    params = params_from_args(args, log)
+    params = params_from_args(args, target, log)
     files = render(params)
     for warning in checkout_warnings(params):
         log(warning)
@@ -853,10 +976,21 @@ def cmd_update(args, log=print):
             % (clean(lock["factory_version"]), current)
         )
     params = dict(lock["params"])
+    had_tests, python_before = params.get("tests"), params.get("test_python")
     for key, value in (("sha", args.sha), ("factory_repo", args.factory_repo)):
         if value:
             params[key] = value
     params.update(without_params(args.without, params.get("without") or []))
+    if args.no_tests:
+        params.pop("tests", None)
+        params["no_tests"] = True
+    elif not (params.get("no_tests") or params.get("tests") or params.get("no_ci")) and has_tests(target):
+        if params.get("vendor") or args.sha:
+            params["tests"] = True
+        else:  # the pinned commit may not have the action
+            log("tests/ found: to run them in CI, update with --sha <factory commit with the tests action>")
+    if params.get("tests"):
+        params["test_python"] = detect_python(target, params.get("python_target"), log)
     files = render(params)
     for warning in checkout_warnings(params):
         log(warning)
@@ -870,6 +1004,21 @@ def cmd_update(args, log=print):
         previous[rel] = digest(files[rel])  # your version stands until the factory's file changes
     locked, conflicts = sync(target, files, previous, args.dry_run, log, restore=args.restore)
     retire(target, files, locked, args.dry_run, log)
+    if params.get("no_tests"):
+        retire_test_files(target, files, locked, args.dry_run, log)
+    python = params.get("test_python")
+    if had_tests and python_before and python != python_before:
+        if 'python-version: "%s"' % python in workflow_text(target, files, locked, args.dry_run):
+            log("tests now run on Python %s (was %s)" % (python, python_before))
+        else:
+            log("tests should run on Python %s: merge %s.factory-new by hand" % (python, WORKFLOW_PATH))
+    if params.get("tests") and not had_tests:
+        if "needs: tests" in workflow_text(target, files, locked, args.dry_run):
+            log("tests/ found: CI now runs them (--no-tests to turn this off)")
+        elif not (target / WORKFLOW_PATH).is_file():
+            log("tests/ found: run update --restore to recreate %s and run them" % WORKFLOW_PATH)
+        else:
+            log("tests/ found, but your workflow differs: merge %s.factory-new by hand" % WORKFLOW_PATH)
     if not args.dry_run:
         save_lock(target, params, locked)
     return 2 if conflicts else 0
@@ -1587,6 +1736,8 @@ def cmd_doctor(args, log=print):
             "run: %s update --target %s; to keep your own version add --keep PATH"
             % (cli(), shlex.quote(str(target))),
         )
+    if not params.get("no_ci") and not params.get("tests"):
+        report("WARN", "the project's tests are not run in CI")
     if params.get("no_ci"):
         report("WARN", "installed with --no-ci: nothing runs the guardrails")
     elif not (target / WORKFLOW_PATH).is_file():
@@ -1752,6 +1903,7 @@ def add_install_arguments(install, asked=False):
         help="starter = secrets, Unicode and trailers only; standard = everything (default)",
     )
     install.add_argument("--without", action="append", metavar="NAME", help=WITHOUT_HELP)
+    install.add_argument("--no-tests", action="store_true", help=NO_TESTS_HELP)
     install.add_argument("--dry-run", action="store_true")
 
 
@@ -1779,6 +1931,7 @@ def build_parser():
     )
     update.add_argument("--restore", action="store_true", help="recreate installed files that were deleted")
     update.add_argument("--without", action="append", metavar="NAME", help=WITHOUT_HELP)
+    update.add_argument("--no-tests", action="store_true", help=NO_TESTS_HELP)
     update.add_argument(
         "--keep",
         action="append",

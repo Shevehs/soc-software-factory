@@ -31,6 +31,14 @@ With Claude Code or Copilot (not tried with Copilot), the installed `AGENTS.md` 
 before it opens or updates a pull request. You can also ask for it ("have review-change review this change"). Pass it the
 request, the approved plan, the change class and the diff: it runs no command, so it sees only that and the files.
 
+## The project's tests
+
+If `tests/` holds Python test files, CI runs them, with nothing to configure: it installs `requirements.txt` and a
+packaged `pyproject.toml`, then runs pytest when the tests need it and `unittest` otherwise. The Python version is the
+one in `.python-version`, else the lowest `requires-python` allows, else the profile's (3.11); `update` reads it again. A run that finds no test
+fails. An existing installation gets this at its next `update`. `--no-tests` (at `init` or `update`) turns it off and
+is remembered. What it cannot run: [known limits](../guardrails/github/README.md#known-limits).
+
 ## Existing files and the lock file
 
 Everything is written as files you review in the pull request. Existing files are never overwritten: the new
