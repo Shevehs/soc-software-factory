@@ -9,6 +9,8 @@ Index for coding agents working in this repository (soc-software-factory).
 - Every commit carries the factory trailers, in its last paragraph (see `guardrails/github/README.md`);
   `Factory-Assisted: none` when no agent helped:
   `Factory-Assisted: <tool>/<D0..D4>`, `Change-Class: C1|C2|C3`, optional `Ticket: ABC-123`.
+  A pull request touching `/.github/`, `AGENTS.md` or `CLAUDE.md` needs `Change-Class: C3` on every commit,
+  `Factory-Assisted: none` included (the paths in `scripts/policy.json`).
 - Repository language: English. Some research notes in `docs/research/` are in French.
 
 ## Commands

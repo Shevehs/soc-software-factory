@@ -1,11 +1,45 @@
 {
   "policy_version": 1,
-  "classes": ["C1", "C2", "C3"],
+  "classes": [
+    "C1",
+    "C2",
+    "C3"
+  ],
   "levels": {
-    "D0": ["C1", "C2", "C3"],
-    "D1": ["C1", "C2", "C3"],
-    "D2": ["C1", "C2", "C3"],
-    "D3": ["C1", "C2"],
-    "D4": ["C1"]
-  }
+    "D0": [
+      "C1",
+      "C2",
+      "C3"
+    ],
+    "D1": [
+      "C1",
+      "C2",
+      "C3"
+    ],
+    "D2": [
+      "C1",
+      "C2",
+      "C3"
+    ],
+    "D3": [
+      "C1",
+      "C2"
+    ],
+    "D4": [
+      "C1"
+    ]
+  },
+  "minimum_class": [
+    {
+      "class": "C3",
+      "paths": [
+        "/.github/",
+        "/.factory/",
+        "/.claude/",
+        "/.agents/",
+        "AGENTS.md",
+        "CLAUDE.md"
+      ]
+    }
+  ]
 }

@@ -92,9 +92,13 @@ class FactoryTests(unittest.TestCase):
                 ".claude/agents/review-change.md",
                 ".github/pull_request_template.md",
                 ".github/workflows/guardrails.yml",
+                ".factory/policy.json",
             },
         )
         self.assertNotIn("{{", workflow)
+        policy = json.loads((self.target / ".factory/policy.json").read_text())
+        self.assertEqual(policy["policy_version"], 1)
+        self.assertEqual(policy["minimum_class"], [])  # the factory's own paths live in its shared policy
 
     def test_adapters_differ_per_tool(self):
         self.install(tool="copilot")
@@ -609,13 +613,39 @@ class SharedPolicyTests(unittest.TestCase):
                 rc, lines = run("doctor", "--target", tmp, "--offline")
                 self.assertEqual(rc, 0, (level, lines))
 
+    def test_update_replaces_an_older_policy_without_the_shared_paths(self):
+        """An unedited older copy is replaced; the repository file loses its old C3 entry."""
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp)
+            run("install", "--harness", "codex", "--target", tmp, "--vendor", "--codeowner", "@alice")
+            lock_path = target / ".factory/lock.json"
+            lock = json.loads(lock_path.read_text())
+            shared = target / ".github/scripts/policy.json"
+            older = {k: v for k, v in json.loads(shared.read_text()).items() if k != "minimum_class"}
+            repo = target / ".factory/policy.json"
+            older_repo = {"policy_version": 1, "minimum_class": [{"class": "C3", "paths": ["/.github/"]}]}
+            for path, content in ((shared, older), (repo, older_repo)):
+                text = json.dumps(content, indent=2) + "\n"
+                path.write_text(text)
+                lock["files"][path.relative_to(target).as_posix()] = factory.digest(text)
+            lock_path.write_text(json.dumps(lock))
+            rc, lines = run("update", "--target", tmp)
+            self.assertEqual(rc, 0, lines)
+            self.assertIn("minimum_class", json.loads(shared.read_text()))
+            self.assertEqual(json.loads(repo.read_text())["minimum_class"], [])
+            self.assertFalse(list(target.rglob("*.factory-new")))
+            self.assertEqual(run("doctor", "--target", tmp, "--offline")[0], 0)
+
     def test_check_fails_closed_without_a_usable_policy(self):
         script = factory.ROOT / "scripts/check_trailers.py"
+        good = json.loads((factory.ROOT / "scripts/policy.json").read_text())
         cases = {
             "missing": None,
             "broken": "{",
             "version": '{"policy_version": 99}',
             "levels": '{"policy_version": 1}',
+            "no floor": json.dumps({k: v for k, v in good.items() if k != "minimum_class"}),
+            "floor": json.dumps(dict(good, minimum_class=[{"class": "C3", "paths": []}])),
         }
         for name, content in cases.items():
             with tempfile.TemporaryDirectory() as tmp:
@@ -1167,6 +1197,21 @@ class DoctorTests(unittest.TestCase):
         factory.gh_api = no_call
         rc, lines = self.doctor()
         self.assertEqual(rc, 0, lines)
+
+    def test_repository_policy_is_checked(self):
+        self.install("--codeowner", "@alice")
+        rc, lines = self.doctor("--offline")
+        self.assertEqual(rc, 0, lines)
+        policy = self.target / ".factory/policy.json"
+        policy.write_text('{"policy_version": 7, "minimum_class": []}')
+        rc, lines = self.doctor("--offline")
+        self.assertEqual(rc, 1)
+        self.assertTrue(any(line.startswith("FAIL") and "policy.json is not valid" in line for line in lines))
+        (self.target / ".github/CODEOWNERS").write_text("/tests/ @alice\n/.github/ @alice\n")
+        _, lines = self.doctor("--offline")
+        self.assertTrue(
+            any("no specific CODEOWNERS owner" in line and ".factory/policy.json" in line for line in lines)
+        )
 
     def test_starter_level_does_not_need_codeowners(self):
         self.install("--level", "starter")

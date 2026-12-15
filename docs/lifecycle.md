@@ -23,7 +23,7 @@ free account: the checks then only report.
 
 | Step | What it means | What the factory has | Status | Missing |
 | --- | --- | --- | --- | --- |
-| 1. Frame | split the need, give it a change class | [`plan-change`](../assets/skills/plan-change/SKILL.md) states the class | Asked | the class is not checked against the files touched |
+| 1. Frame | split the need, give it a change class | [`plan-change`](../assets/skills/plan-change/SKILL.md) states the class | Asked | the class is checked only against listed paths, the factory's and `.factory/policy.json` (a floor) |
 | 2. Specify | clarify, write verifiable acceptance criteria | [`specify-change`](../assets/skills/specify-change/SKILL.md): questions, requirements with scenarios, your yes | Asked | nothing checks the specification against the tests; no lasting set of specifications |
 | 3. Plan | design, tasks, approval before any code | [`plan-change`](../assets/skills/plan-change/SKILL.md): plan, C3 (sensitive) test cases, your yes | Asked | no record of who approved |
 | 4. Implement | small increments in a sandbox, with proof | [command guard and sandbox](../harnesses/claude-code/README.md); [`check-dependency`](../assets/skills/check-dependency/SKILL.md) before a new package; [`review-change`](../assets/agents/review-change.md) before the pull request; [`fix-finding`](../assets/skills/fix-finding/SKILL.md) for a scanner or advisory finding | Guarded (Claude Code, Copilot), Asked (review, dependencies) | no guard for Codex or Genie Code; no sandbox outside Claude Code |

@@ -63,7 +63,7 @@ def pattern_to_regex(pattern):
     suffix = "(?:/.*)?"  # a pattern also owns what is below a matching directory
     if pattern.endswith("/*"):
         suffix = ""  # `dir/*` owns direct children only
-    return re.compile("^" + prefix + out + suffix + "$")
+    return re.compile("^" + prefix + out + suffix + "$", re.DOTALL)  # a newline in a name stays in it
 
 
 def parse_codeowners(text):

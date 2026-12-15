@@ -131,6 +131,26 @@ Claude Code and copied checks `/.claude/` and, with the Python profile, `/ruff.t
 
 Every commit needs the trailers (`Factory-Assisted: none` is valid); `init --commit` adds them.
 
+## The minimum class of a path
+
+Some paths raise a change to at least a class. The factory's own, in every repository and fixed: the files that steer
+agents and checks are C3 (sensitive): `/.github/`, `/.factory/`, `/.claude/`, `/.agents/`, `AGENTS.md`, `CLAUDE.md`.
+`.factory/policy.json`, installed empty, adds yours, such as detection rules, in the patterns of CODEOWNERS; it cannot
+lower the factory's:
+
+```json
+{"class": "C3", "paths": ["detections/"]}
+```
+
+The trailer check reads the file **at the base** of the pull request: a pull request that edits it is checked against
+the version before. When a pull request touches a listed path, **every** commit in it must declare a `Change-Class` at
+or above that path's class, with or without an agent: a workflow edited by hand carries `Factory-Assisted: none` and
+`Change-Class: C3`. A path that matches several entries takes the highest class. The list is a floor, not a
+classifier: a sensitive change in a path nobody listed is caught only by the reviewer. Matching is case-sensitive, as
+in git. The file takes effect from the pull request after the one that adds it. Once the lock file
+lists it, a base without the file, or with an invalid one, fails the check.
+`doctor` wants a specific code owner for it and says when it is invalid.
+
 ## Removing the factory
 
 No command does it. In this order:
