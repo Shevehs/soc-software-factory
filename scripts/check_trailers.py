@@ -12,11 +12,11 @@ rules of the factory, ADR 0012): today D3 is limited to C1-C2, D4 to C1. The che
 file is missing, unreadable or of a version it does not know.
 
 Minimum class (ADR 0012): with --range BASE..HEAD, some paths raise a change to at least a class:
-the factory's own, in policy.json (the files that steer agents and checks, C3, which no repository
-can lower), and those the repository adds in .factory/policy.json, read at BASE. When the pull
-request touches one, every commit must declare a Change-Class at or above it, with or without an
-agent. The list is a floor, not a classifier: a sensitive change in a path nobody listed is caught
-only by the reviewer.
+the factory's own, in policy.json (the files that steer agents and checks, C3, which the
+repository's file cannot lower), and those the repository adds in .factory/policy.json, read at
+BASE. When the pull request touches one, every commit must declare a Change-Class at or above it,
+with or without an agent. The list is a floor, not a classifier: a sensitive change in a path nobody
+listed is caught only by the reviewer.
 
 Known limit: the script can only check trailers that are present. Whether an
 agent was actually used is declared by the author, never detected. With
@@ -145,7 +145,7 @@ def parse_floor(entries, source):
 
 
 def load_shared_floor(path=POLICY_PATH):
-    """The factory's own `minimum_class`: paths no repository can lower; SystemExit when invalid."""
+    """The factory's own `minimum_class`: paths a repository's file cannot lower; SystemExit when invalid."""
     try:
         with open(path, encoding="utf-8") as handle:
             return parse_floor(json.load(handle).get("minimum_class"), "the factory's policy")

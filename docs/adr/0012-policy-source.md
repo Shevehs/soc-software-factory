@@ -19,20 +19,24 @@ Where the trailer check runs today (the pre-commit hook does not run it, only th
 
 | Where | What it runs |
 | --- | --- |
-| CI, standard and starter levels | the factory's own copy, at the commit the workflow pins (`.github/actions/trailers`) |
-| CI, installed with `--vendor` | a copy in the repository, `.github/scripts/check_trailers.py` and `policy.json` |
+| CI, default install (copies, `--vendor`) | a copy in the repository, `.github/scripts/check_trailers.py` and `policy.json` |
+| CI, installed with `--pinned-actions` | the factory's own, at the commit the workflow pins (`.github/actions/trailers`); the factory repository must be reachable from the repository's Actions |
+
+(Corrected 2026-12-14: this table first gave the pinned commit as the default.)
 
 ## Decision
 
 **Two files, JSON, each with a version.** JSON because the checks run as plain `python3 -I` scripts, copied into
-repositories with `--vendor`, and read it with the standard library.
+repositories by default (`--vendor`), and read it with the standard library.
 
 1. **Shared rules, `scripts/policy.json`, in the factory.** The same for every repository: the change classes, the
    delegation levels, which class each level may take, and the paths that are C3 in every repository: the files
    that steer agents and checks (`/.github/`, `/.factory/`, `/.claude/`, `/.agents/`, `AGENTS.md`, `CLAUDE.md`).
-   No repository can lower them. CI reads it at the pinned commit; `--vendor` copies it
-   next to the copied check (it joins the scripts the installer copies, the files `doctor` wants a code owner for,
-   and the package). A check that does not find it, or cannot read it, fails.
+   The default install copies it next to the copied check, where only the code owner of `/.github/` keeps a pull
+   request from weakening it; with
+   `--pinned-actions` CI reads it at the pinned commit, and a pull request can only move the pin. A repository's own file can
+   only add to them. The file joins the scripts the installer copies, the files `doctor` wants a code owner for,
+   and the package. A check that does not find it, or cannot read it, fails.
 2. **Rules of the repository, `.factory/policy.json`, in each repository.** What only the team knows: the paths that
    raise a change to at least C2 or C3. It only adds to the shared paths. `soc-factory` installs it empty, listed in
    the lock file.
@@ -78,7 +82,9 @@ takes the highest class among them.
 **What a pull request can still change.** The checker comes from the head of the pull request: the workflow file
 there chooses the pinned factory commit, and with `--vendor` the copied check and shared file are head content. A
 pull request can weaken them. What prevents it is the specific code owner of `/.github/`, which `doctor` already
-checks, not this design.
+checks, not this design. The C3 floor on `/.github/` does not help here: in the default install it comes from the
+copied `policy.json`, which is head content too, so a pull request that empties it is checked against its own empty
+list. `verify` reports a copy that no longer matches what was installed, but it is a local command, not run in CI.
 
 **Versions.** Each file carries `policy_version`. The check accepts the version of the repository file it was built
 for and the one before; it fails on any other and says which `soc-factory` to use. `doctor` reports a repository
