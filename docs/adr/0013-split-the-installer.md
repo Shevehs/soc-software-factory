@@ -1,7 +1,7 @@
 # 0013. Split the installer into a package
 
-Status: proposed (2026-12-15). Built so far: nothing. The decision below is the proposal; the choices it
-leaves to the maintainers are listed last.
+Status: accepted (2026-12-15). Built so far: nothing. The choices the proposal left open are settled at the
+end.
 
 ## Context
 
@@ -86,8 +86,8 @@ scripts/               the standalone checks, and factory.py as a short entry fo
 clone root: a test checks that `paths.PACKAGED` is false and `paths.ROOT` is the clone root.
 `scripts/factory.py` puts `src/` on the import path and calls `cli.main`.
 
-**3. The shipped folder is renamed `shipped/`.** Inside the wheel, `soc_factory/data/` becomes
-`soc_factory/shipped/`: it holds what the command copies or runs, not data the command keeps. The `PACKAGED`
+**3. The shipped folder is renamed `toolkit/`.** Inside the wheel, `soc_factory/data/` becomes
+`soc_factory/toolkit/`: it holds what the command copies or runs, not data the command keeps. The `PACKAGED`
 test, `hatch_build.py` and the test of the shipped scripts' mappings
 (`test_every_shipped_script_is_in_the_package`) change with it. Nothing outside the wheel uses the
 name.
@@ -101,13 +101,18 @@ name.
    editable install. The code still sits in one module.
 3. The moves, module by module in the order of the layout above, `diagnostics/` last; each test's replacement
    moves to the module that owns the name.
-4. The rename to `shipped/`.
+4. The rename to `toolkit/`.
 
 The tests change only where a name moved; what they assert stays the same, except the wheel's mappings.
 
-**5. A skill is installed as its whole folder, later.** Today only `SKILL.md` is installed, and only
-`SKILL.md` is retired when a skill is dropped. Installing the folder (every file except `TRIAL.md`, the trial
-record kept in the factory) also needs a rule to retire the other files, and a test case to drive it. Scripts
+**5. A skill is installed as its whole folder, right after the split.** Today only `SKILL.md` is installed,
+and only `SKILL.md` is retired when a skill is dropped. The installer will copy every file of the skill's
+folder except `TRIAL.md` (the trial record kept in the factory), and the lock will list each one. When a skill
+is dropped, or a file leaves it, `update` applies today's rule to every file: it removes each file the lock
+recorded and nobody changed, keeps a file that was edited (an added file is not in the lock, so it stays), and
+forgets a file already deleted. Two things change: `is_asset` covers every file of a skill folder, not only
+`SKILL.md`, and the removal of empty folders goes up through nested subfolders, where today it removes only
+the file's own folder. Scripts
 in a skill follow the rules of the checks: standard library, run as `python3 -I`, tested in `tests/`. The
 installed folders sit under `.claude/`, `.agents/` or `.github/`, which every repository holds to C3, the
 highest change class ([agent contract](../agent-contract.md)).
@@ -120,16 +125,16 @@ highest change class ([agent contract](../agent-contract.md)).
   `scripts/factory.py`), `AGENTS.md`, `README.md`, `assets/templates/README.md`. A pull request touching
   `AGENTS.md` or `/.github/` needs `Change-Class: C3` on every commit.
 
-## Still open (maintainers)
+## Choices settled (2026-12-15)
 
-1. **`src/soc_factory/` or `soc_factory/` at the root.** Proposed: `src/`. The tests then import the package
-   as installed, never the clone by accident; it costs one more line of path setup in the entry script.
-2. **Keep `python3 scripts/factory.py`, or move the clone to `python3 -m soc_factory`.** Proposed: keep it.
-   ADR 0002 promises it; hooks installed from a clone run that path, so moving means reinstalling them; and
-   under `-m` the hook would record `__main__.py` as the command.
-3. **`shipped/` or keep `data/`.** Proposed: `shipped/`. A naming choice, cheap: one step of the series.
-4. **When to install whole skill folders** (a change of behaviour). Proposed: when the first skill needs a
-   script, so the retire rule comes with a real case. Earlier means shipping it with nothing that uses it.
-5. **How the tests reach a moved name.** Proposed: they replace it in the module that owns it. The other way,
-   `cli` re-exporting the old names, keeps the tests unchanged, but a replacement there would not reach the
-   code that uses the name.
+The maintainer settled choices 1 to 4 and left choice 5 to the author:
+
+1. **`src/soc_factory/`**, not `soc_factory/` at the root: the tests import the package as installed, never
+   the clone by accident.
+2. **`python3 scripts/factory.py` stays** as the clone's entry: ADR 0002 promises it, hooks installed from a
+   clone run that path, and under `python3 -m soc_factory` a hook would record `__main__.py` as the command.
+3. **`toolkit/`** for the folder of shipped files, instead of `data/`. Also weighed: `shipped/`, `parts/`,
+   `kit/`, and `factory/`, which repeats the package name and clashes with `factory.py` during the moves.
+4. **Whole skill folders right after the split**, as the first change of behaviour.
+5. **A test replaces a moved name in the module that owns it.** Re-exporting the old names from `cli` would
+   keep the tests unchanged, but a replacement there would not reach the code that uses the name.
