@@ -10,6 +10,7 @@ import json
 import os
 import re
 import shlex
+from urllib.parse import quote
 
 from check_protected_tests import owners_for, parse_codeowners
 
@@ -33,36 +34,38 @@ def scans_on(f, workflow_text):
     return found
 
 
-def counts(ruleset):
-    """True for an active branch ruleset; a ruleset missing either field is not counted."""
-    return ruleset.get("enforcement") == "active" and ruleset.get("target") == "branch"
+def branch_rules(f, repo):
+    """Every rule in force on the default branch of `repo`, as GitHub resolves them.
+
+    GitHub matches the branch itself (`~DEFAULT_BRANCH`, `~ALL`, a name or a pattern, exclusions), and
+    includes the rulesets inherited from an organisation; only active rules are returned.
+    """
+    branch = (f.gh_api(["repos/%s" % repo]) or {}).get("default_branch")
+    if not branch:
+        raise f.FactoryError("GitHub gave no default branch for %s" % repo)
+    found, page = [], 1
+    while True:
+        path = "repos/%s/rules/branches/%s?per_page=100&page=%d" % (repo, quote(branch, safe=""), page)
+        batch = f.gh_api([path]) or []
+        found += batch
+        if len(batch) < 100:
+            return found
+        page += 1
 
 
-def two_reviewer_rule(rulesets):
-    """True when a ruleset on the default branch asks for a second reviewer.
+def two_reviewer_rule(rules):
+    """True when the rules of a branch ask for a second reviewer.
 
     That is two approvals, or one approval plus a required reviewer team (GitHub's `required_reviewers`,
-    the second C3 reviewer of the factory's ADR 0012). Only rulesets that target `~DEFAULT_BRANCH` or
-    `~ALL` count: one naming the branch outright is missed, which can only make `doctor` warn when it
-    need not.
+    the second C3 reviewer of the factory's ADR 0012). Several rulesets add up, as on GitHub: the highest
+    number of approvals of any of them, and a team from any of them.
     """
-    for ruleset in rulesets:
-        if not counts(ruleset):
-            continue
-        include = ((ruleset.get("conditions") or {}).get("ref_name") or {}).get("include") or []
-        if not {"~DEFAULT_BRANCH", "~ALL"} & set(include):
-            continue
-        for rule in ruleset.get("rules") or []:
-            if rule.get("type") != "pull_request":
-                continue
-            params = rule.get("parameters") or {}
-            approvals = params.get("required_approving_review_count") or 0
-            if approvals >= 2:
-                return True
-            teams = params.get("required_reviewers") or []
-            if approvals >= 1 and any((r.get("minimum_approvals") or 0) >= 1 for r in teams):
-                return True
-    return False
+    pulls = [r.get("parameters") or {} for r in rules if r.get("type") == "pull_request"]
+    approvals = max([p.get("required_approving_review_count") or 0 for p in pulls], default=0)
+    team = any(
+        (t.get("minimum_approvals") or 0) >= 1 for p in pulls for t in p.get("required_reviewers") or []
+    )
+    return approvals >= 2 or (approvals >= 1 and team)
 
 
 def check_github(f, repo, report, from_origin):
@@ -97,20 +100,15 @@ def check_github(f, repo, report, from_origin):
             + (" Or run with --offline." if from_origin else ""),
         )
     if checked:
-        try:  # advisory: a ruleset it cannot read is a warning, never a failure
-            rulesets = [
-                f.gh_api(["repos/%s/rulesets/%s" % (repo, r["id"])]) or {}
-                for r in listed
-                if counts(r)  # the list carries enforcement and target, not the rules
-            ]
-            if not two_reviewer_rule(rulesets):
+        try:  # advisory: rules it cannot read are a warning, never a failure
+            if not two_reviewer_rule(branch_rules(f, repo)):
                 report(
                     "WARN",
                     "no ruleset requires a second reviewer: C3 changes rely on people to ask for one",
                     "with an organisation team, require it on the C3 paths (the factory's ADR 0012)",
                 )
         except f.FactoryError as exc:
-            report("WARN", "could not read the rulesets to look for a second reviewer (%s)" % exc)
+            report("WARN", "could not read the rules of the default branch (%s)" % exc)
     return checked
 
 

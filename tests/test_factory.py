@@ -656,6 +656,8 @@ class FakeGitHub:
         self.ruleset = None if stored is None else dict(stored, id=7)
         self.drop = drop  # parameters the "server" silently ignores when written
         self.writes = []
+        self.default_branch = "main"
+        self.branch_reads = []
 
     def __call__(self, args, body=None):
         args = list(args)
@@ -674,6 +676,14 @@ class FakeGitHub:
             summary = {"id": 7, "name": self.ruleset["name"]}
             summary.update({k: self.ruleset[k] for k in ("enforcement", "target") if k in self.ruleset})
             return [summary]
+        path = args[0].split("?")[0]
+        if "/rules/branches/" in path:  # what GitHub resolves for the default branch: active rules only
+            self.branch_reads.append(path)
+            if self.ruleset is None or self.ruleset.get("enforcement") != "active":
+                return []
+            return [dict(rule, ruleset_id=7) for rule in self.ruleset["rules"]]
+        if path.count("/") == 2:  # repos/OWNER/NAME
+            return {"default_branch": self.default_branch}
         return self.ruleset
 
 
@@ -849,7 +859,7 @@ class DoctorTests(unittest.TestCase):
 
         def flaky(args, body=None):
             calls.append(args)
-            if len(calls) == 3:  # list, the factory ruleset, then the second-reviewer lookup
+            if len(calls) == 3:  # list, the factory ruleset, then the default branch
                 raise factory.FactoryError("HTTP 403")
             return fake(args, body)
 
@@ -857,30 +867,41 @@ class DoctorTests(unittest.TestCase):
         rc, lines = self.doctor("--repo", "acme/code")
         self.assertEqual(rc, 0, lines)
         self.assertTrue(
-            any(line.startswith("WARN") and "could not read the rulesets" in line for line in lines)
+            any(
+                line.startswith("WARN") and "could not read the rules of the default branch" in line
+                for line in lines
+            )
         )
         self.assertTrue(any("matches" in line for line in lines))
 
     def test_two_reviewer_rule(self):
-        def ruleset(params, include=("~DEFAULT_BRANCH",), **extra):
-            rules = [{"type": "pull_request", "parameters": params}]
-            base = {"enforcement": "active", "target": "branch", "rules": rules}
-            return dict(base, conditions={"ref_name": {"include": list(include)}}, **extra)
+        def pull(**params):
+            return {"type": "pull_request", "parameters": params}
 
         rule = doctor.two_reviewer_rule
         team = {"reviewer": {"id": 1, "type": "Team"}, "file_patterns": ["src/**"], "minimum_approvals": 1}
-        one_and_team = {"required_approving_review_count": 1, "required_reviewers": [team]}
-        self.assertFalse(rule([ruleset({"required_approving_review_count": 1})]))
-        self.assertTrue(rule([ruleset({"required_approving_review_count": 2})]))
-        self.assertTrue(rule([ruleset(one_and_team, include=("~ALL",))]))
-        self.assertFalse(rule([ruleset({"required_reviewers": [team]})]))  # a team alone is one reviewer
-        visibility = dict(one_and_team, required_reviewers=[dict(team, minimum_approvals=0)])
-        self.assertFalse(rule([ruleset(visibility)]))
-        self.assertFalse(rule([ruleset({"required_approving_review_count": 2}, ("refs/heads/x",))]))
-        self.assertFalse(rule([ruleset({"required_approving_review_count": 2}, enforcement="evaluate")]))
-        missing = ruleset({"required_approving_review_count": 2})
-        del missing["enforcement"]
-        self.assertFalse(rule([missing]))
+        self.assertFalse(rule([]))
+        self.assertFalse(rule([{"type": "deletion"}, pull(required_approving_review_count=1)]))
+        self.assertTrue(rule([pull(required_approving_review_count=2)]))
+        self.assertTrue(rule([pull(required_approving_review_count=1, required_reviewers=[team])]))
+        self.assertFalse(rule([pull(required_reviewers=[team])]))  # a team alone is one reviewer
+        visibility = dict(team, minimum_approvals=0)
+        self.assertFalse(rule([pull(required_approving_review_count=1, required_reviewers=[visibility])]))
+        # two rulesets add up, as on GitHub: one approval from one, the team from the other
+        self.assertTrue(rule([pull(required_approving_review_count=1), pull(required_reviewers=[team])]))
+
+    def test_branch_rules_asks_github_for_the_default_branch(self):
+        fake = FakeGitHub(json.loads((factory.ROOT / factory.RULESET_PATH).read_text()))
+        fake.default_branch = "release/2.x"
+        factory.gh_api = fake
+        rules = doctor.branch_rules(factory, "acme/code")
+        self.assertIn("pull_request", [r["type"] for r in rules])
+        self.assertEqual(fake.branch_reads, ["repos/acme/code/rules/branches/release%2F2.x"])
+        fake.ruleset["enforcement"] = "evaluate"  # not in force: GitHub leaves it out
+        self.assertEqual(doctor.branch_rules(factory, "acme/code"), [])
+        fake.default_branch = None
+        with self.assertRaises(factory.FactoryError):
+            doctor.branch_rules(factory, "acme/code")
 
     def test_scans_on_reads_only_uncommented_steps(self):
         text = (
