@@ -114,7 +114,7 @@ It adds these files:
 | `.github/agents/review-change.agent.md`, `.github/hooks/` | for Copilot: the same reviewer, and a command guard run before each tool call |
 | `.claude/settings.json`, `.claude/hooks/guard.py` | for Claude Code: [sandbox, denied secrets and a command guard](harnesses/claude-code/README.md) |
 | `.factory/lock.json` | what was installed, used by `update` and `doctor` |
-| `.factory/policy.json` | the paths that raise the class of a change; yours to extend |
+| `.factory/policy.json` | the paths of yours that raise the class of a change, on top of the factory's |
 
 A language profile (`--profile python`) adds its own configuration, such as `ruff.toml` and `Makefile`.
 

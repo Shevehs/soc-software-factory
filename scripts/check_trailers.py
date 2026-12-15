@@ -4,18 +4,19 @@
 Trailers (see guardrails/github/README.md):
 
     Factory-Assisted: <tool>/<D0..D4>   or   none
-    Change-Class: C1 | C2 | C3          required when Factory-Assisted is not "none"
+    Change-Class: C1 | C2 | C3          required when Factory-Assisted is not "none", or under a floor
     Ticket: ABC-123                     optional, format checked when present
 
 Rule 6: which class each level may take comes from policy.json, next to this script (the shared
 rules of the factory, ADR 0012): today D3 is limited to C1-C2, D4 to C1. The check fails when that
 file is missing, unreadable or of a version it does not know.
 
-Minimum class (ADR 0012): with --range BASE..HEAD, the repository's own .factory/policy.json, read
-at BASE, lists paths that raise a change to at least a class. A commit of the pull request that
-declares a lower Change-Class fails. The list is a floor, not a classifier: a sensitive change in a
-path nobody listed is caught only by the reviewer, and a commit that declares no class (no agent)
-is not checked against it.
+Minimum class (ADR 0012): with --range BASE..HEAD, some paths raise a change to at least a class:
+the factory's own, in policy.json (the files that steer agents and checks, C3, which no repository
+can lower), and those the repository adds in .factory/policy.json, read at BASE. When the pull
+request touches one, every commit must declare a Change-Class at or above it, with or without an
+agent. The list is a floor, not a classifier: a sensitive change in a path nobody listed is caught
+only by the reviewer.
 
 Known limit: the script can only check trailers that are present. Whether an
 agent was actually used is declared by the author, never detected. With
@@ -115,12 +116,16 @@ def pattern_to_regex(pattern):
 
 
 def parse_repo_policy(text):
-    """Return [(class, [(pattern, regex)])] from the text of .factory/policy.json; ValueError when invalid."""
+    """Return [(class, [(pattern, regex)], source)] from .factory/policy.json; ValueError if invalid."""
     policy = json.loads(text)
     version = policy.get("policy_version") if isinstance(policy, dict) else None
     if type(version) is not int or version not in REPO_POLICY_VERSIONS:
         raise ValueError("policy_version %r is not one this check knows: upgrade soc-factory" % (version,))
-    entries = policy.get("minimum_class")
+    return parse_floor(policy.get("minimum_class"), REPO_POLICY)
+
+
+def parse_floor(entries, source):
+    """Return [(class, [(pattern, regex)], source)] from a `minimum_class` list; ValueError when invalid."""
     if not isinstance(entries, list):
         raise ValueError("minimum_class must be a list")
     rules = []
@@ -135,8 +140,20 @@ def parse_repo_policy(text):
             or not all(isinstance(p, str) and p.strip() for p in paths)
         ):
             raise ValueError("each entry needs a non-empty list of paths")
-        rules.append((klass, [(p, pattern_to_regex(p)) for p in paths]))
+        rules.append((klass, [(p, pattern_to_regex(p)) for p in paths], source))
     return rules
+
+
+def load_shared_floor(path=POLICY_PATH):
+    """The factory's own `minimum_class`: paths no repository can lower; SystemExit when invalid."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return parse_floor(json.load(handle).get("minimum_class"), "the factory's policy")
+    except (OSError, ValueError, AttributeError) as exc:
+        raise SystemExit("error: %s is not a valid factory policy: %s" % (path, exc)) from None
+
+
+SHARED_FLOOR = load_shared_floor()
 
 
 def show(rev, path):
@@ -175,10 +192,24 @@ def changed_paths(base, head):
 
 
 def minimum_class(base, head):
-    """(class, path) the pull request cannot go below, or None; SystemExit when the base's rules fail."""
+    """(class, path, source) the pull request cannot go below, or None; SystemExit when the base's rules fail.
+
+    The factory's own paths always apply; the repository's are added when it has them at the base.
+    """
+    rules = list(SHARED_FLOOR) + repo_floor(base)
+    floor = None
+    for path in changed_paths(base, head):
+        for klass, patterns, source in rules:
+            if any(regex.fullmatch(path) for _, regex in patterns) and (floor is None or klass > floor[0]):
+                floor = (klass, path, source)
+    return floor
+
+
+def repo_floor(base):
+    """The rules of .factory/policy.json at `base`, [] when the repository has none."""
     lock_text = show(base, LOCK_PATH)
     if lock_text is None:
-        return None  # not installed at the base: no rules of the repository
+        return []  # not installed at the base: no rules of the repository
     try:
         files = json.loads(lock_text).get("files")
     except (ValueError, AttributeError):
@@ -190,17 +221,11 @@ def minimum_class(base, head):
     if text is None:
         if listed:
             raise SystemExit("error: %s is listed in %s at %s but missing" % (REPO_POLICY, LOCK_PATH, base))
-        return None  # installed before the file existed
+        return []  # installed before the file existed
     try:
-        rules = parse_repo_policy(text)
+        return parse_repo_policy(text)
     except (ValueError, AttributeError) as exc:
         raise SystemExit("error: %s at %s is not valid: %s" % (REPO_POLICY, base, exc)) from None
-    floor = None
-    for path in changed_paths(base, head):
-        for klass, patterns in rules:
-            if any(regex.fullmatch(path) for _, regex in patterns) and (floor is None or klass > floor[0]):
-                floor = (klass, path)
-    return floor
 
 
 SINGLE_VALUED = ("Factory-Assisted", "Change-Class", "Ticket")
@@ -224,7 +249,10 @@ def parse_trailers(message):
 
 
 def check_message(message, require=False, floor=None):
-    """Return a list of error strings for one commit message; `floor` is (class, path) from minimum_class."""
+    """Return a list of error strings for one commit message; `floor` comes from minimum_class.
+
+    Under a floor every commit declares a class, with or without an agent.
+    """
     trailers = parse_trailers(message)
     errors = []
     for key in SINGLE_VALUED:
@@ -241,6 +269,15 @@ def check_message(message, require=False, floor=None):
         errors.append("Ticket %r does not match %s" % (ticket, TICKET_RE.pattern))
     if klass is not None and not CLASS_RE.match(klass):
         errors.append("Change-Class %r must be C1, C2 or C3" % klass)
+    if floor and klass is None:
+        errors.append(
+            "missing Change-Class: the pull request touches %s, at least %s (%s), with or without an agent"
+            % (floor[1], floor[0], floor[2])
+        )
+    elif floor and CLASS_RE.match(klass) and klass < floor[0]:
+        errors.append(
+            "Change-Class %s is below %s, the minimum for %s (%s)" % (klass, floor[0], floor[1], floor[2])
+        )
 
     if assisted is None:
         if require:
@@ -253,15 +290,12 @@ def check_message(message, require=False, floor=None):
         return errors
 
     if klass is None:
-        errors.append("Change-Class is required when Factory-Assisted is not 'none'")
+        if not floor:  # already reported above
+            errors.append("Change-Class is required when Factory-Assisted is not 'none'")
         return errors
     level = assisted.rsplit("/", 1)[1]
     if CLASS_RE.match(klass) and klass not in ALLOWED_CLASSES[level]:
         errors.append("rule 6: %s is not allowed with %s (%s)" % (klass, level, rule_6_text(ALLOWED_CLASSES)))
-    if floor and CLASS_RE.match(klass) and klass < floor[0]:
-        errors.append(
-            "Change-Class %s is below %s, the minimum for %s (%s)" % (klass, floor[0], floor[1], REPO_POLICY)
-        )
     return errors
 
 

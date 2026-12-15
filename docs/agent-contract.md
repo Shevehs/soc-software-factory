@@ -182,7 +182,8 @@ reports the ruleset; only an administrator sees who can bypass it), it keeps ask
 ## Not covered
 
 - Nothing checks that the result matches the specification: only the reviewer does.
-- The agent chooses the class. The trailer check refuses a class below the paths listed in `.factory/policy.json`;
+- The agent chooses the class. The trailer check refuses a class below the paths of the factory (the files that steer agents and checks: C3) and
+  those the repository adds in `.factory/policy.json`;
   any other path relies on the reviewer.
 - The ruleset does not require the second reviewer of C3 (sensitive); `soc-factory doctor` warns while no ruleset asks for it.
 - Command approval (security rule 5) relies on each tool's own prompts; the factory adds none for commands.

@@ -284,7 +284,7 @@ class ClassFloorTests(unittest.TestCase):
         os.chdir(self.dir)
         self.addCleanup(os.chdir, self.cwd)
 
-    def commit(self, files, klass=None, remove=()):
+    def commit(self, files, klass=None, remove=(), assisted="agent/D2"):
         for name in remove:
             git(self.dir, "rm", "-q", name)
         for name, text in files.items():
@@ -292,9 +292,9 @@ class ClassFloorTests(unittest.TestCase):
             with open(name, "w", encoding="utf-8") as handle:
                 handle.write(text)
         git(self.dir, "add", "-A")
-        trailers = (
-            "Factory-Assisted: agent/D2\nChange-Class: %s" % klass if klass else "Factory-Assisted: none"
-        )
+        trailers = "Factory-Assisted: %s" % (assisted if klass else "none")
+        if klass:
+            trailers += "\nChange-Class: %s" % klass
         git(self.dir, "commit", "-qm", "change\n\n" + trailers)
         return subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
 
@@ -347,18 +347,39 @@ class ClassFloorTests(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn(".github/old.yml", out)
 
-    def test_commit_without_a_class_is_not_checked(self):
+    def test_under_a_floor_every_commit_declares_a_class(self):
         base = self.installed()
-        head = self.commit({".github/x.yml": "x\n"})
-        self.assertEqual(self.check(base, head)[0], 0)
+        head = self.commit({".github/x.yml": "x\n"})  # Factory-Assisted: none, no class
+        rc, out = self.check(base, head)
+        self.assertEqual(rc, 1)
+        self.assertIn("missing Change-Class: the pull request touches .github/x.yml, at least C3", out)
+        base = head
+        head = self.commit({".github/x.yml": "y\n"}, "C3", assisted="none")
+        self.assertEqual(self.check(base, head)[0], 0)  # by hand, with the class
+        base = head
+        head = self.commit({"docs/a.md": "a\n"})
+        self.assertEqual(self.check(base, head)[0], 0)  # no listed path: none stays enough
+        rc, out = self.check(base, self.commit({".github/x.yml": "z\n"}, "C1", assisted="none"))
+        self.assertIn("Change-Class C1 is below C3", out)
 
-    def test_no_rules_without_an_install_or_before_the_file_existed(self):
+    def test_a_commit_without_trailers_is_held_to_the_floor_too(self):
+        floor = ("C3", ".github/x.yml", "the factory's policy")
+        errors = tr.check_message("change\n", require=False, floor=floor)
+        self.assertTrue(any("missing Change-Class" in e for e in errors), errors)
+        self.assertEqual(tr.check_message("change\n", require=False), [])
+
+    def test_the_factory_paths_apply_whatever_the_repository_file_says(self):
         base = self.commit({"README.md": "x\n"}, "C1")
-        head = self.commit({".github/x.yml": "x\n"}, "C1")
-        self.assertEqual(self.check(base, head)[0], 0)  # not installed at the base
+        head = self.commit({".github/x.yml": "x\n", "src/a.py": "a\n"}, "C1")
+        rc, out = self.check(base, head)
+        self.assertEqual(rc, 1)  # not installed at the base: the factory's paths still apply
+        self.assertIn("the factory's policy", out)
         base = self.commit({".factory/lock.json": json.dumps({"files": {}})}, "C3")
-        head = self.commit({".github/y.yml": "y\n"}, "C1")
-        self.assertEqual(self.check(base, head)[0], 0)  # installed before policy.json existed
+        head = self.commit({"src/b.py": "b\n"}, "C1")
+        self.assertEqual(self.check(base, head)[0], 0)  # src/ is the repository's, and it has no file
+        base = self.installed(json.dumps({"policy_version": 1, "minimum_class": []}))
+        head = self.commit({"AGENTS.md": "x\n"}, "C2")
+        self.assertEqual(self.check(base, head)[0], 1)  # an emptied repository file cannot lower them
 
     def test_listed_but_missing_or_invalid_policy_fails_closed(self):
         base = self.installed()
@@ -383,9 +404,8 @@ class ClassFloorTests(unittest.TestCase):
     def test_patterns_match_the_codeowners_dialect(self):
         patterns = ["/.github/", "src/", "*.py", "docs/*", "/a/**/b", "AGENTS.md", "x?.md", "/CODEOWNERS"]
         for pattern in patterns:
-            self.assertEqual(
-                tr.pattern_to_regex(pattern).pattern, pt.pattern_to_regex(pattern).pattern, pattern
-            )
+            ours, theirs = tr.pattern_to_regex(pattern), pt.pattern_to_regex(pattern)
+            self.assertEqual((ours.pattern, ours.flags), (theirs.pattern, theirs.flags), pattern)
 
     def test_malformed_ranges_are_errors(self):
         base = self.installed()

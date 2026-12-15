@@ -1,7 +1,7 @@
 # 0012. The policy source: format, where each part lives, who can change it
 
-Status: proposed (2026-12-14). Built so far: the shared file, `scripts/policy.json`, and the
-repository's `.factory/policy.json`, both read by the trailer check.
+Status: proposed (2026-12-14). Built so far: the shared file, `scripts/policy.json`, with the
+shared minimum paths, and the repository's `.factory/policy.json`, both read by the trailer check.
 It settles what [ADR 0011](0011-target-architecture.md) leaves open on the policy, before the checks that read it are
 written.
 
@@ -28,25 +28,28 @@ Where the trailer check runs today (the pre-commit hook does not run it, only th
 repositories with `--vendor`, and read it with the standard library.
 
 1. **Shared rules, `scripts/policy.json`, in the factory.** The same for every repository: the change classes, the
-   delegation levels and which class each level may take. CI reads it at the pinned commit; `--vendor` copies it
+   delegation levels, which class each level may take, and the paths that are C3 in every repository: the files
+   that steer agents and checks (`/.github/`, `/.factory/`, `/.claude/`, `/.agents/`, `AGENTS.md`, `CLAUDE.md`).
+   No repository can lower them. CI reads it at the pinned commit; `--vendor` copies it
    next to the copied check (it joins the scripts the installer copies, the files `doctor` wants a code owner for,
    and the package). A check that does not find it, or cannot read it, fails.
 2. **Rules of the repository, `.factory/policy.json`, in each repository.** What only the team knows: the paths that
-   raise a change to at least C2 or C3. `soc-factory` installs a starting version, listed in the lock file.
+   raise a change to at least C2 or C3. It only adds to the shared paths. `soc-factory` installs it empty, listed in
+   the lock file.
 
 ```json
 {
   "policy_version": 1,
   "minimum_class": [
-    {"paths": [".github/**", ".factory/**", "AGENTS.md", "CLAUDE.md", ".claude/**"], "class": "C3"},
     {"paths": ["detections/**"], "class": "C3"},
     {"paths": ["src/**"], "class": "C2"}
   ]
 }
 ```
 
-The first entry is what `soc-factory` installs and what the team keeps: the files that steer agents and checks,
-the policy itself included. The other two are examples: product paths are the team's.
+Both entries are examples: product paths are the team's. (Amended 2026-12-14: the files that steer agents and
+checks were first the starting entry of this file; a pull request could remove them, so they moved to the shared
+file.)
 
 **Reading the rules of the repository.**
 
@@ -54,8 +57,7 @@ the policy itself included. The other two are examples: product paths are the te
   against the version before it.
 - Whether the file must exist is read from the lock file at the base. A base whose lock lists the file but does
   not have it fails; a pull request that deletes both is checked against the base, which still has them. A base
-  without a lock file is not installed: no rules of the repository apply, and the code owner of `/.factory/` is
-  the only control.
+  without a lock file is not installed: no rules of the repository apply, the shared paths still do.
 - The pull request that first adds the file has nothing to be checked against: its code owner's review is the only
   control, as for the first version of any check.
 - The base is the pull request's own base, also for a pull request that targets another branch. The workflow runs
@@ -63,7 +65,9 @@ the policy itself included. The other two are examples: product paths are the te
 - A file that does not parse, an unknown class, or an entry without a list of paths fails the check.
 
 **What the paths mean.** A path list is a floor: a pull request that touches a listed path cannot declare a lower
-class on any of its commits. A renamed file counts under its old and its new path. The list is not a classifier: a
+class on any of its commits, and every commit declares one, `Factory-Assisted: none` included (amended
+2026-12-14: `none` otherwise declares no class, which would let any commit step around the floor). A renamed
+file counts under its old and its new path. The list is not a classifier: a
 C3 change by its content, in a path nobody listed, is caught only by the reviewer.
 [lifecycle.md](../lifecycle.md) will say so.
 

@@ -133,20 +133,21 @@ Every commit needs the trailers (`Factory-Assisted: none` is valid); `init --com
 
 ## The minimum class of a path
 
-`.factory/policy.json` lists paths that raise a change to at least a class. The factory installs the files that steer
-agents and checks at C3 (sensitive): `/.github/`, `/.factory/`, `/.claude/`, `/.agents/`, `AGENTS.md`, `CLAUDE.md`.
-Add your own, such as detection rules, in the same format (the patterns of CODEOWNERS):
+Some paths raise a change to at least a class. The factory's own, in every repository and fixed: the files that steer
+agents and checks are C3 (sensitive): `/.github/`, `/.factory/`, `/.claude/`, `/.agents/`, `AGENTS.md`, `CLAUDE.md`.
+`.factory/policy.json`, installed empty, adds yours, such as detection rules, in the patterns of CODEOWNERS; it cannot
+lower the factory's:
 
 ```json
 {"class": "C3", "paths": ["detections/"]}
 ```
 
 The trailer check reads the file **at the base** of the pull request: a pull request that edits it is checked against
-the version before. A commit that declares a lower `Change-Class` than a path it touches requires fails; a path that
-matches several entries takes the highest class. The list is a floor, not a classifier: a sensitive change in a path
-nobody listed is caught only by the reviewer, and a commit without an agent (`Factory-Assisted: none`) declares no class
-and is not checked, nor is a commit without trailers when the workflow sets `require: "false"`. Matching is
-case-sensitive, as in git. The file takes effect from the pull request after the one that adds it. Once the lock file
+the version before. When a pull request touches a listed path, **every** commit in it must declare a `Change-Class` at
+or above that path's class, with or without an agent: a workflow edited by hand carries `Factory-Assisted: none` and
+`Change-Class: C3`. A path that matches several entries takes the highest class. The list is a floor, not a
+classifier: a sensitive change in a path nobody listed is caught only by the reviewer. Matching is case-sensitive, as
+in git. The file takes effect from the pull request after the one that adds it. Once the lock file
 lists it, a base without the file, or with an invalid one, fails the check.
 `doctor` wants a specific code owner for it and says when it is invalid.
 
