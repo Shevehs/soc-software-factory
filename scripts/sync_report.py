@@ -213,6 +213,13 @@ def check_files(factory, clone, lock, commit, repo, target, log):
             log("files: %s: %s" % factory.guard_missing_message())
             return "step"
 
+    if params.get("tool") == "copilot":
+        off = factory.hooks_switched_off(clone)
+        for problem, fix in off:
+            log("files: %s: %s" % (problem, fix))
+        if off:
+            return "step"
+
     settings = factory.CLAUDE_SETTINGS
     # an untouched file is left to `update`, advised below
     if (

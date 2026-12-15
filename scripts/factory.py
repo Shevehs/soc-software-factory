@@ -507,6 +507,34 @@ def guard_registered(target):
         return False
 
 
+# repository settings Copilot reads: `disableAllHooks` in any of them skips the guard
+COPILOT_SWITCH_FILES = (
+    ".github/copilot/settings.json",
+    ".github/copilot/settings.local.json",
+    ".claude/settings.json",
+    ".claude/settings.local.json",
+)
+
+
+def hooks_switched_off(target):
+    """What `doctor` and `sync` say about each settings file that skips the hooks, or may: (problem, fix)."""
+    found = []
+    for rel in COPILOT_SWITCH_FILES:
+        path = target / rel
+        if not os.path.lexists(path):
+            continue
+        try:
+            data = json.loads(path.read_text(encoding="utf-8-sig"))
+            if not isinstance(data, dict):
+                raise ValueError("not an object")
+        except (OSError, ValueError):
+            found.append(("%s cannot be read: it may switch the hooks off" % rel, "make it valid JSON"))
+            continue
+        if data.get("disableAllHooks", False) is not False:
+            found.append(("%s sets disableAllHooks: the command guard does not run" % rel, "remove that key"))
+    return found
+
+
 def guard_missing_message():
     """What `doctor` and `sync` say when the settings do not run the guard: (problem, what to do)."""
     return (
@@ -576,6 +604,8 @@ def codeowners_text(params, tool):
         extra.extend((path, guard) for path in ("/CLAUDE.md", "**/CLAUDE.md", "/.claude/", "**/.claude/"))
     elif tool == "codex":
         extra.extend((path, guard) for path in ("/.agents/", "**/.agents/"))
+    elif tool == "copilot":  # Copilot also reads .claude/settings*.json, which can switch its hooks off
+        extra.extend((path, guard) for path in ("/.claude/", "**/.claude/"))
     if params.get("profile"):
         extra.extend(("/" + name, guard) for name in PROFILES[params["profile"]]["protect"].split())
     for path, owner in extra:
@@ -1712,6 +1742,9 @@ def cmd_doctor(args, log=print):
         report("ok", "%s what this factory ships" % what)
     if CLAUDE_GUARD in shipped and CLAUDE_GUARD in lock["files"] and not guard_registered(target):
         report("FAIL", *guard_missing_message())
+    if params.get("tool") == "copilot":
+        for problem, fix in hooks_switched_off(target):
+            report("FAIL", problem, fix)
     settings = CLAUDE_SETTINGS  # a deleted file is already reported above
     if settings in shipped and settings in lock["files"] and (target / settings).is_file():
         gaps = settings_gaps(target, shipped[CLAUDE_SETTINGS])
