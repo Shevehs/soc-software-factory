@@ -15,6 +15,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
 
 import check_protected_tests as pt  # noqa: E402
+import check_trailers as tr  # noqa: E402
 import doctor  # noqa: E402
 import factory  # noqa: E402
 
@@ -554,6 +555,118 @@ class FactoryTests(unittest.TestCase):
             ]
         )
         self.assertEqual(rc, 1)
+
+
+class SharedPolicyTests(unittest.TestCase):
+    """The shared rules of scripts/policy.json (ADR 0012): read by the trailer check, shipped with it."""
+
+    def test_every_shipped_script_is_in_the_package(self):
+        pyproject = (factory.ROOT / "pyproject.toml").read_text()
+        for name in (
+            *factory.ALL_SCRIPTS,
+            factory.TEST_SCRIPT,
+            "doctor.py",
+            "local_check.py",
+            "sync_report.py",
+        ):
+            self.assertIn('"scripts/%s" = "soc_factory/data/scripts/%s"' % (name, name), pyproject)
+
+    def test_vendored_and_starter_installs_carry_the_policy(self):
+        for level in ("standard", "starter"):
+            with tempfile.TemporaryDirectory() as tmp:
+                run("install", "--harness", "codex", "--target", tmp, "--vendor", "--level", level)
+                copied = Path(tmp) / ".github/scripts"
+                self.assertTrue((copied / "policy.json").is_file(), level)
+                proc = real_run(
+                    [sys.executable, "-I", str(copied / "check_trailers.py"), "--help"], capture_output=True
+                )
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+
+    def test_update_brings_the_policy_to_an_older_install(self):
+        """A repository installed before policy.json existed gets it from `update`, without a conflict."""
+        for level in ("standard", "starter"):
+            with tempfile.TemporaryDirectory() as tmp:
+                target = Path(tmp)
+                extra = ("--codeowner", "@alice") if level == "standard" else ()
+                run("install", "--harness", "codex", "--target", tmp, "--vendor", "--level", level, *extra)
+                policy = target / ".github/scripts/policy.json"
+                policy.unlink()  # as installed by the previous version
+                lock_path = target / ".factory/lock.json"
+                check = target / ".github/scripts/check_trailers.py"
+                previous = "# the trailer check as the previous version shipped it, its rules inline\n"
+                check.write_text(previous)
+                lock = json.loads(lock_path.read_text())
+                del lock["files"][".github/scripts/policy.json"]
+                lock["files"][".github/scripts/check_trailers.py"] = factory.digest(previous)
+                lock_path.write_text(json.dumps(lock))
+                rc, lines = run("update", "--target", tmp)
+                self.assertEqual(rc, 0, lines)
+                self.assertTrue(policy.is_file(), level)
+                shipped = (factory.ROOT / "scripts/check_trailers.py").read_text()
+                self.assertEqual(check.read_text(), shipped, level)  # replaced, as it was not edited
+                self.assertFalse(list(target.rglob("*.factory-new")), level)
+                self.assertEqual(run("verify", "--target", tmp)[0], 0, level)
+                rc, lines = run("doctor", "--target", tmp, "--offline")
+                self.assertEqual(rc, 0, (level, lines))
+
+    def test_check_fails_closed_without_a_usable_policy(self):
+        script = factory.ROOT / "scripts/check_trailers.py"
+        cases = {
+            "missing": None,
+            "broken": "{",
+            "version": '{"policy_version": 99}',
+            "levels": '{"policy_version": 1}',
+        }
+        for name, content in cases.items():
+            with tempfile.TemporaryDirectory() as tmp:
+                shutil.copy(script, tmp)
+                if content is not None:
+                    Path(tmp, "policy.json").write_text(content)
+                proc = real_run(
+                    [sys.executable, "-I", str(Path(tmp, "check_trailers.py")), "--range", "HEAD"],
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertNotEqual(proc.returncode, 0, name)
+                self.assertIn("policy", proc.stderr, name)
+
+    def test_policy_validation(self):
+        good = json.loads((factory.ROOT / "scripts/policy.json").read_text())
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, "policy.json")
+
+            def load(policy):
+                path.write_text(json.dumps(policy))
+                return tr.load_policy(str(path))
+
+            self.assertEqual(load(good)["D3"], {"C1", "C2"})
+            self.assertEqual(tr.rule_6_text(load(good)), "D3 is C1-C2 only, D4 is C1 only")
+            bad = {
+                "version true": dict(good, policy_version=True),
+                "version 1.0": dict(good, policy_version=1.0),
+                "class C4": dict(good, classes=["C1", "C2", "C4"]),
+                "level D5": dict(good, levels=dict(good["levels"], D5=["C1"])),
+                "level missing": dict(good, levels={k: v for k, v in good["levels"].items() if k != "D0"}),
+                "unknown class in a level": dict(good, levels=dict(good["levels"], D4=["C9"])),
+                "not a string": dict(good, levels=dict(good["levels"], D0=[["C1"]])),
+                "empty level": dict(good, levels=dict(good["levels"], D4=[])),
+            }
+            for name, policy in bad.items():
+                with self.assertRaises(SystemExit, msg=name) as caught:
+                    load(policy)
+                self.assertIn("policy", str(caught.exception), name)
+
+    def test_agent_contract_states_the_shared_rules(self):
+        policy = json.loads((factory.ROOT / "scripts/policy.json").read_text())
+        contract = (factory.ROOT / "docs/agent-contract.md").read_text()
+        for klass in policy["classes"]:
+            self.assertRegex(contract, r"\n\| %s \(" % klass)  # one row of the class table each
+        every = set(policy["classes"])
+        for level, allowed in policy["levels"].items():
+            if set(allowed) == every:
+                continue
+            words = " and ".join(sorted(allowed)) + " only"
+            self.assertRegex(contract, r"%s\s+\([a-z ]+, %s\)" % (level, words), level)
 
 
 if __name__ == "__main__":
@@ -1541,7 +1654,7 @@ class VendorLintTests(unittest.TestCase):
     def test_vendored_scripts_are_excluded_from_lint_by_name(self):
         target = self.install("--vendor")
         config = (target / "ruff.toml").read_text()
-        copied = sorted(p.name for p in (target / ".github/scripts").iterdir())
+        copied = sorted(p.name for p in (target / ".github/scripts").iterdir() if p.suffix == ".py")
         self.assertEqual(sorted(re.findall(r'"\.github/scripts/([a-z_]+\.py)"', config)), copied)
         self.assertNotIn('".github/scripts"', config)  # the team's own scripts stay linted
 

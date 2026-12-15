@@ -7,7 +7,9 @@ Trailers (see guardrails/github/README.md):
     Change-Class: C1 | C2 | C3          required when Factory-Assisted is not "none"
     Ticket: ABC-123                     optional, format checked when present
 
-Rule 6: D3 is limited to C1-C2, D4 to C1 (never C3 in D3/D4).
+Rule 6: which class each level may take comes from policy.json, next to this script (the shared
+rules of the factory, ADR 0012): today D3 is limited to C1-C2, D4 to C1. The check fails when that
+file is missing, unreadable or of a version it does not know.
 
 Known limit: the script can only check trailers that are present. Whether an
 agent was actually used is declared by the author, never detected. With
@@ -15,6 +17,8 @@ agent was actually used is declared by the author, never detected. With
 """
 
 import argparse
+import json
+import os
 import re
 import subprocess
 import sys
@@ -27,13 +31,47 @@ FACTORY_LINE_RE = re.compile(
     r"^(factory-assisted|change-class|ticket)[ \t]*:[ \t]*(.*?)[ \t]*$", re.IGNORECASE
 )
 
-ALLOWED_CLASSES = {
-    "D0": {"C1", "C2", "C3"},
-    "D1": {"C1", "C2", "C3"},
-    "D2": {"C1", "C2", "C3"},
-    "D3": {"C1", "C2"},
-    "D4": {"C1"},
-}
+POLICY_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "policy.json")
+POLICY_VERSIONS = (1,)  # the versions of policy.json this script reads
+
+
+def load_policy(path=POLICY_PATH):
+    """Return {level: set of classes} from the shared policy file; SystemExit when it cannot be used."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            policy = json.load(handle)
+    except (OSError, ValueError) as exc:
+        raise SystemExit("error: cannot read the factory policy %s: %s" % (path, exc)) from None
+    version = policy.get("policy_version") if isinstance(policy, dict) else None
+    if type(version) is not int or version not in POLICY_VERSIONS:  # not True, not 1.0
+        raise SystemExit(
+            "error: %s has a policy_version this check does not know: upgrade soc-factory" % path
+        )
+    classes, levels = policy.get("classes"), policy.get("levels")
+    if (
+        not isinstance(classes, list)
+        or not all(isinstance(c, str) and CLASS_RE.match(c) for c in classes)
+        or not isinstance(levels, dict)
+        or sorted(levels) != ["D%d" % n for n in range(5)]
+        or not all(
+            isinstance(v, list) and v and all(isinstance(c, str) and c in classes for c in v)
+            for v in levels.values()
+        )
+    ):
+        raise SystemExit("error: %s is not a valid factory policy" % path)
+    return {level: set(allowed) for level, allowed in levels.items()}
+
+
+def rule_6_text(allowed):
+    """The limits of rule 6 in words, from the policy: 'D3 is C1-C2 only, D4 is C1 only'."""
+    every = set().union(*allowed.values())
+    limits = [
+        "%s is %s only" % (lvl, "-".join(sorted(c))) for lvl, c in sorted(allowed.items()) if c != every
+    ]
+    return ", ".join(limits) or "no limit"
+
+
+ALLOWED_CLASSES = load_policy()
 SINGLE_VALUED = ("Factory-Assisted", "Change-Class", "Ticket")
 
 
@@ -88,7 +126,7 @@ def check_message(message, require=False):
         return errors
     level = assisted.rsplit("/", 1)[1]
     if CLASS_RE.match(klass) and klass not in ALLOWED_CLASSES[level]:
-        errors.append("rule 6: %s is not allowed with %s (D3 is C1-C2 only, D4 is C1 only)" % (klass, level))
+        errors.append("rule 6: %s is not allowed with %s (%s)" % (klass, level, rule_6_text(ALLOWED_CLASSES)))
     return errors
 
 

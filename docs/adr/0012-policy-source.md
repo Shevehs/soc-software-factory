@@ -1,7 +1,8 @@
 # 0012. The policy source: format, where each part lives, who can change it
 
-Status: proposed (2026-12-14). Nothing is built. It settles what [ADR 0011](0011-target-architecture.md) leaves
-open on the policy, before the checks that read it are written.
+Status: proposed (2026-12-14). Built so far: the shared file, `scripts/policy.json`, read by the trailer check.
+It settles what [ADR 0011](0011-target-architecture.md) leaves open on the policy, before the checks that read it are
+written.
 
 ## Context
 
@@ -18,7 +19,7 @@ Where the trailer check runs today (the pre-commit hook does not run it, only th
 | Where | What it runs |
 | --- | --- |
 | CI, standard and starter levels | the factory's own copy, at the commit the workflow pins (`.github/actions/trailers`) |
-| CI, installed with `--vendor` | a copy in the repository, `.github/scripts/check_trailers.py` |
+| CI, installed with `--vendor` | a copy in the repository, `.github/scripts/check_trailers.py` and `policy.json` |
 
 ## Decision
 

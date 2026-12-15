@@ -66,7 +66,11 @@ RENAMED = {"factory": "soc-factory"}  # assets that changed name: an opt-out und
 STARTER_ACTIONS = ("secrets", "unicode", "trailers")  # what the starter level runs
 VENDOR_ACTIONS = "./.github/factory/actions"  # actions copied into the target with --vendor
 VENDOR_SCRIPTS = ".github/scripts"  # where the copied actions find ../../../scripts/<name>
-STARTER_SCRIPTS = ("check_unicode.py", "check_trailers.py")
+STARTER_SCRIPTS = (
+    "check_unicode.py",
+    "check_trailers.py",
+    "policy.json",
+)  # policy.json: read by check_trailers
 ALL_SCRIPTS = (*STARTER_SCRIPTS, "check_protected_tests.py")
 TEST_SCRIPT = "run_tests.py"  # copied only when CI runs the project's tests
 
@@ -217,7 +221,7 @@ def lint_exclude(params):
         skipped.append(guard)
     if params.get("vendor"):
         scripts = ALL_SCRIPTS + ((TEST_SCRIPT,) if params.get("tests") else ())
-        skipped += ["%s/%s" % (VENDOR_SCRIPTS, name) for name in scripts]
+        skipped += ["%s/%s" % (VENDOR_SCRIPTS, name) for name in scripts if name.endswith(".py")]
     if not skipped:
         return ""
     names = "".join('    "%s",\n' % name for name in skipped)
