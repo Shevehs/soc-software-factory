@@ -175,11 +175,12 @@ A single code owner cannot merge their own pull requests.
 
 ### Check what is missing
 
-`doctor` changes nothing: it reports what is missing or outdated, in your folder and, with `--repo`, on GitHub. Run it
-after step 2, and again after an update.
+`doctor` changes nothing: it reports what is missing or outdated, in your folder and on GitHub: the repository of
+`origin` when it is on github.com, or the one given with `--repo`. `--offline` skips GitHub. Run it after step 2, and
+again after an update.
 
 ```bash
-soc-factory doctor --repo OWNER/REPO
+soc-factory doctor
 ```
 
 ### Keep it up to date

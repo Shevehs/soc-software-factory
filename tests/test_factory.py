@@ -15,6 +15,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
 
 import check_protected_tests as pt  # noqa: E402
+import doctor  # noqa: E402
 import factory  # noqa: E402
 
 SHA1 = "a" * 40
@@ -655,6 +656,8 @@ class FakeGitHub:
         self.ruleset = None if stored is None else dict(stored, id=7)
         self.drop = drop  # parameters the "server" silently ignores when written
         self.writes = []
+        self.default_branch = "main"
+        self.branch_reads = []
 
     def __call__(self, args, body=None):
         args = list(args)
@@ -668,7 +671,19 @@ class FakeGitHub:
             self.ruleset = dict(stored, id=7)
             return self.ruleset
         if args[0].split("?")[0].endswith("/rulesets"):
-            return [] if self.ruleset is None else [{"id": 7, "name": self.ruleset["name"]}]
+            if self.ruleset is None:
+                return []
+            summary = {"id": 7, "name": self.ruleset["name"]}
+            summary.update({k: self.ruleset[k] for k in ("enforcement", "target") if k in self.ruleset})
+            return [summary]
+        path = args[0].split("?")[0]
+        if "/rules/branches/" in path:  # what GitHub resolves for the default branch: active rules only
+            self.branch_reads.append(path)
+            if self.ruleset is None or self.ruleset.get("enforcement") != "active":
+                return []
+            return [dict(rule, ruleset_id=7) for rule in self.ruleset["rules"]]
+        if path.count("/") == 2:  # repos/OWNER/NAME
+            return {"default_branch": self.default_branch}
         return self.ruleset
 
 
@@ -811,12 +826,242 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual(rc, 0, lines)
         self.assertTrue(any("matches" in line for line in lines))
 
+    def test_scans_off_are_reported(self):
+        self.install("--codeowner", "@alice")
+        _, lines = self.doctor()
+        self.assertTrue(any(line.startswith("WARN") and "no dependency scan" in line for line in lines))
+        self.assertTrue(any(line.startswith("WARN") and "no code scan" in line for line in lines))
+        workflow = self.target / factory.WORKFLOW_PATH
+        text = factory.enable_step(factory.enable_step(workflow.read_text(), "deps"), "sast")
+        workflow.write_text(text)
+        rc, lines = self.doctor()
+        self.assertEqual(rc, 0, lines)
+        self.assertFalse(any("scan in the workflow" in line for line in lines))
+
+    def test_second_reviewer_reported_from_the_rulesets(self):
+        self.install("--codeowner", "@alice")
+        shipped = json.loads((factory.ROOT / factory.RULESET_PATH).read_text())
+        factory.gh_api = FakeGitHub(shipped)
+        rc, lines = self.doctor("--repo", "acme/code")
+        self.assertEqual(rc, 0, lines)
+        self.assertTrue(any(line.startswith("WARN") and "second reviewer" in line for line in lines))
+        two = json.loads(json.dumps(shipped))
+        pull = next(r for r in two["rules"] if r["type"] == "pull_request")
+        pull["parameters"]["required_approving_review_count"] = 2
+        factory.gh_api = FakeGitHub(two)
+        _, lines = self.doctor("--repo", "acme/code")
+        self.assertFalse(any("second reviewer" in line for line in lines), lines)
+
+    def test_unreadable_ruleset_for_the_second_reviewer_is_a_warning(self):
+        self.install("--codeowner", "@alice")
+        fake = FakeGitHub(json.loads((factory.ROOT / factory.RULESET_PATH).read_text()))
+        calls = []
+
+        def flaky(args, body=None):
+            calls.append(args)
+            if len(calls) == 3:  # list, the factory ruleset, then the default branch
+                raise factory.FactoryError("HTTP 403")
+            return fake(args, body)
+
+        factory.gh_api = flaky
+        rc, lines = self.doctor("--repo", "acme/code")
+        self.assertEqual(rc, 0, lines)
+        self.assertTrue(
+            any(
+                line.startswith("WARN") and "could not read the rules of the default branch" in line
+                for line in lines
+            )
+        )
+        self.assertTrue(any("matches" in line for line in lines))
+
+    def test_two_reviewer_rule(self):
+        def pull(**params):
+            return {"type": "pull_request", "parameters": params}
+
+        rule = doctor.two_reviewer_rule
+        team = {"reviewer": {"id": 1, "type": "Team"}, "file_patterns": ["src/**"], "minimum_approvals": 1}
+        self.assertFalse(rule([]))
+        self.assertFalse(rule([{"type": "deletion"}, pull(required_approving_review_count=1)]))
+        self.assertTrue(rule([pull(required_approving_review_count=2)]))
+        self.assertTrue(rule([pull(required_approving_review_count=1, required_reviewers=[team])]))
+        self.assertFalse(rule([pull(required_reviewers=[team])]))  # a team alone is one reviewer
+        visibility = dict(team, minimum_approvals=0)
+        self.assertFalse(rule([pull(required_approving_review_count=1, required_reviewers=[visibility])]))
+        # two rulesets add up, as on GitHub: one approval from one, the team from the other
+        self.assertTrue(rule([pull(required_approving_review_count=1), pull(required_reviewers=[team])]))
+
+    def test_branch_rules_are_read_page_by_page(self):
+        pages = [{"default_branch": "main"}, [{"type": "deletion"}] * 100, [{"type": "pull_request"}]]
+        with mock.patch.object(factory, "gh_api", side_effect=pages) as api:
+            self.assertEqual(len(doctor.branch_rules(factory, "acme/code")), 101)
+        self.assertIn("page=2", api.call_args[0][0][0])
+        with mock.patch.object(
+            factory, "gh_api", side_effect=[{"default_branch": "main"}, {"message": "odd"}]
+        ):
+            with self.assertRaises(factory.FactoryError):  # not a list: a clean error, not a crash
+                doctor.branch_rules(factory, "acme/code")
+
+    def test_failing_rules_call_after_the_default_branch_is_a_warning(self):
+        self.install("--codeowner", "@alice")
+        fake = FakeGitHub(json.loads((factory.ROOT / factory.RULESET_PATH).read_text()))
+
+        def flaky(args, body=None):
+            if "/rules/branches/" in args[0]:
+                raise factory.FactoryError("HTTP 404")
+            return fake(args, body)
+
+        factory.gh_api = flaky
+        rc, lines = self.doctor("--repo", "acme/code")
+        self.assertEqual(rc, 0, lines)
+        self.assertTrue(any(line.startswith("WARN") and "could not read the rules" in line for line in lines))
+        self.assertTrue(any("matches" in line for line in lines))
+
+    def test_branch_rules_asks_github_for_the_default_branch(self):
+        fake = FakeGitHub(json.loads((factory.ROOT / factory.RULESET_PATH).read_text()))
+        fake.default_branch = "release/2.x"
+        factory.gh_api = fake
+        rules = doctor.branch_rules(factory, "acme/code")
+        self.assertIn("pull_request", [r["type"] for r in rules])
+        self.assertEqual(fake.branch_reads, ["repos/acme/code/rules/branches/release%2F2.x"])
+        fake.ruleset["enforcement"] = "evaluate"  # not in force: GitHub leaves it out
+        self.assertEqual(doctor.branch_rules(factory, "acme/code"), [])
+        fake.default_branch = None
+        with self.assertRaises(factory.FactoryError):
+            doctor.branch_rules(factory, "acme/code")
+
+    def test_scans_on_reads_only_uncommented_steps(self):
+        text = (
+            "steps:\n"
+            "  # - uses: OWNER/soc-software-factory/.github/actions/deps@abc\n"
+            "  - uses: ./.github/factory/actions/sast   # vendored\n"
+            "  - uses: OWNER/other/.github/actions/sastish@abc\n"
+        )
+        self.assertEqual(doctor.scans_on(factory, text), {"sast"})
+        pinned = "      - uses: OWNER/soc-software-factory/.github/actions/deps@0123abcd\n"
+        self.assertEqual(doctor.scans_on(factory, pinned), {"deps"})
+
+    def git_origin(self, url):
+        real_run(["git", "init", "-q", str(self.target)], check=True)
+        real_run(["git", "-C", str(self.target), "remote", "add", "origin", url], check=True)
+
+    def test_repository_from_origin_without_repo(self):
+        self.install("--codeowner", "@alice")
+        self.git_origin("git@github.com:acme/code.git")
+        factory.gh_api = FakeGitHub(json.loads((factory.ROOT / factory.RULESET_PATH).read_text()))
+        rc, lines = self.doctor()
+        self.assertEqual(rc, 0, lines)
+        self.assertIn("repository: acme/code (from origin; --offline to skip GitHub)", lines)
+        self.assertTrue(any("matches" in line for line in lines))
+        self.assertTrue(any("second reviewer" in line for line in lines))
+        self.assertEqual(lines[-1], "ready")
+
+    def test_offline_and_other_hosts_do_not_call_github(self):
+        self.install("--codeowner", "@alice")
+
+        def no_call(*a, **k):
+            raise AssertionError("GitHub was called")
+
+        factory.gh_api = no_call
+        self.git_origin("https://github.com/acme/code.git")
+        rc, lines = self.doctor("--offline")
+        self.assertEqual(rc, 0, lines)
+        self.assertTrue(any("not checked (--offline)" in line for line in lines))
+        real_run(
+            ["git", "-C", str(self.target), "remote", "set-url", "origin", "https://gitlab.com/acme/code"]
+        )
+        rc, lines = self.doctor()
+        self.assertEqual(rc, 0, lines)
+        self.assertTrue(any("not checked, nor whether C3" in line for line in lines))
+        with self.assertRaises(SystemExit):  # argparse: the two cannot go together
+            quiet_main(["doctor", "--repo", "acme/code", "--offline"])
+
+    def test_origin_check_failure_points_to_offline(self):
+        self.install("--codeowner", "@alice")
+        self.git_origin("https://github.com/acme/code")
+
+        def boom(*a, **k):
+            raise factory.FactoryError("gh: not logged in")
+
+        factory.gh_api = boom
+        rc, lines = self.doctor()
+        self.assertEqual(rc, 1)
+        self.assertTrue(any("Or run with --offline" in line for line in lines))
+
+    def test_origin_lookup_is_pinned_to_github_com(self):
+        self.install("--codeowner", "@alice")
+        self.git_origin("https://tok3n@github.com/acme/code.git")
+        fake = FakeGitHub(json.loads((factory.ROOT / factory.RULESET_PATH).read_text()))
+        hosts = []
+
+        def spy(args, body=None):
+            hosts.append(os.environ.get("GH_HOST"))
+            return fake(args, body)
+
+        factory.gh_api = spy
+        with mock.patch.dict(os.environ, {"GH_HOST": "ghe.example.com"}):
+            rc, lines = self.doctor()
+            self.assertEqual(os.environ["GH_HOST"], "ghe.example.com")  # put back afterwards
+            self.assertEqual(rc, 0, lines)
+            self.assertEqual(set(hosts), {"github.com"})
+            self.assertFalse(any("tok3n" in line for line in lines))  # the address is never printed
+            hosts.clear()
+            rc, lines = self.doctor("--repo", "other/name")  # explicit: gh's own host, no origin line
+            self.assertEqual(set(hosts), {"ghe.example.com"})
+            self.assertFalse(any("from origin" in line for line in lines))
+
+    def test_no_github_origin_is_not_checked(self):
+        self.install("--codeowner", "@alice")
+
+        def no_call(*a, **k):
+            raise AssertionError("GitHub was called")
+
+        factory.gh_api = no_call
+        real_run(["git", "init", "-q", str(self.target)], check=True)  # no origin at all
+        for url in (None, "git@github-work:acme/code.git", "https://ghe.example.com/acme/code"):
+            if url:
+                real_run(["git", "-C", str(self.target), "remote", "remove", "origin"], capture_output=True)
+                real_run(["git", "-C", str(self.target), "remote", "add", "origin", url], check=True)
+            rc, lines = self.doctor()
+            self.assertEqual(rc, 0, (url, lines))
+            self.assertTrue(any("not checked, nor whether C3" in line for line in lines), url)
+
+    def test_target_inside_another_repository_does_not_use_its_origin(self):
+        outer = Path(self._tmp.name) / "outer"
+        outer.mkdir()
+        real_run(["git", "init", "-q", str(outer)], check=True)
+        real_run(
+            ["git", "-C", str(outer), "remote", "add", "origin", "https://github.com/acme/outer"], check=True
+        )
+        self.target = outer / "sub"
+        self.target.mkdir()
+        self.install("--codeowner", "@alice")
+
+        def no_call(*a, **k):
+            raise AssertionError("GitHub was called")
+
+        factory.gh_api = no_call
+        rc, lines = self.doctor()
+        self.assertEqual(rc, 0, lines)
+        self.assertTrue(any("not checked, nor whether C3" in line for line in lines))
+
+    def test_starter_level_does_not_call_github_from_origin(self):
+        self.install("--level", "starter")
+        self.git_origin("https://github.com/acme/code")
+
+        def no_call(*a, **k):
+            raise AssertionError("GitHub was called")
+
+        factory.gh_api = no_call
+        rc, lines = self.doctor()
+        self.assertEqual(rc, 0, lines)
+
     def test_starter_level_does_not_need_codeowners(self):
         self.install("--level", "starter")
         rc, lines = self.doctor()
         self.assertEqual(rc, 0, lines)
         self.assertEqual(lines[-1], "ready")
         self.assertTrue(any("can edit them and pass its own check" in line for line in lines))
+        self.assertFalse(any("scan in the workflow" in line for line in lines))  # starter has no scan step
 
     def test_gh_failure_is_a_failure_not_a_pass(self):
         self.install("--codeowner", "@alice")
@@ -1280,6 +1525,9 @@ class DriftTests(unittest.TestCase):
         with mock.patch.object(factory, "gh_api", side_effect=pages) as api:
             self.assertEqual(len(factory.list_rulesets("acme/code")), 101)
         self.assertIn("page=2", api.call_args[0][0][0])
+        with mock.patch.object(factory, "gh_api", return_value={"message": "odd"}):
+            with self.assertRaises(factory.FactoryError):
+                factory.list_rulesets("acme/code")
 
 
 class VendorLintTests(unittest.TestCase):

@@ -176,14 +176,14 @@ the following:
 | Shell sandboxed | factory, loosenable | not configured | not configured |
 | No workflow run on a branch or pull request has secrets to give away | repository setting | repository setting | repository setting |
 
-Today that leaves Claude Code alone. Where a condition is missing, or the agent cannot tell (`soc-factory doctor --repo`
+Today that leaves Claude Code alone. Where a condition is missing, or the agent cannot tell (`soc-factory doctor`
 reports the ruleset; only an administrator sees who can bypass it), it keeps asking before it runs code without a sandbox and before it pushes.
 
 ## Not covered
 
 - Nothing checks that the result matches the specification: only the reviewer does.
 - The agent chooses the class, and nothing checks it against the files touched.
-- The ruleset does not require the second reviewer of C3 (sensitive).
+- The ruleset does not require the second reviewer of C3 (sensitive); `soc-factory doctor` warns while no ruleset asks for it.
 - Command approval (security rule 5) relies on each tool's own prompts; the factory adds none for commands.
 - Operating and learning after delivery.
 
