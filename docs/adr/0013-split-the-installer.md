@@ -81,12 +81,12 @@ scripts/               the standalone checks, and factory.py as a short entry fo
 - **Modules short enough to read whole**, about 400 lines as a guideline; no test enforces it.
 
 **2. The packaging follows.** The command becomes `soc_factory.cli:main`. `pyproject.toml` maps
-`src/soc_factory` into the wheel and lists the three scripts that moved out of `scripts/`. `scripts/factory.py`
-puts `src/` on the import path and calls `cli.main`; run from the clone, `paths.PACKAGED` is false and
-`paths.ROOT` is the clone root, which a test checks. An editable install (`pip install -e .`) keeps copying the
-package, as it did before: hatchling replaces an empty editable mapping with the wheel's, and only a build hook
-could change that. Development runs `python3 scripts/factory.py`. (Amended 2026-12-15, step 2: the first text
-asked an editable install to read the clone.)
+`src/soc_factory` into the wheel and lists the three scripts that moved out of `scripts/`.
+`scripts/factory.py` puts `src/` on the import path and calls `cli.main`; run from the clone, `paths.PACKAGED`
+is false and `paths.ROOT` is the clone root, which a test checks. An editable install (`pip install -e .`)
+keeps copying the package, as it did before: hatchling replaces an empty editable mapping with the wheel's,
+and only a build hook could change that. Development runs `python3 scripts/factory.py`. (Amended 2026-12-15,
+step 2: the first text asked an editable install to read the clone.)
 
 **3. The shipped folder is renamed `toolkit/`.** Inside the wheel, `soc_factory/data/` becomes
 `soc_factory/toolkit/`: it holds what the command copies or runs, not data the command keeps. The `PACKAGED`
