@@ -9,7 +9,7 @@ soc-factory init --harness genie-code --codeowner @you
 Run `soc-factory` from a workstation, on a clone of the repository. Genie Code
 [reads `AGENTS.md`](https://docs.databricks.com/aws/en/genie-code/instructions) from the workspace, so the adapter is
 that file alone. It also reads `CLAUDE.md`: if the repository has one, give it the same code owner as `AGENTS.md`.
-No `soc-factory`, `specify-change`, `plan-change`, `check-dependency` or `fix-finding` skill is installed: Genie Code does not load skills from a repository by default.
+No `soc-factory`, `specify-change`, `plan-change`, `check-dependency`, `fix-finding` or `crypto-inventory` skill is installed: Genie Code does not load skills from a repository by default.
 
 ## What to set in the workspace
 

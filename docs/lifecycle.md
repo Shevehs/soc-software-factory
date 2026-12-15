@@ -30,7 +30,7 @@ free account: the checks then only report.
 | 5. Verify | automatic checks, without a person | [secrets, Unicode, trailers, protected tests, lint (Python profile), the Python tests in `tests/`](../guardrails/github/README.md) | Enforced (the listed checks only) | tests outside `tests/` or in other languages are not run; `--no-tests` turns the Python ones off; dependency and code scans are off by default |
 | 6. Review | a person checks the change against the need and merges | [ruleset](../guardrails/github/rulesets/default-branch.json) and `CODEOWNERS`; [pull request template](../assets/templates/pull_request_template.md) | Enforced (approval) | the second reviewer of C3 (sensitive) is not required by the ruleset |
 | 7. Deliver | release notes, deployment with a way back | nothing | None | all of it |
-| 8. Operate and learn | triage incidents, feed lessons back into the context | nothing | None | all of it |
+| 8. Operate and learn | triage incidents, feed lessons back into the context | [`crypto-inventory`](../assets/skills/crypto-inventory/SKILL.md): the cryptography in use, on request | Asked | incidents and lessons; nothing keeps the inventory current by itself |
 
 Coverage differs by coding agent: see [harnesses](../harnesses/). Genie Code gets no skill. Copilot's parts have not been tried with Copilot.
 Change this page in the pull request that changes what it describes.
