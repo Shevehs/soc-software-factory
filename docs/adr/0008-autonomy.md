@@ -32,17 +32,19 @@ tests and linter **inside a sandbox** (they run code, the agent's own included),
 stricter than those approved (and say so).
 
 **Always a stop:** a push that changes a workflow, an action, a check script, a git hook or what decides what CI
-installs (adding a dependency the approved plan named, as below, is not one); a change to what steers an agent (`AGENTS.md`, `CLAUDE.md`, a skill, a sub-agent) that the approved plan did
-not name; a new or upgraded dependency, unless the approved plan named it with its `check-dependency` result; a change of
-scope; removing, weakening or changing an existing or approved test; anything outside the repository and its branch (a
-message, a ticket, a deployment, a cloud resource).
+installs (adding or upgrading a dependency the approved plan named, as below, is not one); a change to what steers an
+agent (`AGENTS.md`, `CLAUDE.md`, a skill, a sub-agent) that the approved plan did not name; a new or upgraded
+dependency, unless the approved plan named it with its `check-dependency` result; a commit or push whose git hook runs
+the project's tests or scripts; a change of scope; removing, weakening or changing an existing or approved test;
+anything outside the repository and its branch (a message, a ticket, a deployment, a cloud resource).
 
 **Never, approval or not:** approve or merge; push to the default branch; read secrets; change its own guard or
-settings itself; change the ruleset or the repository's settings; edit a check, the CI workflow or `.factory/` to make a check pass; silence a finding; weaken a test to
-make a check pass; use production data.
+settings itself; change the ruleset or the repository's settings; edit a check, the CI workflow or `.factory/` to make
+a check pass; silence a finding; weaken a test to make a check pass; use production data.
 
 Running `soc-factory update` after a yes is not the agent changing them: the command installs the factory's version of
-the files and leaves locally modified ones alone, with a `.factory-new` copy that a person merges.
+the files and leaves locally modified ones alone, with a `.factory-new` copy that a person merges. The same holds for
+`soc-factory github-setup --apply` after a yes: it applies the factory's ruleset, not one the agent wrote.
 
 **When blocked,** note what is needed, carry on with everything that does not depend on it, and ask once, with the
 choices. **Give up** after three attempts at the same failure: report, do not work around the check.
@@ -63,8 +65,7 @@ Fewer stops move the control to the pull request. It holds only if:
 | No workflow run on a branch or pull request has secrets to give away | repository setting | repository setting | repository setting |
 
 A push publishes what it holds, and CI runs the branch's code before anyone reads it. `git push` also runs outside
-Claude Code's sandbox, repository hooks included. Hence the last row. Where a git hook runs the project's tests or
-scripts, the agent asks before the commit or push that triggers it.
+Claude Code's sandbox, repository hooks included. Hence the last row.
 
 So the table of stops would apply to Claude Code; to Copilot only once its guard has been tried and a sandbox set; not to
 Codex or Genie Code. Where a condition is missing, or the agent cannot tell (`soc-factory doctor --repo` reports the
