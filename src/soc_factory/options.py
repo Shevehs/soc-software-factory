@@ -4,7 +4,8 @@ import re
 import subprocess
 import sys
 
-from soc_factory import errors, git, harnesses, paths, profiles
+from soc_factory import errors, harnesses, paths, profiles
+from soc_factory.integrations import git
 
 SHA_RE = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")  # SHA-1 or SHA-256 object ids
 REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")

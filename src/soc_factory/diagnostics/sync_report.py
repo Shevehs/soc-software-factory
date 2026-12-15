@@ -15,20 +15,9 @@ import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from soc_factory import (
-    copies,
-    errors,
-    git,
-    github,
-    harnesses,
-    installer,
-    integrity,
-    lockfile,
-    options,
-    paths,
-    render,
-)
+from soc_factory import copies, errors, harnesses, installer, integrity, lockfile, options, paths, render
 from soc_factory.harnesses import claude_code, copilot
+from soc_factory.integrations import git, github
 
 UPDATE_BRANCH = "chore/update-factory"  # fixed: how an update pull request is found again
 # the `languages:` line of the CodeQL step: the value is the repository's to choose

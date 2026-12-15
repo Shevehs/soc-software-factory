@@ -4,7 +4,8 @@ import contextlib
 import os
 import subprocess
 
-from soc_factory import copies, errors, git, harnesses, integrity, lockfile, options, paths, profiles, render
+from soc_factory import copies, errors, harnesses, integrity, lockfile, options, paths, profiles, render
+from soc_factory.integrations import git
 
 
 def sync(target, files, locked, dry_run, log, restore=False):

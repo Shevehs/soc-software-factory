@@ -8,7 +8,8 @@ import subprocess
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from soc_factory import errors, git, options, paths
+from soc_factory import errors, options, paths
+from soc_factory.integrations import git
 
 RULESET_PATH = "guardrails/github/rulesets/default-branch.json"
 

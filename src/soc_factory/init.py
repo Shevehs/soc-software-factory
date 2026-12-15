@@ -4,7 +4,8 @@ import re
 import shlex
 import subprocess
 
-from soc_factory import errors, git, harnesses, installer, lockfile, options, paths, profiles
+from soc_factory import errors, harnesses, installer, lockfile, options, paths, profiles
+from soc_factory.integrations import git
 
 ASSISTED_RE = re.compile(r"(none|[a-z][a-z0-9-]*/D[0-2])")
 

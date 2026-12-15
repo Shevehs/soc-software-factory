@@ -20,19 +20,8 @@ import check_trailers as tr  # noqa: E402
 from soc_factory.diagnostics import doctor  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-from soc_factory import (  # noqa: E402
-    cli,
-    copies,
-    errors,
-    git,
-    github,
-    init_command,
-    installer,
-    integrity,
-    lockfile,
-    paths,
-    render,
-)
+from soc_factory import cli, copies, errors, init, installer, integrity, lockfile, paths, render  # noqa: E402
+from soc_factory.integrations import git, github  # noqa: E402
 
 SHA1 = "a" * 40
 SHA2 = "b" * 40
@@ -50,7 +39,7 @@ def run(*argv):
         (installer, "cmd_update"),
         (installer, "cmd_verify"),
         (cli, "cmd_doctor"),
-        (init_command, "cmd_init"),
+        (init, "cmd_init"),
     )
     orig = [getattr(module, name) for module, name in names]
     try:

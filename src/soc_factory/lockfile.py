@@ -5,7 +5,8 @@ import os
 import re
 from pathlib import Path
 
-from soc_factory import errors, git, integrity, paths
+from soc_factory import errors, integrity, paths
+from soc_factory.integrations import git
 
 LOCK_PATH = ".factory/lock.json"
 LOCK_SCHEMA = 1  # raise when a lock file can no longer be understood by older commands

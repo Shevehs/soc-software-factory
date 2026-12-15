@@ -13,7 +13,8 @@ from pathlib import Path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-from soc_factory import cli, errors, github, paths  # noqa: E402
+from soc_factory import cli, errors, paths  # noqa: E402
+from soc_factory.integrations import github  # noqa: E402
 
 PUT = [("PUT", "repos/acme/code/rulesets/7")]
 BYPASS = {"actor_id": 5, "actor_type": "Integration", "bypass_mode": "always"}

@@ -14,9 +14,10 @@ from urllib.parse import quote
 
 from check_protected_tests import owners_for, parse_codeowners
 
-from soc_factory import copies, errors, git, github, integrity, lockfile, options, paths, profiles, render
+from soc_factory import copies, errors, integrity, lockfile, options, paths, profiles, render
 from soc_factory.diagnostics import local_check
 from soc_factory.harnesses import claude_code, copilot
+from soc_factory.integrations import git, github
 
 SCAN_STEP_RE = re.compile(r"^\s*-?\s*uses:\s*\S*/actions/(deps|sast)(@\S*)?\s*(#.*)?$")
 SCANS = (

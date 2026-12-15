@@ -15,7 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from test_claude_harness import SETTINGS, HarnessCase, run_factory  # noqa: E402
 
-from soc_factory import cli, errors, git, installer, integrity, lockfile, paths  # noqa: E402
+from soc_factory import cli, errors, installer, integrity, lockfile, paths  # noqa: E402
+from soc_factory.integrations import git  # noqa: E402
 
 
 class CredentialTests(unittest.TestCase):

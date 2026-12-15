@@ -23,7 +23,8 @@ local changes and `update` only overwrites files that were not modified.
 import argparse
 import sys
 
-from soc_factory import errors, git, github, harnesses, init_command, installer, options, paths, profiles
+from soc_factory import errors, harnesses, init, installer, options, paths, profiles
+from soc_factory.integrations import git, github
 
 TARGET_HELP = "repository to work on (default: the git repository you are in)"
 NO_TESTS_HELP = "do not run the project's Python tests in CI, and remember it"
@@ -170,22 +171,26 @@ def build_parser():
     verify.add_argument("--target", help=TARGET_HELP)
     verify.set_defaults(func=installer.cmd_verify)
 
-    init = sub.add_parser(
+    init_parser = sub.add_parser(
         "init", help="install, optionally commit and open the pull request, say what is next"
     )
-    add_install_arguments(init, asked=True)
-    init.add_argument("--commit", action="store_true", help="commit the installed files on a new branch")
-    init.add_argument(
+    add_install_arguments(init_parser, asked=True)
+    init_parser.add_argument(
+        "--commit", action="store_true", help="commit the installed files on a new branch"
+    )
+    init_parser.add_argument(
         "--push", action="store_true", help="push the branch and open a pull request (implies --commit)"
     )
-    init.add_argument(
+    init_parser.add_argument(
         "--assisted",
         metavar="TOOL/Dn",
         help="Factory-Assisted trailer of the commits, required with --commit and --push: "
         "`none` if no agent helped, else e.g. codex/D2",
     )
-    init.add_argument("--branch", default="chore/install-factory", help="branch name (default: %(default)s)")
-    init.set_defaults(func=init_command.cmd_init)
+    init_parser.add_argument(
+        "--branch", default="chore/install-factory", help="branch name (default: %(default)s)"
+    )
+    init_parser.set_defaults(func=init.cmd_init)
 
     sync_cmd = sub.add_parser(
         "sync", help="say the next step to bring a repository up to date; changes nothing"
