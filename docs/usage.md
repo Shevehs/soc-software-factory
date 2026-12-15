@@ -130,12 +130,16 @@ Every commit needs the trailers (`Factory-Assisted: none` is valid); `init --com
 
 No command does it. In this order:
 
-1. On GitHub, delete the `factory-guardrails` ruleset, or take the `guardrails` check out of it. Once the workflow is
-   gone the check never reports, and a ruleset that requires it blocks every pull request.
+1. On GitHub, take the `guardrails` check out of the `factory-guardrails` ruleset, and keep the rest of the ruleset:
+   review and force-push protection still apply. Once the workflow is gone the check never reports, and a ruleset that
+   requires it blocks every pull request.
 2. In a pull request, delete `.github/workflows/guardrails.yml` and the other files listed under `files` in
-   `.factory/lock.json`, then `.factory/` itself. Check each one first: a file that existed before the install, or that
-   you have edited, such as `AGENTS.md` or `CODEOWNERS`, may hold your own content.
-3. In each clone where you installed it, run `soc-factory hook uninstall` (before removing the command).
+   `.factory/lock.json`, then `.factory/` itself. Check each one first. Keep what is yours: the files of `--scaffold`
+   (`pyproject.toml`, `.gitignore`, `src/`, `tests/`) are your project's, and a file that existed before the install, or
+   that you have edited, such as `AGENTS.md` or `CODEOWNERS`, may hold your content. Also remove by hand what you merged
+   from a `.factory-new` file, such as entries in `.claude/settings.json`.
+3. In each clone where you installed the pre-commit hook, run `soc-factory hook uninstall` (before removing the
+   command).
 4. To remove the command from a workstation: `uv tool uninstall soc-software-factory`.
 
 ## What the ruleset is, and what stays manual
