@@ -85,8 +85,8 @@ it pushes. A private repository on a free GitHub account has no enforced ruleset
 - A person reviews larger, finished changes instead of following each step. A wrong plan costs more.
 - A push and a pull request reach other people before anyone has reviewed them: on a public repository, a committed
   secret or internal data is published at once, and the pre-commit hook is optional.
-- The agent chooses the class, nothing checks it against the files touched, and C1 (minor) has no stop: a wrong class
-  goes unnoticed until review.
+- The agent chooses the class, and C1 (minor) has no stop: a wrong class goes unnoticed until review, except on the
+  paths of a minimum class, which the trailer check enforces since [ADR 0012](0012-policy-source.md).
 - The ruleset does not require the second reviewer of C3 (sensitive).
 - Nothing checks that the result matches the specification: today only the reviewer does.
 

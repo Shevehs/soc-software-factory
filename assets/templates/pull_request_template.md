@@ -6,7 +6,8 @@
 
 - Change class: C1 (minor) / C2 (standard) / C3 (sensitive); security-team code is C3 (sensitive) by default
 - Delegation level used: D0 (completion) / D1 (assistant) / D2 (supervised agent) / D3 (background agent) / D4 (scheduled loop) / none
-- [ ] Every commit carries `Factory-Assisted` (`none` if no agent), and `Change-Class` when an agent helped
+- [ ] Every commit carries `Factory-Assisted` (`none` if no agent), and `Change-Class` when an agent helped or the
+  change touches a path of a minimum class (the files that steer agents and checks are C3)
 
 ## Checks
 

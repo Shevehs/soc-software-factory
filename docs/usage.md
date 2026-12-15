@@ -7,7 +7,8 @@ details.
 
 `init` installs, optionally commits on a branch (`--commit`) or pushes it and opens the pull request (`--push`),
 and prints what comes next. With `--commit` or `--push`, it refuses before writing anything if the index holds staged files, the branch name is
-invalid or taken, or `--push` has no `origin`. Both need `--assisted`: `none` if no agent helped, else the agent and its level (`codex/D2`). In an empty repository it first creates `main`, because otherwise the first branch you
+invalid or taken, or `--push` has no `origin`. Both need `--assisted`: `none` if no agent helped, else the agent and its level, D0 to D2 (`codex/D2`); the commit
+also carries `Change-Class: C3`. In an empty repository it first creates `main`, because otherwise the first branch you
 push becomes the default branch and no pull request can be opened. It makes no network access unless you pass `--push`.
 
 ## Options
@@ -77,6 +78,11 @@ It also warns, without failing, when the `deps` or `sast` step is off in the wor
 the starter level has neither), and, when it checks GitHub, when no
 ruleset on the default branch asks for a second reviewer (two approvals, or one approval plus a required reviewer team).
 
+It also warns, without failing, when files were modified locally, the workflow calls a pinned factory repository
+(check that it is yours), the workflow does not require trailers, the project's tests are not run in CI, the install
+has no CI (`--no-ci`), `AGENTS.md` still has TODO sections, checks are vendored at the starter level, or git runs no
+pre-commit hook. It exits 1 when something fails, 0 otherwise.
+
 It trusts the options recorded in the lock file (level, profile, pinned repository and commit, no CI, code owner):
 a pull request that changes them changes what is compared, so keep an owner on `/.factory/`. `doctor` runs on a workstation: it is not a CI check.
 
@@ -129,14 +135,15 @@ Without a CODEOWNERS option, write `.github/CODEOWNERS` yourself. Each of these 
 not count): `tests/`, `/.github/` (workflow, copied actions and scripts, CODEOWNERS itself), `/.factory/`, with
 Claude Code and copied checks `/.claude/` and, with the Python profile, `/ruff.toml` and `/Makefile`. `doctor` names what is missing.
 
-Every commit needs the trailers (`Factory-Assisted: none` is valid); `init --commit` adds them.
+Every commit needs the trailers (`Factory-Assisted: none` is valid, with a class under a minimum: below);
+`init --commit` adds them.
 
 ## The minimum class of a path
 
-Some paths raise a change to at least a class. The factory's own, in every repository and fixed: the files that steer
-agents and checks are C3 (sensitive): `/.github/`, `/.factory/`, `/.claude/`, `/.agents/`, `AGENTS.md`, `CLAUDE.md`.
-`.factory/policy.json`, installed empty, adds yours, such as detection rules, in the patterns of CODEOWNERS; it cannot
-lower the factory's:
+Some paths raise a change to at least a class. The factory's own, in every repository: the files that steer agents
+and checks are C3 (sensitive): `/.github/`, `/.factory/`, `/.claude/`, `/.agents/`, `AGENTS.md`, `CLAUDE.md`. They
+come with the check, in its `policy.json`. `.factory/policy.json`, installed empty, adds yours, such as detection
+rules, in the patterns of CODEOWNERS; it cannot lower the factory's:
 
 ```json
 {"class": "C3", "paths": ["detections/"]}
@@ -150,6 +157,14 @@ classifier: a sensitive change in a path nobody listed is caught only by the rev
 in git. The file takes effect from the pull request after the one that adds it. Once the lock file
 lists it, a base without the file, or with an invalid one, fails the check.
 `doctor` wants a specific code owner for it and says when it is invalid.
+
+In the default install the check and its `policy.json` are copied into `.github/scripts/`, and CI runs the copy of the
+pull request itself: a pull request that edits them is checked by its own version. Only the code owner of `/.github/`
+stops that (`verify` reports the changed copy, but runs on a workstation). With `--pinned-actions` they stay in the
+factory repository; a pull request can then only move the pinned commit, which is a C3 change under review.
+
+Run by hand, `check_trailers.py --range` checks the minimum class only for a `BASE..HEAD` range; any other range skips
+it, with a note.
 
 ## Removing the factory
 

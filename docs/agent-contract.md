@@ -94,8 +94,8 @@ All of these are instructions, held by `AGENTS.md` and the skills, not locks, un
 6. When a check fails, fix the code. A scanner or advisory finding is first shown to be real, then its cause is fixed
    (`fix-finding`).
 7. Run `review-change` on the diff before opening or updating a pull request, and show its answer as it is.
-8. End every commit with `Factory-Assisted: <tool>/<D0..D4>` (or `none`) and, with an agent, `Change-Class`; `Ticket`
-   is optional. CI checks the trailers.
+8. End every commit with `Factory-Assisted: <tool>/<D0..D4>` (or `none`) and, with an agent or on a path of a minimum
+   class, `Change-Class`; `Ticket` is optional. CI checks the trailers.
 9. One change per pull request, following the template; say what was run, skipped and not checked.
 
 ## What each tool must also have

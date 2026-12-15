@@ -12,7 +12,9 @@ Installed by soc-software-factory ({{TOOL}} adapter). Edit freely; `soc-factory 
   silence a finding (`gitleaks:allow`, `.gitleaks.toml`, `.gitleaksignore`, `.gitattributes`, `# noqa`): if it looks wrong, say so
   and let a person decide.
 - Every commit ends with trailers, together in the last paragraph (git reads only that one). Without an agent,
-  write only `Factory-Assisted: none`. With an agent:
+  write `Factory-Assisted: none`, plus a `Change-Class` when the pull request touches a path of a minimum class:
+  C3 for `/.github/`, `/.factory/`, `/.claude/`, `/.agents/`, `AGENTS.md`, `CLAUDE.md`, and those listed in
+  `.factory/policy.json` (the check refuses the commit otherwise). With an agent:
 
   ```
   Factory-Assisted: <tool>/<D0..D4>

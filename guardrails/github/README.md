@@ -21,12 +21,17 @@ workflow does not change.
 
 ```
 Factory-Assisted: claude-code/D2     <tool>/<D0..D4>, or "none"
-Change-Class: C3                     C1 | C2 | C3, required unless Factory-Assisted is "none"
+Change-Class: C3                     C1 | C2 | C3, required unless Factory-Assisted is "none" (see below)
 Ticket: SEC-123                      optional, key format checked when present
 ```
 
 Rule 6 is enforced here: D3 (background agent) allows C1 (minor) and C2 (standard) only, D4 (scheduled loop) allows C1
 only. In commit lines, write the code only: `C3 (sensitive)` is refused.
+
+Minimum class (ADR 0012): when a pull request touches a path listed in `scripts/policy.json` (the files that steer
+agents and checks, C3) or in the repository's `.factory/policy.json`, every commit must declare a `Change-Class` at or
+above it, `Factory-Assisted: none` included. The repository's paths are read at the base of the pull request. Run by hand,
+`--range` must be `BASE..HEAD` for this part: any other range skips it, with a note.
 
 Matching is case-insensitive and looks at every body line, not only the last paragraph, so a
 following `Co-Authored-By` paragraph cannot hide the trailers. The price: a prose line that starts
