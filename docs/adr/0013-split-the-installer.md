@@ -117,8 +117,8 @@ The tests change only where a name moved; what they assert stays the same, excep
 
 **5. A skill is installed as its whole folder, right after the split.** Before it, only `SKILL.md` was
 installed, and only `SKILL.md` retired when a skill was dropped. The installer copies every file of the skill's
-folder except `TRIAL.md` (the trial record kept in the factory), and the lock lists each one. When a skill is
-dropped, or a file leaves it, `update` applies the existing rule to every file: it removes each file the lock
+folder except `TRIAL.md` (the trial record kept in the factory), and the lock lists each one. When a skill
+is dropped, or a file leaves it, `update` applies the existing rule to every file: it removes each file the lock
 recorded and nobody changed, keeps a file that was edited (an added file is not in the lock, so it stays), and
 forgets a file already deleted. Two things change: `is_asset` covers every file of a skill folder, not only
 `SKILL.md`, and the removal of empty folders goes up through nested subfolders, where it used to remove only
