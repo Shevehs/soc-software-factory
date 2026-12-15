@@ -2,7 +2,7 @@
 
 import re
 
-from soc_factory import copies, harnesses, options, paths, profiles
+from soc_factory import copies, errors, harnesses, options, paths, profiles
 from soc_factory.harnesses import claude_code, copilot
 
 REPO_POLICY = ".factory/policy.json"  # the paths that raise the class, the team's to edit (ADR 0012)
@@ -77,9 +77,14 @@ def render(params):
         for skill in harnesses.installed_skills():
             if skill in without:
                 continue
-            files["%s/%s/SKILL.md" % (harnesses.SKILL_DIRS[tool], skill)] = paths.read_source(
-                "assets/skills/%s/SKILL.md" % skill
-            )
+            base = "%s/%s" % (harnesses.SKILL_DIRS[tool], skill)
+            for rel in harnesses.skill_files(skill):
+                try:
+                    files["%s/%s" % (base, rel)] = paths.read_source("assets/skills/%s/%s" % (skill, rel))
+                except UnicodeDecodeError:
+                    raise errors.FactoryError(
+                        "skill %s: %s is not UTF-8 text; the installer copies text only" % (skill, rel)
+                    ) from None
     if not params.get("no_ci"):
         workflow = paths.read_source("guardrails/github/templates/guardrails.yml")
         workflow = "\n".join(

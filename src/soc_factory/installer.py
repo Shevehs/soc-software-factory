@@ -1,8 +1,8 @@
 """install, update, verify and upgrade: writing the rendered files and retiring old ones."""
 
-import contextlib
 import os
 import subprocess
+from pathlib import PurePosixPath
 
 from soc_factory import copies, errors, harnesses, integrity, lockfile, options, paths, profiles, render
 from soc_factory.integrations import git
@@ -92,11 +92,28 @@ def retire(target, files, locked, dry_run, log):
                 log("remove   %s (no longer installed)" % errors.clean(rel))
                 if not dry_run:
                     path.unlink()
-                    with contextlib.suppress(OSError):  # the folder stays if it holds anything else
-                        path.parent.rmdir()
+                    remove_empty_folders(target, rel)
             else:
                 log("kept     %s (edited: yours now; delete it if you do not want it)" % errors.clean(rel))
         del locked[rel]
+
+
+def remove_empty_folders(target, rel):
+    """Remove the folders that the removal of `rel` left empty.
+
+    Its own folder and, for a file of a skill, each one above it up to the skill's folder (ADR 0013). A folder
+    that holds anything else stays.
+    """
+    stop_at = next((d for d in harnesses.SKILL_DIRS.values() if rel.startswith(d + "/")), None)
+    folder = PurePosixPath(rel).parent
+    try:
+        while True:
+            (target / folder).rmdir()
+            folder = folder.parent
+            if stop_at is None or folder.as_posix() == stop_at:  # a sub-agent: its own folder only
+                break
+    except OSError:  # not empty, or not a folder
+        pass
 
 
 def retire_test_files(target, files, locked, dry_run, log):
