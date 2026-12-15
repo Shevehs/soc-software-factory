@@ -45,32 +45,40 @@ What must hold whatever the split:
 ```
 src/soc_factory/
   __main__.py          python -m soc_factory
-  cli.py               the parser and main(); one function per command
+  cli.py               the parser and main(); the commands that only pass on (check, sync, hook, doctor)
   errors.py            FactoryError, clean()
   paths.py             PACKAGED, ROOT, read_source, own_command, cli() (how to name the command in a
-                       message; not in cli.py, which imports doctor and sync), the loader of the checks
-  git.py               git calls; origin, current repository, source_ref, install_record, default_factory_repo
-  lock.py              the lock file: load, save, schema, version_key
-  integrity.py         digests, check_dest, the state of an installed check or workflow, significant_lines
-  params.py            validate, params_from_args, holds_secret, checkout_warnings
-  render.py            the workflow, CODEOWNERS, the copied actions and scripts (ALL_SCRIPTS and its kin)
-  installer.py         render, write, sync, retire: what install, update and upgrade share
-  init.py              init and its questions, trailers and commit steps
-  harnesses/           claude_code.py, copilot.py: which file goes where, what to check, their paths
-  profiles/python.py   test detection, the tests job, lint exclusions, profile files
+                       message), checks_on_path() (puts the shipped checks on the import path)
+  git.py               git calls, holds_secret; origin, current repository, source_ref, install_record
+  copies.py            what is copied: the workflow's path, the copied actions and scripts, action_ref
+  profiles.py          the Python profile: test detection, the tests job, lint exclusions, profile files
+  options.py           validate, params_from_args, checkout_warnings, the questions
+  render.py            the rendered files: render, the workflow, CODEOWNERS, the repository's policy path
+  integrity.py         digests, check_dest, write, the state of an installed check or workflow
+  lockfile.py          the lock file: load, save, schema, version_key
+  installer.py         sync, retire; install, update, verify, upgrade
+  init_command.py      init and its questions, trailers and commit steps
+  harnesses/           __init__.py (agents, skills, sub-agents), claude_code.py, copilot.py
   github.py            gh_api, rulesets, drift, github-setup
   diagnostics/         doctor.py, sync_report.py, local_check.py
 scripts/               the standalone checks, and factory.py as a short entry for a clone
 ```
 
+Built in step 3 with these names (amended 2026-12-15): `lockfile`, `options` and `init_command` instead of
+`lock`, `params` and `init`, which locals of the same name would hide; one `profiles.py` while Python is the
+only profile; `copies.py` to break an import cycle between `render` and `profiles`; `holds_secret` in `git.py`
+for the same reason. `cli` imports `init_command`, which imports `cli` only inside the one function that
+needs its parser.
+
 - **`doctor.py`, `sync_report.py` and `local_check.py` leave `scripts/`** for `diagnostics/`, and stop
   being shipped as scripts. They import what they use instead of receiving the `factory` module.
-- **The checks stay in `scripts/`** and are shipped as today. The package loads the ones it needs
-  (`check_protected_tests`, `check_trailers`, `check_unicode`) through one function in `paths.py`, from the
-  place the installer copies them from, and puts that folder on the import path before `diagnostics/` is
-  imported (`doctor` and `local_check` import them by name). Never a second copy in the package.
-- **Each path constant lives with the module that installs the file**: the lock and policy paths in `lock.py`,
-  the agent files in `harnesses/`, the ruleset in `github.py`, the profiles in `profiles/python.py`.
+- **The checks stay in `scripts/`** and are shipped as today. `doctor` and `local_check` import the ones they
+  need (`check_protected_tests`, `check_trailers`, `check_unicode`) by name: `diagnostics/__init__.py` calls
+  `paths.checks_on_path()`, which puts the folder the installer copies them from on the import path. Never a
+  second copy in the package.
+- **Each path constant lives with the module that installs the file**: the lock path in `lockfile.py`, the
+  repository's policy in `render.py`, the agent files in `harnesses/`, the ruleset in `github.py`, the copied
+  files in `copies.py`, the profiles in `profiles.py`.
 - **`PACKAGED` and `ROOT` are read as `paths.PACKAGED` and `paths.ROOT`**, never copied by
   `from .paths import ROOT`: a copy would not see a test that changes them.
 - **The agent folders and profiles are thin code that reads files.** Settings, hooks, the guard and profile
