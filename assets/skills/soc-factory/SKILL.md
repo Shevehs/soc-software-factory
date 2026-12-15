@@ -25,7 +25,8 @@ Rules:
 
 1. Look at `git status` and the branch. Merge each `.factory-new` file by hand with the user, delete it, then run
    `soc-factory update --keep <file>` for each merged file (not the workflow or a copied check: take the factory's
-   version of those).
+   version of those). A `.factory-new` of the guard or of `.claude/settings.json` is merged by a person: the
+   guard refuses the change to the agent. Say what differs and wait.
 2. If the files are not committed, commit them on a branch (`chore/install-factory`). In a repository with no commit,
    first create the base branch with an empty commit, or the installation would become the default branch without a
    pull request: `git symbolic-ref HEAD refs/heads/main`, then `git commit --allow-empty -m "chore: initial commit"`
@@ -83,4 +84,5 @@ Show the preview. After a yes, run it without `--dry-run`. If the workflow calls
 commit (no `.github/factory/` folder), add `--sha <commit of the command>`. Never add `--allow-downgrade` without an
 explicit yes. Commit on a branch and tell the user to open a pull request. Files the user modified get a
 `<file>.factory-new` copy to merge by hand. When the user has merged one and wants their version kept, delete the
-`.factory-new` file and run `soc-factory update --keep <file>`.
+`.factory-new` file and run `soc-factory update --keep <file>`. The guard and the agent settings are merged by the
+person, never by the agent: the guard refuses it.

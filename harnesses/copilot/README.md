@@ -23,6 +23,8 @@ the guard assumes the `*** Begin Patch` format.
 
 ## Shell commands and MCP tools: a partial protection
 
+Claude Code has the same refusals; the [agent contract](../../docs/agent-contract.md) compares the tools.
+
 It stops an accident or a first attempt, not an agent that is determined or tricked.
 
 | Refused | Still gets through |

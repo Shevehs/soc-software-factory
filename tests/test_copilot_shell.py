@@ -173,11 +173,11 @@ class McpTests(ShellCase):
 
 
 class ClaudeAndDocsTests(unittest.TestCase):
-    def test_9_claude_code_behaves_as_before(self):
+    def test_9_claude_code_refuses_the_same(self):
         import subprocess
         import sys
 
-        for command in ("rm .claude/hooks/guard.py", "echo x > .claude/settings.json", "rm -rf .github"):
+        for command in ("rm -rf .claude/hooks", "echo x > .claude/settings.json", "rm -rf .github"):
             event = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(ROOT)}
             done = subprocess.run(
                 [sys.executable, "-I", str(ROOT / "guardrails/agents/guard.py")],
@@ -185,7 +185,7 @@ class ClaudeAndDocsTests(unittest.TestCase):
                 capture_output=True,
                 text=True,
             )
-            self.assertEqual(done.returncode, 0, command + done.stderr)
+            self.assertEqual(done.returncode, 2, command + done.stderr)
 
     def test_10_the_documentation_says_it_is_partial(self):
         readme = " ".join((ROOT / "harnesses/copilot/README.md").read_text(encoding="utf-8").split())

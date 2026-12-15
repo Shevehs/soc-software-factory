@@ -494,6 +494,7 @@ def is_guard_file(path, cwd):
 # settings files that can switch the hooks off (`disableAllHooks`), wherever they are
 SWITCH_FILES = ("*/.github/copilot/settings*.json", "*/.claude/settings*.json")
 HOLDING_FOLDERS = ("*/.github", "*/.github/hooks", "*/.github/copilot", "*/.claude", "*/.claude/hooks")
+CLAUDE_WRITERS = ("Edit", "Write", "NotebookEdit")
 PROTECTED = "a person changes the guard and the settings that can switch it off"
 # arguments that hold file content, not the file written
 CONTENT_KEYS = ("content", "file_text", "insert_text", "new_str", "new_string", "old_str", "old_string")
@@ -544,7 +545,9 @@ def is_switch_file(path, cwd):
         found = [os.path.normpath(full), os.path.realpath(full)]
     except (OSError, ValueError):
         return False
-    homes = ["~/.copilot"] + ([os.environ["COPILOT_HOME"]] if os.environ.get("COPILOT_HOME") else [])
+    homes = ["~/.copilot"] + [
+        os.environ[v] for v in ("COPILOT_HOME", "CLAUDE_CONFIG_DIR") if os.environ.get(v)
+    ]
     own = [os.path.join(os.path.expanduser(home), "settings.json") for home in homes]
     own = [os.path.normpath(p).lower() for p in own] + [os.path.realpath(p).lower() for p in own]
     return any(
@@ -600,13 +603,30 @@ def copilot_reason(event, cwd):
     return None
 
 
+def claude_reason(event, cwd):
+    """Why a Claude Code tool call is refused, or None."""
+    tool, args = event.get("tool_name"), event["tool_input"]
+    if tool in CLAUDE_WRITERS:  # only the path: the other fields are content
+        path = args.get("file_path") or args.get("notebook_path") or ""
+        if is_guard_file(path, cwd):
+            return "a person changes the guard"
+        if is_switch_file(path, cwd):
+            return "a person changes the settings that can switch the hooks off"
+        return None
+    if str(tool).startswith("mcp__"):
+        return mcp_reason(tool, args)
+    if tool and tool not in ("Bash", "PowerShell", "Monitor") and "command" not in args:
+        return None  # a matcher wider than the factory's: nothing to look at
+    return reason(args["command"], cwd, protect=True)
+
+
 def main():
     """Read the hook event on stdin; exit 2 to refuse the call."""
     try:
         event = json.load(sys.stdin)
         cwd = event.get("cwd") or os.getcwd()
         copilot = "toolName" in event
-        why = copilot_reason(event, cwd) if copilot else reason(event["tool_input"]["command"], cwd)
+        why = copilot_reason(event, cwd) if copilot else claude_reason(event, cwd)
     except Exception as exc:  # a broken guard must not stop all work
         print("factory guard: not checked (%s)" % type(exc).__name__, file=sys.stderr)
         return 0
