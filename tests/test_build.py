@@ -90,18 +90,37 @@ def wheel_mapping():
 # What the wheel holds (ADR 0013): the split may move these, never drop or add one unnoticed.
 WHEEL = {
     "src/soc_factory": "soc_factory",
-    "scripts/check_protected_tests.py": "soc_factory/data/scripts/check_protected_tests.py",
-    "scripts/check_trailers.py": "soc_factory/data/scripts/check_trailers.py",
-    "scripts/check_unicode.py": "soc_factory/data/scripts/check_unicode.py",
-    "scripts/policy.json": "soc_factory/data/scripts/policy.json",
-    "scripts/run_tests.py": "soc_factory/data/scripts/run_tests.py",
-    "assets": "soc_factory/data/assets",
-    "guardrails": "soc_factory/data/guardrails",
-    "harnesses/claude-code": "soc_factory/data/harnesses/claude-code",
-    "harnesses/copilot": "soc_factory/data/harnesses/copilot",
-    ".github/actions": "soc_factory/data/.github/actions",
-    "VERSION": "soc_factory/data/VERSION",
+    "scripts/check_protected_tests.py": "soc_factory/toolkit/scripts/check_protected_tests.py",
+    "scripts/check_trailers.py": "soc_factory/toolkit/scripts/check_trailers.py",
+    "scripts/check_unicode.py": "soc_factory/toolkit/scripts/check_unicode.py",
+    "scripts/policy.json": "soc_factory/toolkit/scripts/policy.json",
+    "scripts/run_tests.py": "soc_factory/toolkit/scripts/run_tests.py",
+    "assets": "soc_factory/toolkit/assets",
+    "guardrails": "soc_factory/toolkit/guardrails",
+    "harnesses/claude-code": "soc_factory/toolkit/harnesses/claude-code",
+    "harnesses/copilot": "soc_factory/toolkit/harnesses/copilot",
+    ".github/actions": "soc_factory/toolkit/.github/actions",
+    "VERSION": "soc_factory/toolkit/VERSION",
 }
+
+
+def probe_paths(path_entry):
+    """(PACKAGED, ROOT) printed by `soc_factory.paths` imported from `path_entry`, in an isolated Python."""
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-c",
+            "import sys; sys.path.insert(0, sys.argv[1]); from soc_factory import paths; "
+            "print(paths.PACKAGED); print(paths.ROOT)",
+            str(path_entry),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    packaged, root = proc.stdout.splitlines()
+    return packaged, root
 
 
 class WheelLayoutTests(unittest.TestCase):
@@ -117,23 +136,33 @@ class WheelLayoutTests(unittest.TestCase):
                 self.assertIn("scripts/" + path.name, WHEEL)
         pyproject = (ROOT / "pyproject.toml").read_text()
         self.assertIn('soc-factory = "soc_factory.cli:main"', pyproject)  # the command
-        self.assertIn('"soc_factory/data/COMMIT"', (ROOT / "hatch_build.py").read_text())  # added by the hook
+        toolkit = Path(WHEEL["VERSION"]).parent.as_posix()  # soc_factory/toolkit
+        self.assertIn('"%s/COMMIT"' % toolkit, (ROOT / "hatch_build.py").read_text())  # added by the hook
 
     def test_a_clone_finds_the_shipped_files_at_its_root(self):
         """Run from a clone, the package reads the shipped files where the clone has them."""
-        proc = subprocess.run(
-            [
-                sys.executable,
-                "-c",
-                "import sys; sys.path.insert(0, sys.argv[1]); "
-                "from soc_factory import paths; print(paths.PACKAGED, paths.ROOT)",
-                str(ROOT / "src"),
-            ],
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        self.assertEqual(proc.stdout.split(" ", 1), ["False", "%s\n" % ROOT])
+        self.assertEqual(probe_paths(ROOT / "src"), ("False", str(ROOT)))
+
+    def test_an_installed_package_finds_the_shipped_files_in_its_toolkit(self):
+        """Installed, the package reads the shipped files in the folder the wheel puts them in.
+
+        The folder comes from the wheel's table, so `paths.py` and `pyproject.toml` cannot disagree. Only
+        `__init__.py` and `paths.py` are copied: `paths.py` imports no other module of the package.
+        """
+        toolkit = Path(WHEEL["VERSION"]).parent  # soc_factory/toolkit
+        # the second: an older wheel's folder, if left behind, is ignored
+        for shipped in (toolkit, toolkit.parent / "data"):
+            with self.subTest(folder=shipped.as_posix()), tempfile.TemporaryDirectory() as tmp:
+                package = Path(tmp) / toolkit.parent
+                (Path(tmp) / shipped).mkdir(parents=True)
+                (Path(tmp) / shipped / "VERSION").write_text("0.0.0\n")
+                for name in ("__init__.py", "paths.py"):
+                    (package / name).write_text((ROOT / "src/soc_factory" / name).read_text())
+                packaged, root = probe_paths(Path(tmp))
+                if shipped == toolkit:
+                    self.assertEqual((packaged, root), ("True", str((Path(tmp) / toolkit).resolve())))
+                else:
+                    self.assertEqual(packaged, "False")
 
     def test_the_package_reads_its_paths_through_the_module(self):
         """`paths.ROOT`, never a copy: a test that changes the module must be seen by the code (ADR 0013)."""

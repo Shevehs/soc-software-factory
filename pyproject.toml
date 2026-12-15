@@ -28,17 +28,17 @@ bypass-selection = true            # everything in the wheel is listed below
 
 [tool.hatch.build.targets.wheel.force-include]
 "src/soc_factory" = "soc_factory"
-"scripts/check_protected_tests.py" = "soc_factory/data/scripts/check_protected_tests.py"
-"scripts/check_trailers.py" = "soc_factory/data/scripts/check_trailers.py"
-"scripts/check_unicode.py" = "soc_factory/data/scripts/check_unicode.py"
-"scripts/policy.json" = "soc_factory/data/scripts/policy.json"
-"scripts/run_tests.py" = "soc_factory/data/scripts/run_tests.py"
-"assets" = "soc_factory/data/assets"
-"guardrails" = "soc_factory/data/guardrails"
-"harnesses/claude-code" = "soc_factory/data/harnesses/claude-code"
-"harnesses/copilot" = "soc_factory/data/harnesses/copilot"
-".github/actions" = "soc_factory/data/.github/actions"
-"VERSION" = "soc_factory/data/VERSION"
+"scripts/check_protected_tests.py" = "soc_factory/toolkit/scripts/check_protected_tests.py"
+"scripts/check_trailers.py" = "soc_factory/toolkit/scripts/check_trailers.py"
+"scripts/check_unicode.py" = "soc_factory/toolkit/scripts/check_unicode.py"
+"scripts/policy.json" = "soc_factory/toolkit/scripts/policy.json"
+"scripts/run_tests.py" = "soc_factory/toolkit/scripts/run_tests.py"
+"assets" = "soc_factory/toolkit/assets"
+"guardrails" = "soc_factory/toolkit/guardrails"
+"harnesses/claude-code" = "soc_factory/toolkit/harnesses/claude-code"
+"harnesses/copilot" = "soc_factory/toolkit/harnesses/copilot"
+".github/actions" = "soc_factory/toolkit/.github/actions"
+"VERSION" = "soc_factory/toolkit/VERSION"
 
 [tool.ruff]
 target-version = "py39"   # supported floor of the scripts, see ADR 0001
