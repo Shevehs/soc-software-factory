@@ -12,7 +12,9 @@ from pathlib import Path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
 
 import run_tests  # noqa: E402
-from test_factory import SHA1, factory, run  # noqa: E402
+from test_factory import SHA1, run  # noqa: E402
+
+from soc_factory import errors, profiles, render  # noqa: E402
 
 WORKFLOW = ".github/workflows/guardrails.yml"
 ACTION = ".github/factory/actions/tests/action.yml"
@@ -121,10 +123,10 @@ class VersionTests(Case):
             with self.subTest(files=files):
                 for rel, text in files.items():
                     self.write(rel, text)
-                self.assertEqual(factory.detect_python(self.target, "py311"), expected)
+                self.assertEqual(profiles.detect_python(self.target, "py311"), expected)
                 for rel in files:
                     (self.target / rel).unlink()
-        self.assertEqual(factory.detect_python(self.target, "py312"), "3.12")
+        self.assertEqual(profiles.detect_python(self.target, "py312"), "3.12")
 
     def test_2_the_job_sets_up_that_version_with_a_pinned_action(self):
         self.write(".python-version", "3.12\n")
@@ -136,14 +138,14 @@ class VersionTests(Case):
         for text in ('3.12"\n          run: x\n', "my-env\n", "pypy3.10\n", "2.7\n"):
             with self.subTest(text=text):
                 self.write(".python-version", text.split("\n")[0] + "\n")
-                self.assertEqual(factory.detect_python(self.target, "py311"), "3.11")
+                self.assertEqual(profiles.detect_python(self.target, "py311"), "3.11")
         self.install()
         lock = self.target / ".factory/lock.json"
         data = json.loads(lock.read_text())
         data["params"]["test_python"] = '3.11"\n  evil: true'
         lock.write_text(json.dumps(data))
-        with self.assertRaises(factory.FactoryError):
-            factory.render(data["params"])
+        with self.assertRaises(errors.FactoryError):
+            render.render(data["params"])
 
     def test_4_update_reads_it_again_and_says_so(self):
         self.install()
@@ -176,7 +178,7 @@ class VersionTests(Case):
         self.assertIn("by hand", text)
 
     def test_6_an_older_python_gets_an_older_pytest(self):
-        for version, pytest in (("3.9", "8.4.2"), ("3.10", factory.PYTEST_VERSION)):
+        for version, pytest in (("3.9", "8.4.2"), ("3.10", profiles.PYTEST_VERSION)):
             with self.subTest(version=version):
                 self.write(".python-version", version + "\n")
                 self.install() if not (self.target / WORKFLOW).exists() else self.update()

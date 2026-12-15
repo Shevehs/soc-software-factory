@@ -15,7 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from test_claude_harness import SETTINGS, HarnessCase, run_factory  # noqa: E402
 
-from soc_factory import factory, paths  # noqa: E402
+from soc_factory import cli, errors, installer, integrity, lockfile, paths  # noqa: E402
+from soc_factory.integrations import git  # noqa: E402
 
 
 class CredentialTests(unittest.TestCase):
@@ -31,28 +32,28 @@ class CredentialTests(unittest.TestCase):
 
     def test_1_a_failing_git_command_shows_no_credential(self):
         for url in self.URLS:
-            with self.assertRaises(factory.FactoryError) as caught:
-                factory.git(".", "ls-remote", "--", url, "HEAD")
+            with self.assertRaises(errors.FactoryError) as caught:
+                git.git(".", "ls-remote", "--", url, "HEAD")
             self.assertNotIn("FAKE-TOKEN", str(caught.exception), url)
 
     def test_1_upgrade_shows_no_credential(self):
         for url in self.URLS:
             lines = []
             failed = mock.Mock(returncode=1, stdout="FAKE-TOKEN-123", stderr="FAKE-TOKEN-123")
-            args = factory.build_parser().parse_args(["upgrade", "--to", "a" * 40])
+            args = cli.build_parser().parse_args(["upgrade", "--to", "a" * 40])
             with (
                 mock.patch.object(paths, "PACKAGED", True),
-                mock.patch.object(factory, "install_record", return_value=(url, "d" * 40)),
-                mock.patch.object(factory.subprocess, "run", return_value=failed) as ran,
-                self.assertRaises(factory.FactoryError) as caught,
+                mock.patch.object(git, "install_record", return_value=(url, "d" * 40)),
+                mock.patch.object(git.subprocess, "run", return_value=failed) as ran,
+                self.assertRaises(errors.FactoryError) as caught,
             ):
-                factory.cmd_upgrade(args, lines.append)
+                installer.cmd_upgrade(args, lines.append)
             self.assertNotIn("FAKE-TOKEN", "\n".join(lines) + str(caught.exception), url)
             self.assertTrue(ran.call_args.kwargs.get("capture_output"), url)  # nor through uv's own output
 
     def test_1_an_ordinary_address_keeps_git_s_message(self):
-        with self.assertRaises(factory.FactoryError) as caught:
-            factory.git(".", "ls-remote", "--", "https://invalid.invalid/o/r", "HEAD")
+        with self.assertRaises(errors.FactoryError) as caught:
+            git.git(".", "ls-remote", "--", "https://invalid.invalid/o/r", "HEAD")
         self.assertIn("invalid.invalid", str(caught.exception))
 
     def test_1_a_token_kept_in_origin_is_not_echoed(self):
@@ -64,14 +65,14 @@ class CredentialTests(unittest.TestCase):
             self.addCleanup(tmp.cleanup)
             subprocess.run(["git", "init", "-q", tmp.name], check=True)
             subprocess.run(["git", "-C", tmp.name, "remote", "add", "origin", url], check=True)
-            with self.assertRaises(factory.FactoryError) as caught:
-                factory.git(tmp.name, "ls-remote", "origin")
+            with self.assertRaises(errors.FactoryError) as caught:
+                git.git(tmp.name, "ls-remote", "origin")
             self.assertNotIn("FAKE-TOKEN", str(caught.exception), url)
 
     def test_1_an_ssh_user_name_is_not_a_credential(self):
         for url in ("ssh://git@github.com/o/n", "git+ssh://git@github.com/o/n", "git@github.com:o/n"):
-            self.assertFalse(factory.holds_secret(url), url)
-        self.assertTrue(factory.holds_secret("ssh://git:FAKE@github.com/o/n"))
+            self.assertFalse(git.holds_secret(url), url)
+        self.assertTrue(git.holds_secret("ssh://git:FAKE@github.com/o/n"))
 
 
 class HostTests(unittest.TestCase):
@@ -82,7 +83,7 @@ class HostTests(unittest.TestCase):
             "https://github.com.example.org/o/n",
             "https://example.org/github.com/o/n",
         ):
-            self.assertIsNone(factory.REMOTE_RE.search(url), url)
+            self.assertIsNone(git.REMOTE_RE.search(url), url)
         for url in (
             "https://github.com/o/n.git",
             "https://user@github.com/o/n",
@@ -91,7 +92,7 @@ class HostTests(unittest.TestCase):
             "git+https://github.com/o/n",
             "github.com/o/n",
         ):
-            self.assertEqual(factory.REMOTE_RE.search(url).groups(), ("o", "n"), url)
+            self.assertEqual(git.REMOTE_RE.search(url).groups(), ("o", "n"), url)
 
 
 class SettingsGapTests(HarnessCase):
@@ -120,9 +121,9 @@ class SettingsGapTests(HarnessCase):
         data = self.settings(target)
         data["permissions"]["deny"].remove("Read(.env)")  # as an older factory would have shipped it
         (target / SETTINGS).write_text(json.dumps(data))
-        lock = json.loads((target / factory.LOCK_PATH).read_text())
-        lock["files"][SETTINGS] = factory.file_digest(target / SETTINGS)
-        (target / factory.LOCK_PATH).write_text(json.dumps(lock))
+        lock = json.loads((target / lockfile.LOCK_PATH).read_text())
+        lock["files"][SETTINGS] = integrity.file_digest(target / SETTINGS)
+        (target / lockfile.LOCK_PATH).write_text(json.dumps(lock))
         rc, out = run_factory("doctor", "--target", str(target))
         self.assertEqual(rc, 1, out)
         self.assertIn("update --target", out)

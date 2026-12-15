@@ -6,7 +6,9 @@ import subprocess
 import sys
 import unittest
 
-from test_claude_harness import ROOT, HarnessCase, factory, run_factory
+from test_claude_harness import ROOT, HarnessCase, run_factory
+
+from soc_factory import render
 
 AGENT = ".github/agents/review-change.agent.md"
 GUARD = ".github/hooks/guard.py"
@@ -19,7 +21,7 @@ class ReviewerTests(HarnessCase):
         source = ROOT / "assets/agents/review-change.md"
         self.assertEqual((target / AGENT).read_bytes(), source.read_bytes())
         for tool in ("claude-code", "codex", "genie-code"):
-            self.assertNotIn(AGENT, factory.render({"tool": tool, "no_ci": True}), tool)
+            self.assertNotIn(AGENT, render.render({"tool": tool, "no_ci": True}), tool)
 
     def test_2_the_reviewer_only_reads_and_searches(self):
         text = (self.repo("copilot") / AGENT).read_text(encoding="utf-8")

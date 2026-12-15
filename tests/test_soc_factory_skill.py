@@ -7,7 +7,9 @@ import re
 import unittest
 from unittest import mock
 
-from test_claude_harness import ROOT, HarnessCase, factory, run_factory
+from test_claude_harness import ROOT, HarnessCase, run_factory
+
+from soc_factory import cli, options, render
 
 FOLDERS = {"claude-code": ".claude/skills", "codex": ".agents/skills", "copilot": ".github/skills"}
 
@@ -19,7 +21,7 @@ class SkillTests(HarnessCase):
             self.assertTrue((target / folder / "soc-factory/SKILL.md").is_file(), tool)
             for old in ("factory", "factory-setup"):
                 self.assertFalse((target / folder / old).exists(), tool)
-        files = factory.render({"tool": "genie-code", "no_ci": True})
+        files = render.render({"tool": "genie-code", "no_ci": True})
         self.assertNotIn("SKILL.md", " ".join(files))
 
     def test_2_the_skill_keeps_the_rules(self):
@@ -79,7 +81,7 @@ class SkillTests(HarnessCase):
 
     def test_5_the_setup_command_is_gone(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
-            factory.build_parser().parse_args(["setup", "--harness", "codex"])
+            cli.build_parser().parse_args(["setup", "--harness", "codex"])
 
 
 class QuestionTests(HarnessCase):
@@ -94,7 +96,7 @@ class QuestionTests(HarnessCase):
             return left.pop(0)
 
         with (
-            mock.patch.object(factory, "interactive", return_value=terminal),
+            mock.patch.object(options, "interactive", return_value=terminal),
             mock.patch("builtins.input", answer),
         ):
             rc, out = run_factory("init", "--target", str(target), "--no-ci", *extra)

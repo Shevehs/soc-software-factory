@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-from soc_factory import factory  # noqa: E402
+from soc_factory import cli, lockfile  # noqa: E402
 
 SETTINGS = ".claude/settings.json"
 GUARD = ".claude/hooks/guard.py"
@@ -26,7 +26,7 @@ def run_factory(*args):
     out = io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
         try:
-            rc = factory.main(list(args))
+            rc = cli.main(list(args))
         except SystemExit as exc:
             rc = exc.code
     return rc, out.getvalue()
@@ -172,11 +172,11 @@ class ExistingInstallTests(HarnessCase):
 
     def test_fix_7_update_adds_both_files_to_an_existing_install(self):
         target = self.repo()
-        lock = json.loads((target / factory.LOCK_PATH).read_text())
+        lock = json.loads((target / lockfile.LOCK_PATH).read_text())
         for rel in (SETTINGS, GUARD):
             (target / rel).unlink()
             del lock["files"][rel]
-        (target / factory.LOCK_PATH).write_text(json.dumps(lock))
+        (target / lockfile.LOCK_PATH).write_text(json.dumps(lock))
         rc, out = run_factory("update", "--target", str(target))
         self.assertEqual(rc, 0, out)
         self.assertTrue((target / SETTINGS).is_file(), out)

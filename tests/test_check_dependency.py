@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from test_claude_harness import HarnessCase, run_factory  # noqa: E402
 
-from soc_factory import factory, paths  # noqa: E402
+from soc_factory import harnesses, lockfile, paths, render  # noqa: E402
 
 SOURCE = paths.ROOT / "assets/skills/check-dependency/SKILL.md"
 
@@ -45,15 +45,15 @@ class FormatTests(unittest.TestCase):
 
 class InstallTests(HarnessCase):
     def test_every_agent_with_skills_gets_it(self):
-        for tool, folder in factory.SKILL_DIRS.items():
+        for tool, folder in harnesses.SKILL_DIRS.items():
             installed = self.repo(tool) / folder / "check-dependency/SKILL.md"
             self.assertEqual(installed.read_bytes(), SOURCE.read_bytes(), tool)
-        self.assertNotIn("check-dependency", " ".join(factory.render({"tool": "genie-code", "no_ci": True})))
+        self.assertNotIn("check-dependency", " ".join(render.render({"tool": "genie-code", "no_ci": True})))
 
     def test_update_adds_it_to_an_existing_installation(self):
         target = self.repo("codex")
-        rel = factory.SKILL_DIRS["codex"] + "/check-dependency/SKILL.md"
-        lock_path = target / factory.LOCK_PATH
+        rel = harnesses.SKILL_DIRS["codex"] + "/check-dependency/SKILL.md"
+        lock_path = target / lockfile.LOCK_PATH
         lock = json.loads(lock_path.read_text())
         del lock["files"][rel]  # as an install made before the skill existed
         lock_path.write_text(json.dumps(lock))

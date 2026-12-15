@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
 import check_trailers  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-from soc_factory import factory  # noqa: E402
+from soc_factory import cli, lockfile  # noqa: E402
 
 
 class GenieCodeTests(unittest.TestCase):
@@ -32,7 +32,7 @@ class GenieCodeTests(unittest.TestCase):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
             try:
-                rc = factory.main(list(args))
+                rc = cli.main(list(args))
             except SystemExit as exc:
                 rc = exc.code
         return rc, out.getvalue()
@@ -45,7 +45,7 @@ class GenieCodeTests(unittest.TestCase):
             self.assertNotEqual(rel, "CLAUDE.md")
 
     def installed(self):
-        return factory.load_lock(self.repo)["files"]
+        return lockfile.load_lock(self.repo)["files"]
 
     def test_2_a_fresh_install_has_no_problem(self):
         for command in ("verify", "doctor", "update"):

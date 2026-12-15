@@ -7,8 +7,11 @@ import subprocess
 import unittest
 
 import test_sync
-from test_claude_harness import GUARD, ROOT, SETTINGS, HarnessCase, factory, run_factory
+from test_claude_harness import GUARD, ROOT, SETTINGS, HarnessCase, run_factory
 from test_copilot_harness import GuardTests as CopilotGuard
+
+from soc_factory import copies, integrity, lockfile
+from soc_factory.harnesses import claude_code
 
 CONTRACT = ROOT / "docs/agent-contract.md"
 LOCAL = ".claude/settings.local.json"
@@ -53,7 +56,7 @@ class Claude(HarnessCase):
         environ = dict(os.environ, CLAUDE_PROJECT_DIR=str(self.target), **(env or {}))
         ran = refused = False
         for entry in self.entries:
-            if not factory.matcher_covers(entry["matcher"], tool):
+            if not claude_code.matcher_covers(entry["matcher"], tool):
                 continue
             proc = subprocess.run(
                 ["sh", "-c", entry["hooks"][0]["command"]],
@@ -121,10 +124,10 @@ class ClaudeTests(Claude):
         self.assertFalse(self.refused("mcp__filesystem__delete_file", {"path": "docs/a.md"}))
 
     def test_4_the_hook_runs_before_every_tool_it_reads(self):
-        for tool in ("Bash", *factory.GUARDED_TOOLS):
+        for tool in ("Bash", *claude_code.GUARDED_TOOLS):
             with self.subTest(tool=tool):
-                self.assertTrue(any(factory.matcher_covers(e["matcher"], tool) for e in self.entries))
-        self.assertEqual(factory.guard_unseen(self.target), [])
+                self.assertTrue(any(claude_code.matcher_covers(e["matcher"], tool) for e in self.entries))
+        self.assertEqual(claude_code.guard_unseen(self.target), [])
 
     def test_8_ordinary_work_goes_through(self):
         for row in ORDINARY:
@@ -140,9 +143,9 @@ def old_settings(target):
     entry["matcher"] = "Bash"
     data["hooks"]["PreToolUse"] = [entry]
     path.write_text(json.dumps(data, indent=2) + "\n")
-    lock = json.loads((target / factory.LOCK_PATH).read_text())
-    lock["files"][SETTINGS] = factory.file_digest(path)
-    (target / factory.LOCK_PATH).write_text(json.dumps(lock))
+    lock = json.loads((target / lockfile.LOCK_PATH).read_text())
+    lock["files"][SETTINGS] = integrity.file_digest(path)
+    (target / lockfile.LOCK_PATH).write_text(json.dumps(lock))
     return data
 
 
@@ -155,7 +158,7 @@ class UpgradeTests(HarnessCase):
         old_settings(target)
         rc, out = run_factory("update", "--target", str(target))
         self.assertEqual(rc, 0, out)
-        self.assertEqual(factory.guard_unseen(target), [], out)
+        self.assertEqual(claude_code.guard_unseen(target), [], out)
 
     def test_5_a_changed_file_is_merged_by_hand_then_warned_about(self):
         target = self.repo()
@@ -242,7 +245,7 @@ class ContractTests(Claude):
             "R2": (claude / ".claude/agents/review-change.md").is_file()
             and (copilot / ".github/agents/review-change.agent.md").is_file(),
             "R3": self.settings(claude)["sandbox"]["enabled"],
-            "R4": all("trailers" in (t / factory.WORKFLOW_PATH).read_text() for t in both),
+            "R4": all("trailers" in (t / copies.WORKFLOW_PATH).read_text() for t in both),
         }
         checked = {control for control, _ in REFUSED} | {"G6"} | set(installed)
         self.assertEqual(sorted(rows), sorted(checked))

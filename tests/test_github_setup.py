@@ -13,14 +13,15 @@ from pathlib import Path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-from soc_factory import factory  # noqa: E402
+from soc_factory import cli, errors, paths  # noqa: E402
+from soc_factory.integrations import github  # noqa: E402
 
 PUT = [("PUT", "repos/acme/code/rulesets/7")]
 BYPASS = {"actor_id": 5, "actor_type": "Integration", "bypass_mode": "always"}
 
 
 def wanted():
-    return json.loads(factory.read_source(factory.RULESET_PATH))
+    return json.loads(paths.read_source(github.RULESET_PATH))
 
 
 def by_type(ruleset):
@@ -53,11 +54,11 @@ class FakeGitHub:
 class SetupCase(unittest.TestCase):
     def setup_run(self, fake, *argv, repo=("--repo", "acme/code")):
         lines = []
-        with mock.patch.object(factory, "gh_api", fake):
-            args = factory.build_parser().parse_args(["github-setup", *repo, *argv])
+        with mock.patch.object(github, "gh_api", fake):
+            args = cli.build_parser().parse_args(["github-setup", *repo, *argv])
             try:
-                rc = factory.cmd_github_setup(args, lines.append)
-            except factory.FactoryError as exc:
+                rc = github.cmd_github_setup(args, lines.append)
+            except errors.FactoryError as exc:
                 rc = 1
                 lines.append("error: %s" % exc)
         return rc, "\n".join(lines)
@@ -173,7 +174,7 @@ class ProtectionTests(SetupCase):
     def test_a_hidden_bypass_list_is_never_taken_as_empty(self):
         hidden = wanted()
         del hidden["bypass_actors"]
-        self.assertNotEqual(factory.ruleset_drift(wanted(), hidden), [])
+        self.assertNotEqual(github.ruleset_drift(wanted(), hidden), [])
         for argv in ((), ("--apply",)):
             fake = FakeGitHub(hidden)
             rc, out = self.setup_run(fake, *argv)
@@ -240,9 +241,9 @@ class RepositoryFromOriginTests(SetupCase):
             return fake(args, body)
 
         lines = []
-        with mock.patch.object(factory, "gh_api", api):
-            args = factory.build_parser().parse_args(["github-setup", "--apply"])
-            factory.cmd_github_setup(args, lines.append)
+        with mock.patch.object(github, "gh_api", api):
+            args = cli.build_parser().parse_args(["github-setup", "--apply"])
+            github.cmd_github_setup(args, lines.append)
         self.assertEqual(seen[0], ["repository: acme/code (from origin)"])
 
     def test_an_inferred_repository_is_only_used_on_github_com(self):

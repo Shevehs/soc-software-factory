@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from test_claude_harness import HarnessCase  # noqa: E402
 
-from soc_factory import factory, paths  # noqa: E402
+from soc_factory import installer, paths, render  # noqa: E402
 
 INSTALLED = ".claude/agents/review-change.md"
 READ_ONLY = {"Read", "Grep", "Glob"}
@@ -41,7 +41,7 @@ class InstalledSubAgentTests(HarnessCase):
 
     def test_2_other_agents_get_no_sub_agent(self):
         for tool in ("codex", "genie-code"):
-            files = factory.render({"tool": tool, "no_ci": True})
+            files = render.render({"tool": tool, "no_ci": True})
             self.assertNotIn("review-change", " ".join(files), tool)
 
     def test_6_a_repository_keeps_its_own_sub_agent(self):
@@ -50,7 +50,7 @@ class InstalledSubAgentTests(HarnessCase):
             target = Path(tmp).resolve()
             (target / ".claude/agents").mkdir(parents=True)
             (target / INSTALLED).write_text("theirs\n")
-            factory.sync(target, files, {}, False, lambda line: None)
+            installer.sync(target, files, {}, False, lambda line: None)
             self.assertEqual((target / INSTALLED).read_text(), "theirs\n")
             self.assertEqual((target / (INSTALLED + ".factory-new")).read_text(), "ours\n")
 
@@ -79,7 +79,7 @@ class SubAgentSourceTests(unittest.TestCase):
                 shutil.copytree(paths.ROOT / folder, root / folder)
             (root / "assets/agents/demo.md").write_text("---\nname: demo\ndescription: d\ntools: Read\n---\n")
             with mock.patch.object(paths, "ROOT", root):
-                files = factory.render({"tool": "claude-code", "no_ci": True})
+                files = render.render({"tool": "claude-code", "no_ci": True})
         self.assertIn(".claude/agents/demo.md", files)
         self.assertNotIn(".claude/agents/README.md", files)
 

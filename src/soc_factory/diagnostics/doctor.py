@@ -1,7 +1,7 @@
 """`soc-factory doctor`: say what is missing or wrong in an installed repository.
 
-`factory` is the installer module calling this one. Its names are read through it, never copied, so that
-a test replacing one of them (`gh_api`, `list_rulesets`...) is seen here too.
+Names from the other modules are read through their module (`github.gh_api`, `github.list_rulesets`...),
+never copied, so that a test replacing one of them in its module is seen here too.
 
 Exit codes: 0 ready, 1 something must be fixed.
 """
@@ -14,6 +14,11 @@ from urllib.parse import quote
 
 from check_protected_tests import owners_for, parse_codeowners
 
+from soc_factory import copies, errors, integrity, lockfile, options, paths, profiles, render
+from soc_factory.diagnostics import local_check
+from soc_factory.harnesses import claude_code, copilot
+from soc_factory.integrations import git, github
+
 SCAN_STEP_RE = re.compile(r"^\s*-?\s*uses:\s*\S*/actions/(deps|sast)(@\S*)?\s*(#.*)?$")
 SCANS = (
     ("deps", "no dependency scan in the workflow (the deps step is off)"),
@@ -21,34 +26,34 @@ SCANS = (
 )
 
 
-def scans_on(f, workflow_text):
+def scans_on(workflow_text):
     """Return the set of factory scan steps ("deps", "sast") switched on in `workflow_text`.
 
-    `f` is the factory module (for `significant_lines`); commented-out steps do not count.
+    Commented-out steps do not count.
     """
     found = set()
-    for line in f.significant_lines(workflow_text):
+    for line in integrity.significant_lines(workflow_text):
         match = SCAN_STEP_RE.match(line)
         if match:
             found.add(match.group(1))
     return found
 
 
-def branch_rules(f, repo):
+def branch_rules(repo):
     """Every rule in force on the default branch of `repo`, as GitHub resolves them.
 
     GitHub matches the branch itself (`~DEFAULT_BRANCH`, `~ALL`, a name or a pattern, exclusions), and
     includes the rulesets inherited from an organisation; only active rules are returned.
     """
-    branch = (f.gh_api(["repos/%s" % repo]) or {}).get("default_branch")
+    branch = (github.gh_api(["repos/%s" % repo]) or {}).get("default_branch")
     if not branch:
-        raise f.FactoryError("GitHub gave no default branch for %s" % repo)
+        raise errors.FactoryError("GitHub gave no default branch for %s" % repo)
     found, page = [], 1
     while True:
         path = "repos/%s/rules/branches/%s?per_page=100&page=%d" % (repo, quote(branch, safe=""), page)
-        batch = f.gh_api([path]) or []
+        batch = github.gh_api([path]) or []
         if not isinstance(batch, list):
-            raise f.FactoryError("unexpected answer from GitHub for the rules of %s" % branch)
+            raise errors.FactoryError("unexpected answer from GitHub for the rules of %s" % branch)
         found += batch
         if len(batch) < 100:
             return found
@@ -70,31 +75,33 @@ def two_reviewer_rule(rules):
     return approvals >= 2 or (approvals >= 1 and team)
 
 
-def check_github(f, repo, report, from_origin):
+def check_github(repo, report, from_origin):
     """Check the rulesets of `repo` on GitHub; return True when the factory ruleset was read."""
     checked = False
     try:
-        wanted = json.loads(f.read_source(f.RULESET_PATH))
-        listed = f.list_rulesets(repo)
+        wanted = json.loads(paths.read_source(github.RULESET_PATH))
+        listed = github.list_rulesets(repo)
         found = next((r for r in listed if r.get("name") == wanted["name"]), None)
         if found is None:
             report(
                 "FAIL",
                 "no ruleset %s on %s" % (wanted["name"], repo),
-                "run: %s github-setup --repo %s --apply" % (f.cli(), repo),
+                "run: %s github-setup --repo %s --apply" % (paths.cli(), repo),
             )
         else:
-            problems = f.ruleset_drift(wanted, f.gh_api(["repos/%s/rulesets/%s" % (repo, found["id"])]))
+            problems = github.ruleset_drift(
+                wanted, github.gh_api(["repos/%s/rulesets/%s" % (repo, found["id"])])
+            )
             if problems:
                 report(
                     "FAIL",
                     "ruleset differs: %s" % "; ".join(problems),
-                    "run: %s github-setup --repo %s --apply" % (f.cli(), repo),
+                    "run: %s github-setup --repo %s --apply" % (paths.cli(), repo),
                 )
             else:
                 report("ok", "ruleset %s matches" % wanted["name"])
         checked = True
-    except f.FactoryError as exc:
+    except errors.FactoryError as exc:
         report(
             "FAIL",
             "could not check the ruleset (%s)" % exc,
@@ -103,36 +110,36 @@ def check_github(f, repo, report, from_origin):
         )
     if checked:
         try:  # advisory: rules it cannot read are a warning, never a failure
-            if not two_reviewer_rule(branch_rules(f, repo)):
+            if not two_reviewer_rule(branch_rules(repo)):
                 report(
                     "WARN",
                     "no ruleset requires a second reviewer: C3 changes rely on people to ask for one",
                     "with an organisation team, require it on the C3 paths (the factory's ADR 0012)",
                 )
-        except f.FactoryError as exc:
+        except errors.FactoryError as exc:
             report("WARN", "could not read the rules of the default branch (%s)" % exc)
     return checked
 
 
-def run(f, args, log=print):
+def run(args, log=print):
     """Report on --target, one line per finding; see the exit codes above."""
-    target = f.target_dir(args.target)
+    target = git.target_dir(args.target)
     failures = 0
     ruleset_checked = False
 
     def report(level, text, hint=None):
         nonlocal failures
-        log("%-4s  %s" % (level, f.clean(text)))  # names come from the target: print them inert
+        log("%-4s  %s" % (level, errors.clean(text)))  # names come from the target: print them inert
         if hint:
-            log("      -> %s" % f.clean(hint))
+            log("      -> %s" % errors.clean(hint))
         failures += level == "FAIL"
 
-    lock = f.load_lock(target)
+    lock = lockfile.load_lock(target)
     if lock is None:
         report(
             "FAIL",
             "factory not installed here",
-            "run: %s install --harness <tool> --target %s" % (f.cli(), shlex.quote(str(target))),
+            "run: %s install --harness <tool> --target %s" % (paths.cli(), shlex.quote(str(target))),
         )
         return 1
     params = lock["params"]
@@ -140,13 +147,15 @@ def run(f, args, log=print):
     changed = [
         rel
         for rel, digest_ in sorted(lock["files"].items())
-        if not f.is_check_file(rel) and (target / rel).is_file() and f.file_digest(target / rel) != digest_
+        if not integrity.is_check_file(rel)
+        and (target / rel).is_file()
+        and integrity.file_digest(target / rel) != digest_
     ]
     if drift:
         report(
             "FAIL",
             "installed files are missing: %s" % ", ".join(drift),
-            "run: %s update --target %s --restore" % (f.cli(), shlex.quote(str(target))),
+            "run: %s update --target %s --restore" % (paths.cli(), shlex.quote(str(target))),
         )
     else:
         report(
@@ -155,15 +164,23 @@ def run(f, args, log=print):
     if changed:
         report("WARN", "locally modified: %s" % ", ".join(changed), "expected if you edited them on purpose")
     try:
-        older = f.version_key(lock["factory_version"]) > f.version_key(f.read_source("VERSION").strip())
-    except f.FactoryError:
+        older = lockfile.version_key(lock["factory_version"]) > lockfile.version_key(
+            paths.read_source("VERSION").strip()
+        )
+    except errors.FactoryError:
         older = True
     if older:
         report(
             "FAIL", "installed by a newer or unknown factory version", "upgrade this command, then run again"
         )
-    if params.get("no_ci") and any(os.path.lexists(target / n) for n in (f.WORKFLOW_PATH, ".github/factory")):
-        report("FAIL", "%s says no CI, but guardrail files are present" % f.LOCK_PATH, "review the lock file")
+    if params.get("no_ci") and any(
+        os.path.lexists(target / n) for n in (copies.WORKFLOW_PATH, ".github/factory")
+    ):
+        report(
+            "FAIL",
+            "%s says no CI, but guardrail files are present" % lockfile.LOCK_PATH,
+            "review the lock file",
+        )
     if not params.get("no_ci") and not params.get("vendor"):
         report(
             "WARN",
@@ -171,15 +188,15 @@ def run(f, args, log=print):
             % (params.get("factory_repo"), params.get("sha")),
         )
     try:
-        shipped = f.render(params)
-    except (f.FactoryError, KeyError, TypeError, AttributeError, OSError) as exc:
+        shipped = render.render(params)
+    except (errors.FactoryError, KeyError, TypeError, AttributeError, OSError) as exc:
         shipped = {}
-        report("FAIL", "cannot rebuild the installed files from %s (%s)" % (f.LOCK_PATH, exc))
+        report("FAIL", "cannot rebuild the installed files from %s (%s)" % (lockfile.LOCK_PATH, exc))
     # against what this command ships, not the lock: a pull request can edit both a check and its digest
     states = {
-        rel: f.check_file_state(target / rel, rel, text)
+        rel: integrity.check_file_state(target / rel, rel, text)
         for rel, text in shipped.items()
-        if f.is_check_file(rel)
+        if integrity.is_check_file(rel)
     }
     different = sorted(rel for rel, state in states.items() if state == "different")
     if different:
@@ -187,28 +204,37 @@ def run(f, args, log=print):
             "FAIL",
             "checks differ from what this factory ships: %s" % ", ".join(different),
             "run: %s update --target %s; if a file was edited, delete it first and add --restore"
-            % (f.cli(), shlex.quote(str(target))),
+            % (paths.cli(), shlex.quote(str(target))),
         )
     elif states:
-        guards = {f.CLAUDE_GUARD, f.COPILOT_GUARD, f.COPILOT_HOOKS}
+        guards = {claude_code.CLAUDE_GUARD, copilot.COPILOT_GUARD, copilot.COPILOT_HOOKS}
         what = "command guard matches" if set(states) <= guards else "workflow and checks match"
         report("ok", "%s what this factory ships" % what)
-    if f.CLAUDE_GUARD in shipped and f.CLAUDE_GUARD in lock["files"] and not f.guard_registered(target):
-        report("FAIL", *f.guard_missing_message())
-    elif f.CLAUDE_GUARD in shipped and f.CLAUDE_GUARD in lock["files"] and f.guard_unseen(target):
-        report("WARN", *f.guard_unseen_message(f.guard_unseen(target)))
+    if (
+        claude_code.CLAUDE_GUARD in shipped
+        and claude_code.CLAUDE_GUARD in lock["files"]
+        and not claude_code.guard_registered(target)
+    ):
+        report("FAIL", *claude_code.guard_missing_message())
+    elif (
+        claude_code.CLAUDE_GUARD in shipped
+        and claude_code.CLAUDE_GUARD in lock["files"]
+        and claude_code.guard_unseen(target)
+    ):
+        report("WARN", *claude_code.guard_unseen_message(claude_code.guard_unseen(target)))
     if params.get("tool") == "copilot":
-        for problem, fix in f.hooks_switched_off(target):
+        for problem, fix in copilot.hooks_switched_off(target):
             report("FAIL", problem, fix)
-    settings = f.CLAUDE_SETTINGS  # a deleted file is already reported above
+    settings = claude_code.CLAUDE_SETTINGS  # a deleted file is already reported above
     if settings in shipped and settings in lock["files"] and (target / settings).is_file():
-        gaps = f.settings_gaps(target, shipped[f.CLAUDE_SETTINGS])
+        gaps = claude_code.settings_gaps(target, shipped[claude_code.CLAUDE_SETTINGS])
         if gaps:
-            problem, fix = f.settings_gaps_message(gaps)
+            problem, fix = claude_code.settings_gaps_message(gaps)
             if (
-                f.file_digest(target / f.CLAUDE_SETTINGS) == lock["files"][f.CLAUDE_SETTINGS]
+                integrity.file_digest(target / claude_code.CLAUDE_SETTINGS)
+                == lock["files"][claude_code.CLAUDE_SETTINGS]
             ):  # untouched: update it
-                fix = "run: %s update --target %s" % (f.cli(), shlex.quote(str(target)))
+                fix = "run: %s update --target %s" % (paths.cli(), shlex.quote(str(target)))
             report("FAIL", problem, fix)
     if "optional-trailers" in states.values():
         report("WARN", "the workflow does not require trailers on every commit (rule 8)")
@@ -216,26 +242,28 @@ def run(f, args, log=print):
     unmerged = [rel + ".factory-new" for rel in every if os.path.lexists(target / (rel + ".factory-new"))]
     if unmerged:
         report("FAIL", "unresolved conflicts: %s" % ", ".join(unmerged), "merge each by hand, then delete it")
-    untracked = sorted(rel for rel in shipped if rel not in lock["files"] and not f.is_check_file(rel))
+    untracked = sorted(
+        rel for rel in shipped if rel not in lock["files"] and not integrity.is_check_file(rel)
+    )
     if untracked:
         report(
             "FAIL",
             "never installed by the factory: %s" % ", ".join(untracked),
             "run: %s update --target %s; to keep your own version add --keep PATH"
-            % (f.cli(), shlex.quote(str(target))),
+            % (paths.cli(), shlex.quote(str(target))),
         )
     if not params.get("no_ci") and not params.get("tests"):
         report("WARN", "the project's tests are not run in CI")
     if params.get("no_ci"):
         report("WARN", "installed with --no-ci: nothing runs the guardrails")
-    elif not (target / f.WORKFLOW_PATH).is_file():
+    elif not (target / copies.WORKFLOW_PATH).is_file():
         report(
             "FAIL",
             "no .github/workflows/guardrails.yml",
-            "run: %s update --target %s --restore" % (f.cli(), shlex.quote(str(target))),
+            "run: %s update --target %s --restore" % (paths.cli(), shlex.quote(str(target))),
         )
     elif params.get("level") != "starter":  # the starter workflow has no scan step to switch on
-        on = scans_on(f, (target / f.WORKFLOW_PATH).read_text(encoding="utf-8", errors="replace"))
+        on = scans_on((target / copies.WORKFLOW_PATH).read_text(encoding="utf-8", errors="replace"))
         for name, text in SCANS:
             if name not in on:
                 report(
@@ -244,8 +272,8 @@ def run(f, args, log=print):
                     "uncomment it where GitHub Advanced Security is available; another scanner does not "
                     "silence this warning (guardrails/github/README.md)",
                 )
-    policy_file = target / f.REPO_POLICY
-    if f.REPO_POLICY in lock["files"] and policy_file.is_file():
+    policy_file = target / render.REPO_POLICY
+    if render.REPO_POLICY in lock["files"] and policy_file.is_file():
         try:
             import check_trailers  # beside this module; it also reads the factory's shared policy
 
@@ -255,7 +283,7 @@ def run(f, args, log=print):
         except (ValueError, AttributeError) as exc:
             report(
                 "FAIL",
-                "%s is not valid: %s" % (f.REPO_POLICY, exc),
+                "%s is not valid: %s" % (render.REPO_POLICY, exc),
                 "the trailer check fails on every pull request until it is fixed",
             )
     todo = (
@@ -289,23 +317,23 @@ def run(f, args, log=print):
                 "FAIL",
                 "no CODEOWNERS file",
                 "rule 4 needs a specific owner: write .github/CODEOWNERS, "
-                "or delete %s and install again with the same options plus --codeowner" % f.LOCK_PATH,
+                "or delete %s and install again with the same options plus --codeowner" % lockfile.LOCK_PATH,
             )
         else:
             rules = parse_codeowners(owners_file.read_text(encoding="utf-8", errors="replace"))
-            paths = ["tests/test_example.py"] + [
-                "/" + n for n in f.PROFILES.get(params.get("profile"), {}).get("protect", "").split()
+            owned = ["tests/test_example.py"] + [
+                "/" + n for n in profiles.PROFILES.get(params.get("profile"), {}).get("protect", "").split()
             ]
-            paths += [
+            owned += [
                 ".github/workflows/guardrails.yml",
-                f.LOCK_PATH,
+                lockfile.LOCK_PATH,
                 owners_file.relative_to(target).as_posix(),
             ]
-            if f.REPO_POLICY in shipped:
-                paths.append(f.REPO_POLICY)
+            if render.REPO_POLICY in shipped:
+                owned.append(render.REPO_POLICY)
             if params.get("vendor"):
-                paths += [n for n in shipped if f.is_check_file(n) and n != f.WORKFLOW_PATH]
-            missing = [p.lstrip("/") for p in paths if not owners_for(p.lstrip("/"), rules)]
+                owned += [n for n in shipped if integrity.is_check_file(n) and n != copies.WORKFLOW_PATH]
+            missing = [p.lstrip("/") for p in owned if not owners_for(p.lstrip("/"), rules)]
             if missing:
                 report(
                     "FAIL",
@@ -314,21 +342,23 @@ def run(f, args, log=print):
                 )
             else:
                 report("ok", "CODEOWNERS has a specific owner for tests and protected files")
-    if (target / ".git").exists() and not f.local_checks().hook_runs(target):
-        report("WARN", "no pre-commit hook run by git in this clone (optional)", "%s hook install" % f.cli())
+    if (target / ".git").exists() and not local_check.hook_runs(target):
+        report(
+            "WARN", "no pre-commit hook run by git in this clone (optional)", "%s hook install" % paths.cli()
+        )
     repo, from_origin = args.repo, False
     if repo is None and not args.offline and params.get("level") != "starter" and (target / ".git").exists():
         try:  # the repository's own origin: GitHub is called without --repo (ADR 0001)
-            repo, from_origin = f.origin_repository(target), True
+            repo, from_origin = github.origin_repository(target), True
             log("repository: %s (from origin; --offline to skip GitHub)" % repo)
-        except f.FactoryError:
+        except errors.FactoryError:
             pass  # no origin on github.com: reported as not checked below
     if repo:
-        if not f.REPO_RE.fullmatch(repo):
-            raise f.FactoryError("--repo must look like OWNER/NAME")
+        if not options.REPO_RE.fullmatch(repo):
+            raise errors.FactoryError("--repo must look like OWNER/NAME")
         # a github.com origin is looked up on github.com, whatever GH_HOST says
-        with f.github_com(from_origin):
-            ruleset_checked = check_github(f, repo, report, from_origin)
+        with github.github_com(from_origin):
+            ruleset_checked = check_github(repo, report, from_origin)
     elif params.get("level") != "starter":
         report(
             "WARN",
