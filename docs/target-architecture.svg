@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="1212" viewBox="0 0 680 1212" font-family="-apple-system, Helvetica, Arial, sans-serif">
+<title>Target SOC software factory architecture (ADR 0011)</title>
+<rect width="680" height="1212" fill="#000000"/>
+<rect x="20" y="20" width="640" height="1172" rx="22" fill="#000000" stroke="#2A2A2A" stroke-width="1.5"/>
+<text x="44" y="62" font-size="21" font-weight="700" fill="#FFFFFF">Target SOC software factory architecture</text>
+
+<rect x="40" y="84" width="600" height="216" rx="14" fill="#0B111C"/>
+<text x="60" y="114" font-size="17" font-weight="700" fill="#FFFFFF">A. Control plane</text>
+<text x="60" y="136" font-size="13" fill="#9A9A9A">Decides and applies</text>
+<rect x="56" y="150" width="568" height="64" rx="10" fill="#000000" stroke="#1F1F1F"/>
+<text x="74" y="176" font-size="15" font-weight="700" fill="#FFFFFF">Policy, one source</text>
+<text x="74" y="200" font-size="12" fill="#9A9A9A">Change classes · Delegation levels · Permissions · Approval · Minimum class · Exceptions</text>
+<rect x="56" y="224" width="279" height="64" rx="10" fill="#000000" stroke="#1F1F1F"/>
+<text x="74" y="250" font-size="15" font-weight="700" fill="#FFFFFF">soc-factory CLI</text>
+<text x="74" y="274" font-size="12.5" fill="#9A9A9A">init · update · sync · verify · doctor</text>
+<rect x="345" y="224" width="279" height="64" rx="10" fill="#000000" stroke="#1F1F1F"/>
+<text x="363" y="250" font-size="15" font-weight="700" fill="#FFFFFF">Workflow coordinator</text>
+<text x="363" y="274" font-size="12.5" fill="#9A9A9A">Deterministic · background agents in policy</text>
+
+<line x1="40" y1="322" x2="150" y2="322" stroke="#2A2A2A"/>
+<text x="340" y="326" text-anchor="middle" font-size="12.5" fill="#9A9A9A">Execution plane · cannot change the control plane</text>
+<line x1="530" y1="322" x2="640" y2="322" stroke="#2A2A2A"/>
+
+<rect x="40" y="344" width="600" height="256" rx="14" fill="#08130F"/>
+<text x="60" y="374" font-size="17" font-weight="700" fill="#FFFFFF">B. Agent execution</text>
+<g font-size="14" font-weight="700" fill="#FFFFFF">
+<rect x="56" y="388" width="180" height="44" rx="10" fill="#000000" stroke="#1F1F1F"/><text x="72" y="415">Specification</text>
+<rect x="250" y="388" width="180" height="44" rx="10" fill="#000000" stroke="#1F1F1F"/><text x="266" y="415">Planning</text>
+<rect x="444" y="388" width="180" height="44" rx="10" fill="#000000" stroke="#1F1F1F"/><text x="460" y="415">Implementation</text>
+<rect x="56" y="440" width="180" height="44" rx="10" fill="#000000" stroke="#1F1F1F"/><text x="72" y="467">Review</text>
+<rect x="250" y="440" width="180" height="44" rx="10" fill="#000000" stroke="#1F1F1F"/><text x="266" y="467">Security</text>
+<rect x="444" y="440" width="180" height="44" rx="10" fill="#000000" stroke="#1F1F1F"/><text x="460" y="467">Testing</text>
+</g>
+<text x="60" y="504" font-size="12.5" fill="#9A9A9A">Roles held by skills and sub-agents · they ask, nothing more</text>
+<rect x="56" y="514" width="568" height="74" rx="10" fill="#000000" stroke="#BA7517" stroke-width="1.5"/>
+<text x="74" y="538" font-size="15" font-weight="700" fill="#FFFFFF">Harness layer, one per coding tool</text>
+<text x="74" y="560" font-size="12.5" fill="#9A9A9A">Claude Code · Copilot · Codex · Genie Code</text>
+<text x="74" y="578" font-size="12.5" fill="#9A9A9A">One agent contract · Guard and sandbox · Locked by administrator</text>
+
+<rect x="40" y="616" width="600" height="140" rx="14" fill="#0B111C"/>
+<text x="60" y="646" font-size="17" font-weight="700" fill="#FFFFFF">C. Engineering and verification</text>
+<rect x="56" y="660" width="360" height="80" rx="10" fill="#000000" stroke="#1D9E75" stroke-width="1.5"/>
+<text x="74" y="686" font-size="15" font-weight="700" fill="#FFFFFF">CI checks and ruleset</text>
+<text x="74" y="708" font-size="12.5" fill="#9A9A9A">Secrets · Tests · Dependency and code scans</text>
+<text x="74" y="726" font-size="12.5" fill="#9A9A9A">Minimum class · Two reviewers for C3</text>
+<rect x="426" y="660" width="198" height="80" rx="10" fill="#000000" stroke="#5F5E5A" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="444" y="686" font-size="15" font-weight="700" fill="#FFFFFF">Delivery</text>
+<text x="444" y="708" font-size="12.5" fill="#9A9A9A">SBOM · Provenance · Deploy</text>
+
+<rect x="40" y="772" width="600" height="70" rx="14" fill="#08130F" stroke="#1D9E75" stroke-width="1.5"/>
+<text x="340" y="800" text-anchor="middle" font-size="17" font-weight="700" fill="#FFFFFF">A person reviews and merges</text>
+<text x="340" y="824" text-anchor="middle" font-size="13" fill="#9A9A9A">Never the agent</text>
+
+<rect x="40" y="858" width="600" height="80" rx="14" fill="#0B111C"/>
+<text x="60" y="888" font-size="17" font-weight="700" fill="#FFFFFF">D. Knowledge and assets</text>
+<text x="60" y="914" font-size="13" fill="#9A9A9A">SOC semantic layer · Skills · Approved MCP registry · Templates · Profiles</text>
+
+<rect x="40" y="954" width="600" height="80" rx="14" fill="#08130F"/>
+<text x="60" y="984" font-size="17" font-weight="700" fill="#FFFFFF">E. Evaluation and evidence</text>
+<text x="60" y="1010" font-size="13" fill="#9A9A9A">Bench · Approval records · Checks run · Audit trail · Delivery metrics</text>
+
+<rect x="40" y="1050" width="600" height="96" rx="14" fill="#242424"/>
+<text x="340" y="1082" text-anchor="middle" font-size="17" font-weight="700" fill="#FFFFFF">What it serves</text>
+<text x="340" y="1108" text-anchor="middle" font-size="13" fill="#9A9A9A">Detection engineering · SOC automation · Security integrations</text>
+<text x="340" y="1128" text-anchor="middle" font-size="13" fill="#9A9A9A">Threat intelligence · Security tooling</text>
+
+<g font-size="12" fill="#9A9A9A">
+<rect x="44" y="1160" width="16" height="12" rx="3" fill="none" stroke="#1D9E75" stroke-width="1.5"/><text x="66" y="1170">Blocks the merge</text>
+<rect x="190" y="1160" width="16" height="12" rx="3" fill="none" stroke="#BA7517" stroke-width="1.5"/><text x="212" y="1170">Stops on the agent's machine</text>
+<rect x="414" y="1160" width="16" height="12" rx="3" fill="none" stroke="#9A9A9A" stroke-width="1.5" stroke-dasharray="3 2"/><text x="436" y="1170">Not decided</text>
+</g>
+</svg>

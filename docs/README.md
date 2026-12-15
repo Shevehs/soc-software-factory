@@ -7,6 +7,7 @@
 | [agent-contract.md](agent-contract.md) | What a coding agent must do to be used, and how each tool meets it |
 | [security-baseline.md](security-baseline.md) | How far each of the eight rules is enforced |
 | [adr/](adr/) | Decisions of this repository |
+| [target-architecture.svg](target-architecture.svg) | Drawing of the target architecture ([ADR 0011](adr/0011-target-architecture.md)) |
 | [factory-lane.md](factory-lane.md) | The software-factory lane (planned, design only) |
 | [research/ai-software-factory.md](research/ai-software-factory.md) | AI software factories: architectures, feedback, security incidents, metrics |
 | [research/codebase-map-test.md](research/codebase-map-test.md) | Measured: does a codebase map help an agent plan a change (not the two tried, on six repositories) |
