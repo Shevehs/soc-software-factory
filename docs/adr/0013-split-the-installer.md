@@ -1,0 +1,135 @@
+# 0013. Split the installer into a package
+
+Status: proposed (2026-12-15). Built so far: nothing. The decision below is the proposal; the choices it
+leaves to the maintainers are listed last.
+
+## Context
+
+`scripts/factory.py` is 1,889 lines. It holds every command (`init`, `install`, `update`, `upgrade`, `verify`,
+`doctor`, `sync`, `check`, `hook`, `github-setup`), the lock file (`.factory/lock.json`, the record of what
+was installed and its digests), the rendering of the installed files, the rules for each coding agent, the
+Python profile and the GitHub calls.
+
+Three more scripts belong to the command, not to the checks: `doctor.py`, `sync_report.py` and
+`local_check.py` (behind `check --staged` and the git hook). The command loads them by putting `scripts/` on
+the import path. `doctor` and `sync_report` are handed the whole `factory` module and reach into it: 47 of its
+names between them.
+
+The tests import `factory` from `scripts/`. They replace parts of it during a test in 35 places
+(`mock.patch.object`, 11 different names of `factory`, among them `PACKAGED`), and read `factory.ROOT` and
+`factory.ALL_SCRIPTS`.
+
+The installed package (the wheel) is assembled from loose files by `pyproject.toml`: `scripts/factory.py`
+becomes `soc_factory/factory.py`, the command is `soc_factory.factory:main`, and everything the command copies
+or runs goes under `soc_factory/data/`. That is the scripts and `policy.json`, `assets`, `guardrails`, two of
+the agent folders, the GitHub actions the workflow calls, `VERSION`, and `COMMIT` written by `hatch_build.py`.
+`factory.py` tells a package from a clone by the presence of `data/VERSION` (`PACKAGED`), and finds the
+shipped files from there (`ROOT`).
+
+What must hold whatever the split:
+
+- **The checks stay standalone.** `check_unicode.py`, `check_trailers.py`, `check_protected_tests.py`,
+  `run_tests.py` and `policy.json` are copied into repositories by default and run there as `python3 -I`, with
+  the standard library only. They cannot import the package.
+- **Assets are files, installed unchanged.** Skills, sub-agents, templates, profiles and the agent guard are
+  read and written as they are; reviewers read them as files.
+- **No runtime dependency; Python 3.9** ([ADR 0001](0001-dependencies-and-package-index.md), the CI runs 3.9).
+- **`python3 scripts/factory.py` keeps working from a clone** ([ADR 0002](0002-install-as-a-cli.md)). A git
+  hook installed from a clone runs that path. The command also refuses to install the factory into itself by
+  finding that file.
+
+## Decision
+
+**1. A package for the command; the shipped files stay where they are.**
+
+```
+src/soc_factory/
+  __main__.py          python -m soc_factory
+  cli.py               the parser and main(); one function per command
+  errors.py            FactoryError, clean()
+  paths.py             PACKAGED, ROOT, read_source, own_command, cli() (how to name the command in a
+                       message; not in cli.py, which imports doctor and sync), the loader of the checks
+  git.py               git calls; origin, current repository, source_ref, install_record, default_factory_repo
+  lock.py              the lock file: load, save, schema, version_key
+  integrity.py         digests, check_dest, the state of an installed check or workflow, significant_lines
+  params.py            validate, params_from_args, holds_secret, checkout_warnings
+  render.py            the workflow, CODEOWNERS, the copied actions and scripts (ALL_SCRIPTS and its kin)
+  installer.py         render, write, sync, retire: what install, update and upgrade share
+  init.py              init and its questions, trailers and commit steps
+  harnesses/           claude_code.py, copilot.py: which file goes where, what to check, their paths
+  profiles/python.py   test detection, the tests job, lint exclusions, profile files
+  github.py            gh_api, rulesets, drift, github-setup
+  diagnostics/         doctor.py, sync_report.py, local_check.py
+scripts/               the standalone checks, and factory.py as a short entry for a clone
+```
+
+- **`doctor.py`, `sync_report.py` and `local_check.py` leave `scripts/`** for `diagnostics/`, and stop
+  being shipped as scripts. They import what they use instead of receiving the `factory` module.
+- **The checks stay in `scripts/`** and are shipped as today. The package loads the ones it needs
+  (`check_protected_tests`, `check_trailers`, `check_unicode`) through one function in `paths.py`, from the
+  place the installer copies them from, and puts that folder on the import path before `diagnostics/` is
+  imported (`doctor` and `local_check` import them by name). Never a second copy in the package.
+- **Each path constant lives with the module that installs the file**: the lock and policy paths in `lock.py`,
+  the agent files in `harnesses/`, the ruleset in `github.py`, the profiles in `profiles/python.py`.
+- **`PACKAGED` and `ROOT` are read as `paths.PACKAGED` and `paths.ROOT`**, never copied by
+  `from .paths import ROOT`: a copy would not see a test that changes them.
+- **The agent folders and profiles are thin code that reads files.** Settings, hooks, the guard and profile
+  files stay in `harnesses/`, `guardrails/` and `assets/profiles/`. Codex and Genie Code get a module only
+  when something is installed for them.
+- **No module for the policy.** The checks read `policy.json` themselves (ADR 0012); the command installs the
+  repository's empty file, and `doctor` validates it with the check's own parser.
+- **Modules short enough to read whole**, about 400 lines as a guideline; no test enforces it.
+
+**2. The packaging follows.** The command becomes `soc_factory.cli:main`. `pyproject.toml` maps
+`src/soc_factory` into the wheel and lists the three scripts that moved out of `scripts/`. An editable install
+(`pip install -e .`, for development) must import `soc_factory` from `src/` and find the shipped files at the
+clone root: a test checks that `paths.PACKAGED` is false and `paths.ROOT` is the clone root.
+`scripts/factory.py` puts `src/` on the import path and calls `cli.main`.
+
+**3. The shipped folder is renamed `shipped/`.** Inside the wheel, `soc_factory/data/` becomes
+`soc_factory/shipped/`: it holds what the command copies or runs, not data the command keeps. The `PACKAGED`
+test, `hatch_build.py` and the test of the shipped scripts' mappings
+(`test_every_shipped_script_is_in_the_package`) change with it. Nothing outside the wheel uses the
+name.
+
+**4. In steps, each a pull request that changes no behaviour:**
+
+1. Two tests first: the wheel holds the expected files (the test reads `pyproject.toml` as text, since
+   `tomllib` needs Python 3.11), and nothing in `scripts/` imports `soc_factory` except the
+   entry for the clone.
+2. The skeleton: `src/soc_factory/` with `paths.py` and `cli.py`, the entry script, the command name, the
+   editable install. The code still sits in one module.
+3. The moves, module by module in the order of the layout above, `diagnostics/` last; each test's replacement
+   moves to the module that owns the name.
+4. The rename to `shipped/`.
+
+The tests change only where a name moved; what they assert stays the same, except the wheel's mappings.
+
+**5. A skill is installed as its whole folder, later.** Today only `SKILL.md` is installed, and only
+`SKILL.md` is retired when a skill is dropped. Installing the folder (every file except `TRIAL.md`, the trial
+record kept in the factory) also needs a rule to retire the other files, and a test case to drive it. Scripts
+in a skill follow the rules of the checks: standard library, run as `python3 -I`, tested in `tests/`. The
+installed folders sit under `.claude/`, `.agents/` or `.github/`, which every repository holds to C3, the
+highest change class ([agent contract](../agent-contract.md)).
+
+## Consequences
+
+- One module per concern; `doctor` and `sync` stop depending on the inside of the installer.
+- A long series of moves, reviewed by comparing each function before and after.
+- Updated with the steps: `pyproject.toml`, `hatch_build.py`, the header of the installed workflow (it names
+  `scripts/factory.py`), `AGENTS.md`, `README.md`, `assets/templates/README.md`. A pull request touching
+  `AGENTS.md` or `/.github/` needs `Change-Class: C3` on every commit.
+
+## Still open (maintainers)
+
+1. **`src/soc_factory/` or `soc_factory/` at the root.** Proposed: `src/`. The tests then import the package
+   as installed, never the clone by accident; it costs one more line of path setup in the entry script.
+2. **Keep `python3 scripts/factory.py`, or move the clone to `python3 -m soc_factory`.** Proposed: keep it.
+   ADR 0002 promises it; hooks installed from a clone run that path, so moving means reinstalling them; and
+   under `-m` the hook would record `__main__.py` as the command.
+3. **`shipped/` or keep `data/`.** Proposed: `shipped/`. A naming choice, cheap: one step of the series.
+4. **When to install whole skill folders** (a change of behaviour). Proposed: when the first skill needs a
+   script, so the retire rule comes with a real case. Earlier means shipping it with nothing that uses it.
+5. **How the tests reach a moved name.** Proposed: they replace it in the module that owns it. The other way,
+   `cli` re-exporting the old names, keeps the tests unchanged, but a replacement there would not reach the
+   code that uses the name.
