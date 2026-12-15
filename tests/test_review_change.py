@@ -12,15 +12,17 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
-import factory  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from test_claude_harness import HarnessCase  # noqa: E402
+
+from soc_factory import factory, paths  # noqa: E402
 
 INSTALLED = ".claude/agents/review-change.md"
 READ_ONLY = {"Read", "Grep", "Glob"}
 
 
 def source_agents():
-    return sorted(p for p in (factory.ROOT / "assets/agents").glob("*.md") if p.name != "README.md")
+    return sorted(p for p in (paths.ROOT / "assets/agents").glob("*.md") if p.name != "README.md")
 
 
 def header(path):
@@ -34,7 +36,7 @@ def header(path):
 class InstalledSubAgentTests(HarnessCase):
     def test_1_claude_code_gets_the_sub_agent_as_written(self):
         target = self.repo("claude-code")
-        source = factory.ROOT / "assets/agents/review-change.md"
+        source = paths.ROOT / "assets/agents/review-change.md"
         self.assertEqual((target / INSTALLED).read_bytes(), source.read_bytes())
 
     def test_2_other_agents_get_no_sub_agent(self):
@@ -74,9 +76,9 @@ class SubAgentSourceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
             for folder in ("assets", "guardrails", "harnesses"):
-                shutil.copytree(factory.ROOT / folder, root / folder)
+                shutil.copytree(paths.ROOT / folder, root / folder)
             (root / "assets/agents/demo.md").write_text("---\nname: demo\ndescription: d\ntools: Read\n---\n")
-            with mock.patch.object(factory, "ROOT", root):
+            with mock.patch.object(paths, "ROOT", root):
                 files = factory.render({"tool": "claude-code", "no_ci": True})
         self.assertIn(".claude/agents/demo.md", files)
         self.assertNotIn(".claude/agents/README.md", files)

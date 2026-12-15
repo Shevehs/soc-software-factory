@@ -15,7 +15,7 @@ license-files = ["LICENSE"]
 dependencies = []
 
 [project.scripts]
-soc-factory = "soc_factory.factory:main"
+soc-factory = "soc_factory.cli:main"
 
 [tool.hatch.version]
 path = "VERSION"
@@ -27,7 +27,7 @@ pattern = "(?P<version>\\S+)"
 bypass-selection = true            # everything in the wheel is listed below
 
 [tool.hatch.build.targets.wheel.force-include]
-"scripts/factory.py" = "soc_factory/factory.py"
+"src/soc_factory" = "soc_factory"
 "scripts/check_protected_tests.py" = "soc_factory/data/scripts/check_protected_tests.py"
 "scripts/check_trailers.py" = "soc_factory/data/scripts/check_trailers.py"
 "scripts/check_unicode.py" = "soc_factory/data/scripts/check_unicode.py"

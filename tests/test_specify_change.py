@@ -10,10 +10,12 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
-import factory  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from test_claude_harness import HarnessCase, run_factory  # noqa: E402
 
-SOURCE = factory.ROOT / "assets/skills/specify-change/SKILL.md"
+from soc_factory import factory, paths  # noqa: E402
+
+SOURCE = paths.ROOT / "assets/skills/specify-change/SKILL.md"
 
 
 class FormatTests(unittest.TestCase):
@@ -70,7 +72,7 @@ class InstallTests(HarnessCase):
 
 class LifecycleTests(unittest.TestCase):
     def test_11_step_2_is_asked_not_enforced(self):
-        text = (factory.ROOT / "docs/lifecycle.md").read_text(encoding="utf-8")
+        text = (paths.ROOT / "docs/lifecycle.md").read_text(encoding="utf-8")
         row = re.search(r"(?m)^\| 2\. Specify .*$", text).group(0)
         cells = [cell.strip() for cell in row.split("|")]
         self.assertIn("specify-change", cells[3])

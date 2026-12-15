@@ -9,10 +9,12 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
-import factory  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from test_claude_harness import HarnessCase, run_factory  # noqa: E402
 
-SOURCE = factory.ROOT / "assets/skills/plan-change/SKILL.md"
+from soc_factory import factory, paths  # noqa: E402
+
+SOURCE = paths.ROOT / "assets/skills/plan-change/SKILL.md"
 
 
 class FormatTests(unittest.TestCase):

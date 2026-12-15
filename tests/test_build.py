@@ -89,7 +89,7 @@ def wheel_mapping():
 
 # What the wheel holds (ADR 0013): the split may move these, never drop or add one unnoticed.
 WHEEL = {
-    "scripts/factory.py": "soc_factory/factory.py",
+    "src/soc_factory": "soc_factory",
     "scripts/check_protected_tests.py": "soc_factory/data/scripts/check_protected_tests.py",
     "scripts/check_trailers.py": "soc_factory/data/scripts/check_trailers.py",
     "scripts/check_unicode.py": "soc_factory/data/scripts/check_unicode.py",
@@ -119,8 +119,31 @@ class WheelLayoutTests(unittest.TestCase):
             if path.suffix in (".py", ".json") and path.name != "factory.py":
                 self.assertIn("scripts/" + path.name, WHEEL)
         pyproject = (ROOT / "pyproject.toml").read_text()
-        self.assertIn('soc-factory = "soc_factory.factory:main"', pyproject)  # the command
+        self.assertIn('soc-factory = "soc_factory.cli:main"', pyproject)  # the command
         self.assertIn('"soc_factory/data/COMMIT"', (ROOT / "hatch_build.py").read_text())  # added by the hook
+
+    def test_a_clone_finds_the_shipped_files_at_its_root(self):
+        """Run from a clone, the package reads the shipped files where the clone has them."""
+        proc = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "import sys; sys.path.insert(0, sys.argv[1]); "
+                "from soc_factory import paths; print(paths.PACKAGED, paths.ROOT)",
+                str(ROOT / "src"),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertEqual(proc.stdout.split(" ", 1), ["False", "%s\n" % ROOT])
+
+    def test_the_package_reads_its_paths_through_the_module(self):
+        """`paths.ROOT`, never a copy: a test that changes the module must be seen by the code (ADR 0013)."""
+        for path in sorted((ROOT / "src/soc_factory").rglob("*.py")):
+            for node in ast.walk(ast.parse(path.read_text(), str(path))):
+                if isinstance(node, ast.ImportFrom) and node.module == "soc_factory.paths":
+                    self.fail("%s:%d copies names out of soc_factory.paths" % (path.name, node.lineno))
 
     def test_the_scripts_do_not_import_the_package(self):
         """The scripts are copied into repositories and run as `python3 -I`: the package is not there."""

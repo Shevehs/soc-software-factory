@@ -9,10 +9,12 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
-import factory  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from test_claude_harness import HarnessCase  # noqa: E402
 
-SOURCE = factory.ROOT / "assets/skills/fix-finding/SKILL.md"
+from soc_factory import factory, paths  # noqa: E402
+
+SOURCE = paths.ROOT / "assets/skills/fix-finding/SKILL.md"
 
 
 class SkillCase(unittest.TestCase):
@@ -106,7 +108,7 @@ class InstallTests(HarnessCase):
 
 class LifecycleTests(unittest.TestCase):
     def test_step_4_names_it(self):
-        text = (factory.ROOT / "docs/lifecycle.md").read_text(encoding="utf-8")
+        text = (paths.ROOT / "docs/lifecycle.md").read_text(encoding="utf-8")
         self.assertIn("fix-finding", re.search(r"(?m)^\| 4\. Implement .*$", text).group(0))
 
 

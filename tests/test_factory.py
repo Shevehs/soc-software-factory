@@ -17,7 +17,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
 import check_protected_tests as pt  # noqa: E402
 import check_trailers as tr  # noqa: E402
 import doctor  # noqa: E402
-import factory  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+from soc_factory import factory, paths  # noqa: E402
 
 SHA1 = "a" * 40
 SHA2 = "b" * 40
@@ -148,7 +150,7 @@ class FactoryTests(unittest.TestCase):
         os.chdir(self.target)
         self.assertEqual(quiet_main(["install", "--harness", "codex"]), 1)
         self.assertFalse((self.target / ".factory").exists())
-        os.chdir(factory.ROOT)
+        os.chdir(paths.ROOT)
         self.assertEqual(quiet_main(["install", "--harness", "codex", "--dry-run"]), 1)
 
     def test_init_prints_commands_with_the_defaulted_target(self):
@@ -220,8 +222,8 @@ class FactoryTests(unittest.TestCase):
 
     def test_packaged_source_is_the_recorded_commit_then_the_install_record(self):
         with (
-            mock.patch.object(factory, "PACKAGED", True),
-            mock.patch.object(factory, "ROOT", self.target),
+            mock.patch.object(paths, "PACKAGED", True),
+            mock.patch.object(paths, "ROOT", self.target),
             mock.patch.object(
                 factory, "install_record", return_value=("https://github.com/acme/f", "d" * 40)
             ),
@@ -236,7 +238,7 @@ class FactoryTests(unittest.TestCase):
     def upgrade(self, record, *extra, returncode=0):
         done = subprocess.CompletedProcess([], returncode)
         with (
-            mock.patch.object(factory, "PACKAGED", True),
+            mock.patch.object(paths, "PACKAGED", True),
             mock.patch.object(factory, "install_record", return_value=record),
             mock.patch.object(factory, "git", return_value="f" * 40 + "\tHEAD"),
             mock.patch.object(factory, "version_line", return_value="v"),
@@ -595,7 +597,7 @@ class SharedPolicyTests(unittest.TestCase):
                 rc, lines = run("update", "--target", tmp)
                 self.assertEqual(rc, 0, lines)
                 self.assertTrue(policy.is_file(), level)
-                shipped = (factory.ROOT / "scripts/check_trailers.py").read_text()
+                shipped = (paths.ROOT / "scripts/check_trailers.py").read_text()
                 self.assertEqual(check.read_text(), shipped, level)  # replaced, as it was not edited
                 self.assertFalse(list(target.rglob("*.factory-new")), level)
                 self.assertEqual(run("verify", "--target", tmp)[0], 0, level)
@@ -626,8 +628,8 @@ class SharedPolicyTests(unittest.TestCase):
             self.assertEqual(run("doctor", "--target", tmp, "--offline")[0], 0)
 
     def test_check_fails_closed_without_a_usable_policy(self):
-        script = factory.ROOT / "scripts/check_trailers.py"
-        good = json.loads((factory.ROOT / "scripts/policy.json").read_text())
+        script = paths.ROOT / "scripts/check_trailers.py"
+        good = json.loads((paths.ROOT / "scripts/policy.json").read_text())
         cases = {
             "missing": None,
             "broken": "{",
@@ -650,7 +652,7 @@ class SharedPolicyTests(unittest.TestCase):
                 self.assertIn("policy", proc.stderr, name)
 
     def test_policy_validation(self):
-        good = json.loads((factory.ROOT / "scripts/policy.json").read_text())
+        good = json.loads((paths.ROOT / "scripts/policy.json").read_text())
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp, "policy.json")
 
@@ -676,8 +678,8 @@ class SharedPolicyTests(unittest.TestCase):
                 self.assertIn("policy", str(caught.exception), name)
 
     def test_agent_contract_states_the_shared_rules(self):
-        policy = json.loads((factory.ROOT / "scripts/policy.json").read_text())
-        contract = (factory.ROOT / "docs/agent-contract.md").read_text()
+        policy = json.loads((paths.ROOT / "scripts/policy.json").read_text())
+        contract = (paths.ROOT / "docs/agent-contract.md").read_text()
         for klass in policy["classes"]:
             self.assertRegex(contract, r"\n\| %s \(" % klass)  # one row of the class table each
         every = set(policy["classes"])
@@ -821,7 +823,7 @@ class FakeGitHub:
 
 class GithubSetupTests(unittest.TestCase):
     def setUp(self):
-        self.wanted = json.loads((factory.ROOT / factory.RULESET_PATH).read_text())
+        self.wanted = json.loads((paths.ROOT / factory.RULESET_PATH).read_text())
         self.orig = factory.gh_api
         self.addCleanup(setattr, factory, "gh_api", self.orig)
 
@@ -953,7 +955,7 @@ class DoctorTests(unittest.TestCase):
         rc, lines = self.doctor("--repo", "acme/code")
         self.assertEqual(rc, 1)
         self.assertTrue(any("no ruleset" in line for line in lines))
-        factory.gh_api = FakeGitHub(json.loads((factory.ROOT / factory.RULESET_PATH).read_text()))
+        factory.gh_api = FakeGitHub(json.loads((paths.ROOT / factory.RULESET_PATH).read_text()))
         rc, lines = self.doctor("--repo", "acme/code")
         self.assertEqual(rc, 0, lines)
         self.assertTrue(any("matches" in line for line in lines))
@@ -972,7 +974,7 @@ class DoctorTests(unittest.TestCase):
 
     def test_second_reviewer_reported_from_the_rulesets(self):
         self.install("--codeowner", "@alice")
-        shipped = json.loads((factory.ROOT / factory.RULESET_PATH).read_text())
+        shipped = json.loads((paths.ROOT / factory.RULESET_PATH).read_text())
         factory.gh_api = FakeGitHub(shipped)
         rc, lines = self.doctor("--repo", "acme/code")
         self.assertEqual(rc, 0, lines)
@@ -986,7 +988,7 @@ class DoctorTests(unittest.TestCase):
 
     def test_unreadable_ruleset_for_the_second_reviewer_is_a_warning(self):
         self.install("--codeowner", "@alice")
-        fake = FakeGitHub(json.loads((factory.ROOT / factory.RULESET_PATH).read_text()))
+        fake = FakeGitHub(json.loads((paths.ROOT / factory.RULESET_PATH).read_text()))
         calls = []
 
         def flaky(args, body=None):
@@ -1035,7 +1037,7 @@ class DoctorTests(unittest.TestCase):
 
     def test_failing_rules_call_after_the_default_branch_is_a_warning(self):
         self.install("--codeowner", "@alice")
-        fake = FakeGitHub(json.loads((factory.ROOT / factory.RULESET_PATH).read_text()))
+        fake = FakeGitHub(json.loads((paths.ROOT / factory.RULESET_PATH).read_text()))
 
         def flaky(args, body=None):
             if "/rules/branches/" in args[0]:
@@ -1049,7 +1051,7 @@ class DoctorTests(unittest.TestCase):
         self.assertTrue(any("matches" in line for line in lines))
 
     def test_branch_rules_asks_github_for_the_default_branch(self):
-        fake = FakeGitHub(json.loads((factory.ROOT / factory.RULESET_PATH).read_text()))
+        fake = FakeGitHub(json.loads((paths.ROOT / factory.RULESET_PATH).read_text()))
         fake.default_branch = "release/2.x"
         factory.gh_api = fake
         rules = doctor.branch_rules(factory, "acme/code")
@@ -1079,7 +1081,7 @@ class DoctorTests(unittest.TestCase):
     def test_repository_from_origin_without_repo(self):
         self.install("--codeowner", "@alice")
         self.git_origin("git@github.com:acme/code.git")
-        factory.gh_api = FakeGitHub(json.loads((factory.ROOT / factory.RULESET_PATH).read_text()))
+        factory.gh_api = FakeGitHub(json.loads((paths.ROOT / factory.RULESET_PATH).read_text()))
         rc, lines = self.doctor()
         self.assertEqual(rc, 0, lines)
         self.assertIn("repository: acme/code (from origin; --offline to skip GitHub)", lines)
@@ -1122,7 +1124,7 @@ class DoctorTests(unittest.TestCase):
     def test_origin_lookup_is_pinned_to_github_com(self):
         self.install("--codeowner", "@alice")
         self.git_origin("https://tok3n@github.com/acme/code.git")
-        fake = FakeGitHub(json.loads((factory.ROOT / factory.RULESET_PATH).read_text()))
+        fake = FakeGitHub(json.loads((paths.ROOT / factory.RULESET_PATH).read_text()))
         hosts = []
 
         def spy(args, body=None):
@@ -1324,7 +1326,7 @@ class InitTests(unittest.TestCase):
             [
                 sys.executable,
                 "-I",
-                str(factory.ROOT / "scripts/check_trailers.py"),
+                str(paths.ROOT / "scripts/check_trailers.py"),
                 "--range",
                 "main..HEAD",
                 "--require",
@@ -1734,7 +1736,7 @@ class VendorLintTests(unittest.TestCase):
 
 class SecretScanScopeTests(unittest.TestCase):
     def log_opts(self):
-        text = (factory.ROOT / ".github/actions/secrets/action.yml").read_text()
+        text = (paths.ROOT / ".github/actions/secrets/action.yml").read_text()
         command = next(line for line in text.splitlines() if "ghcr.io/gitleaks/" in line)
         self.assertIn("--redact", command)  # values never reach the CI log
         self.assertIn("--verbose", command)  # but the file and commit do
@@ -1767,7 +1769,7 @@ class SecretScanScopeTests(unittest.TestCase):
 
 class RulesetConditionTests(unittest.TestCase):
     def test_an_excluded_branch_is_drift(self):
-        wanted = json.loads((factory.ROOT / factory.RULESET_PATH).read_text())
+        wanted = json.loads((paths.ROOT / factory.RULESET_PATH).read_text())
         actual = json.loads(json.dumps(wanted))
         self.assertEqual(factory.ruleset_drift(wanted, actual), [])
         actual["conditions"]["ref_name"]["exclude"] = ["refs/heads/main"]
@@ -1784,7 +1786,7 @@ class HardeningTests(unittest.TestCase):
         return [(ref, rest) for ref, rest in self.USES.findall(text) if not ref.startswith(("./", "OWNER/"))]
 
     def sources(self):
-        root = factory.ROOT
+        root = paths.ROOT
         return [
             *sorted((root / ".github").rglob("*.yml")),
             root / "guardrails/github/templates/guardrails.yml",
@@ -1829,7 +1831,7 @@ class HardeningTests(unittest.TestCase):
                 self.assertIn(claim, workflow)
 
     def secrets_action(self):
-        return (factory.ROOT / ".github/actions/secrets/action.yml").read_text()
+        return (paths.ROOT / ".github/actions/secrets/action.yml").read_text()
 
     def test_3_the_scanner_image_is_pinned_by_digest(self):
         self.assertRegex(self.secrets_action(), r"default: v\d+\.\d+\.\d+@sha256:[0-9a-f]{64}\n")
@@ -1840,13 +1842,13 @@ class HardeningTests(unittest.TestCase):
         self.assertIn('-v "$PWD:/repo:ro"', text)
 
     def test_6_the_required_check_must_come_from_github_actions(self):
-        wanted = json.loads((factory.ROOT / factory.RULESET_PATH).read_text())
+        wanted = json.loads((paths.ROOT / factory.RULESET_PATH).read_text())
         rule = next(r for r in wanted["rules"] if r["type"] == "required_status_checks")
         checks = rule["parameters"]["required_status_checks"]
         self.assertEqual(checks, [{"context": "guardrails", "integration_id": 15368}])
 
     def test_7_a_ruleset_accepting_any_source_is_reported_and_fixed(self):
-        wanted = json.loads((factory.ROOT / factory.RULESET_PATH).read_text())
+        wanted = json.loads((paths.ROOT / factory.RULESET_PATH).read_text())
         for source in (None, 1):
             stored = json.loads(json.dumps(wanted))
             check = stored["rules"][3]["parameters"]["required_status_checks"][0]
@@ -1885,7 +1887,7 @@ class HardeningTests(unittest.TestCase):
 class SkillTests(unittest.TestCase):
     def test_skills_have_a_name_matching_their_folder(self):
         for folder in ("soc-factory",):
-            text = (factory.ROOT / "assets/skills" / folder / "SKILL.md").read_text()
+            text = (paths.ROOT / "assets/skills" / folder / "SKILL.md").read_text()
             head = text.split("---")[1]
             self.assertIn("name: %s\n" % folder, head)
             self.assertIn("description: ", head)

@@ -7,7 +7,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
-import factory  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+from soc_factory import factory  # noqa: E402
 
 NAME = "review-change"
 CONDITION = "If your coding agent has a `%s` sub-agent" % NAME

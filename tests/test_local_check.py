@@ -15,8 +15,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
-import factory  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 import local_check  # noqa: E402
+
+from soc_factory import factory  # noqa: E402
 
 BIDI = "\u202e"
 SECRET = "FAKESECRET"  # noqa: S105 - not a secret: what the stand-in scanner looks for

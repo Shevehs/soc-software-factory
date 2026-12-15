@@ -47,8 +47,8 @@ def git(cwd, *args, ok=(0,)):
 
 def command_origin(factory):
     """(where the factory's history is, commit of this command, whether `upgrade` can replace it)."""
-    if not factory.PACKAGED:
-        return str(factory.ROOT), factory.source_ref(), False
+    if not factory.paths.PACKAGED:
+        return str(factory.paths.ROOT), factory.source_ref(), False
     url, commit = factory.install_record()
     return url, commit or factory.source_ref(), bool(commit)
 
