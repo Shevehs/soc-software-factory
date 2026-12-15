@@ -1,6 +1,7 @@
 # harnesses/claude-code
 
-`soc-factory init --harness claude-code` installs two settings files. With `--codeowner` or `--with-codeowners`, the security owners own them (`/.claude/`).
+`soc-factory init --harness claude-code` installs a settings file and a command guard (below), with `CLAUDE.md`, the
+[skills](../../assets/skills/README.md) in `.claude/skills/` and the `review-change` sub-agent in `.claude/agents/`. With `--codeowner` or `--with-codeowners`, the security owners own them (`/.claude/`).
 A repository that already has a `settings.json` keeps it: merge the `permissions`, `sandbox` and `hooks` entries from
 `settings.json.factory-new`. Without them there is no denied secret file, no sandbox and no guard; `doctor` fails until
 the sandbox is on, each of the factory's deny rules is there as written (a broader rule of yours does not count)

@@ -16,7 +16,7 @@ specification and planning.
 | None | the factory has nothing for it yet |
 
 "Enforced" assumes the standard level with CI and the GitHub ruleset applied. `--level starter` leaves out the protected
-tests check and `CODEOWNERS`, `--no-ci` runs nothing, and GitHub does not enforce rulesets on a private repository of a
+tests check, and does not need `CODEOWNERS`, `--no-ci` runs nothing, and GitHub does not enforce rulesets on a private repository of a
 free account: the checks then only report.
 
 ## Where each step stands

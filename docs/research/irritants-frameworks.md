@@ -1,6 +1,6 @@
 # Irritants des frameworks de développement assisté par l'IA
 
-> Version neutre préparée pour le dépôt, décembre 2026. Source : version de travail datée du 3 novembre 2026 ; les liens externes et les dates de consultation sont ceux de la source.
+> Version neutre préparée pour le dépôt, décembre 2026. Source : version de travail datée du 3 novembre 2026, non publiée ; les liens externes et les dates de consultation sont ceux de la source.
 
 Ce document compare sept frameworks de développement assisté par l'IA : AWS AI-DLC (aidlc-workflows 2.11.2), GitHub Spec Kit (1.3.0), OpenSpec (1.16.0), BMAD Method (v6.12.4, v7 alpha), Kiro, Google Conductor et Tessl. Il en tire les irritants qui reviennent, les réponses de conception d'un moteur léger maison et la façon de mesurer chaque réponse. Il sert de cahier des charges au moteur et à son banc d'essai.
 

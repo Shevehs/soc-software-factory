@@ -10,7 +10,7 @@ Figures are the publishers' own, not verified. "We take" and the directions are 
 
 | # | Direction | Why | Seen in | Today |
 | --- | --- | --- | --- | --- |
-| 1 | Run the project's tests in the installed CI | a change that breaks every test can pass our check | article on proof of work; Anthropic (tests before the pull request) | not started |
+| 1 | Run the project's tests in the installed CI | a change that breaks every test can pass our check | article on proof of work; Anthropic (tests before the pull request) | done: the `tests` job |
 | 2 | Build a test set from real past bugs and replay it on our skills and reviewer | a way to check that a change to them helps | Anthropic, Uber; cookbooks (injected defects) | small trials only: `bench/` holds `review-change` cases |
 | 3 | Grow review rules from real findings, and cite the rule in each blocker | the reviewer learns the team's failures | Anthropic, Netflix, Careem, Uber | not started |
 | 4 | Measure how often agent-assisted changes are reverted or fixed afterwards | few sources show quality held, none with counts and causes; our commit trailers make it measurable | Uber (paired metrics), gap at Careem | not started |

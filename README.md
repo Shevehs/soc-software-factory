@@ -9,8 +9,8 @@ The factory is made for security teams, not for software development in general:
 the shared definitions an agent needs to do this work (data sources, fields, vocabulary, detection conventions),
 reviewed like code and installed with the guardrails. **Planned: not designed or built yet.**
 
-**Status: early (v0.1.0-dev).** The CI guardrails, the `soc-factory` installer, a Python profile, two skills, one review sub-agent and its trial cases exist.
-The skill library, further sub-agents, settings for Codex and the guardrail test bench are planned.
+**Status: early (v0.1.0-dev).** The CI guardrails, the `soc-factory` installer, a Python profile, six skills, one review sub-agent and its trial cases exist.
+Further skills and sub-agents, settings for Codex and the guardrail test bench are planned.
 
 ## Contents
 
@@ -58,8 +58,8 @@ uv tool install git+https://github.com/Shevehs/soc-software-factory
 ```
 
 This installs the current head of `main`, and the command records which commit that was. To choose the commit, for
-example so that a team runs the same one, add `@<full commit SHA>`. While the repository is private, `git` must be able to read it
-(`gh auth setup-git` if you use `gh`).
+example so that a team runs the same one, add `@<full commit SHA>`. From a private copy of this repository, `git` must be able to
+read it (`gh auth setup-git` if you use `gh`).
 
 `soc-factory upgrade` moves to the current head of `main`; `--dry-run` only shows the two commits, and
 `--to <commit>` chooses one. `soc-factory --version` prints the version and the commit.
@@ -108,12 +108,7 @@ It adds these files:
 | `.github/CODEOWNERS` | who must approve which files (with `--codeowner` or `--with-codeowners`) |
 | `.github/pull_request_template.md` | the description and checklist of a pull request |
 | `AGENTS.md` | the rules for coding agents; complete its `TODO` sections |
-| the `soc-factory` skill | lets your agent finish the setup, check and update the guardrails (`.claude/`, `.agents/` or `.github/skills/`; not for [Genie Code](harnesses/genie-code/README.md)) |
-| the `specify-change` skill | when a need is vague, your agent asks what is missing, writes requirements with WHEN / THEN scenarios and waits for your yes, before planning; an instruction, not a lock (same folders) |
-| the `check-dependency` skill | before a package is added or upgraded, your agent says whether it is needed, checks its name, licence and version without installing it, and waits for your yes; an instruction, not a lock (same folders) |
-| the `plan-change` skill | your agent says the change class, gives a plan (and test cases for C3 (sensitive)) and, for C2 (standard) and C3, waits for your yes; an instruction, not a lock (same folders) |
-| the `fix-finding` skill | for a scanner or advisory finding, your agent says whether it is real, waits for your yes, fixes the cause and shows the check; it does not silence a finding; an instruction, not a lock (same folders) |
-| the `crypto-inventory` skill | your agent lists the cryptography in use, what a quantum computer would break and what is weak today, and writes it in the repository after your yes; an instruction, not a lock (same folders) |
+| the skills `soc-factory`, `specify-change`, `check-dependency`, `plan-change`, `fix-finding`, `crypto-inventory` | what your agent does on request: [what each is for](assets/skills/README.md); instructions, not locks (`.claude/`, `.agents/` or `.github/skills/`; not for [Genie Code](harnesses/genie-code/README.md)) |
 | `.claude/agents/review-change.md` | for Claude Code: a read-only review of a change before its pull request; advice, not an approval |
 | `CLAUDE.md` or `.github/copilot-instructions.md` | for Claude Code or Copilot: points to `AGENTS.md` |
 | `.github/agents/review-change.agent.md`, `.github/hooks/` | for Copilot: the same reviewer, and a command guard run before each tool call |
