@@ -47,6 +47,8 @@ def branch_rules(f, repo):
     while True:
         path = "repos/%s/rules/branches/%s?per_page=100&page=%d" % (repo, quote(branch, safe=""), page)
         batch = f.gh_api([path]) or []
+        if not isinstance(batch, list):
+            raise f.FactoryError("unexpected answer from GitHub for the rules of %s" % branch)
         found += batch
         if len(batch) < 100:
             return found

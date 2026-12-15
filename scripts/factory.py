@@ -1170,6 +1170,8 @@ def list_rulesets(repo):
     found, page = [], 1
     while True:
         batch = gh_api(["repos/%s/rulesets?per_page=100&page=%d" % (repo, page)]) or []
+        if not isinstance(batch, list):
+            raise FactoryError("unexpected answer from GitHub for the rulesets of %s" % repo)
         found += batch
         if len(batch) < 100:
             return found

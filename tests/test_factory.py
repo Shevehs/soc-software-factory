@@ -890,6 +890,32 @@ class DoctorTests(unittest.TestCase):
         # two rulesets add up, as on GitHub: one approval from one, the team from the other
         self.assertTrue(rule([pull(required_approving_review_count=1), pull(required_reviewers=[team])]))
 
+    def test_branch_rules_are_read_page_by_page(self):
+        pages = [{"default_branch": "main"}, [{"type": "deletion"}] * 100, [{"type": "pull_request"}]]
+        with mock.patch.object(factory, "gh_api", side_effect=pages) as api:
+            self.assertEqual(len(doctor.branch_rules(factory, "acme/code")), 101)
+        self.assertIn("page=2", api.call_args[0][0][0])
+        with mock.patch.object(
+            factory, "gh_api", side_effect=[{"default_branch": "main"}, {"message": "odd"}]
+        ):
+            with self.assertRaises(factory.FactoryError):  # not a list: a clean error, not a crash
+                doctor.branch_rules(factory, "acme/code")
+
+    def test_failing_rules_call_after_the_default_branch_is_a_warning(self):
+        self.install("--codeowner", "@alice")
+        fake = FakeGitHub(json.loads((factory.ROOT / factory.RULESET_PATH).read_text()))
+
+        def flaky(args, body=None):
+            if "/rules/branches/" in args[0]:
+                raise factory.FactoryError("HTTP 404")
+            return fake(args, body)
+
+        factory.gh_api = flaky
+        rc, lines = self.doctor("--repo", "acme/code")
+        self.assertEqual(rc, 0, lines)
+        self.assertTrue(any(line.startswith("WARN") and "could not read the rules" in line for line in lines))
+        self.assertTrue(any("matches" in line for line in lines))
+
     def test_branch_rules_asks_github_for_the_default_branch(self):
         fake = FakeGitHub(json.loads((factory.ROOT / factory.RULESET_PATH).read_text()))
         fake.default_branch = "release/2.x"
@@ -1499,6 +1525,9 @@ class DriftTests(unittest.TestCase):
         with mock.patch.object(factory, "gh_api", side_effect=pages) as api:
             self.assertEqual(len(factory.list_rulesets("acme/code")), 101)
         self.assertIn("page=2", api.call_args[0][0][0])
+        with mock.patch.object(factory, "gh_api", return_value={"message": "odd"}):
+            with self.assertRaises(factory.FactoryError):
+                factory.list_rulesets("acme/code")
 
 
 class VendorLintTests(unittest.TestCase):
