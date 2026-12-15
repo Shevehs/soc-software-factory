@@ -244,6 +244,20 @@ def run(f, args, log=print):
                     "uncomment it where GitHub Advanced Security is available; another scanner does not "
                     "silence this warning (guardrails/github/README.md)",
                 )
+    policy_file = target / f.REPO_POLICY
+    if f.REPO_POLICY in lock["files"] and policy_file.is_file():
+        try:
+            import check_trailers  # beside this module; it also reads the factory's shared policy
+
+            check_trailers.parse_repo_policy(policy_file.read_text(encoding="utf-8", errors="replace"))
+        except SystemExit as exc:  # the shared policy of the installed command is unusable
+            report("FAIL", "the installed soc-factory cannot read its own policy (%s)" % exc, "reinstall it")
+        except (ValueError, AttributeError) as exc:
+            report(
+                "FAIL",
+                "%s is not valid: %s" % (f.REPO_POLICY, exc),
+                "the trailer check fails on every pull request until it is fixed",
+            )
     todo = (
         (target / "AGENTS.md").read_text(encoding="utf-8", errors="replace")
         if (target / "AGENTS.md").is_file()
@@ -287,6 +301,8 @@ def run(f, args, log=print):
                 f.LOCK_PATH,
                 owners_file.relative_to(target).as_posix(),
             ]
+            if f.REPO_POLICY in shipped:
+                paths.append(f.REPO_POLICY)
             if params.get("vendor"):
                 paths += [n for n in shipped if f.is_check_file(n) and n != f.WORKFLOW_PATH]
             missing = [p.lstrip("/") for p in paths if not owners_for(p.lstrip("/"), rules)]

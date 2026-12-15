@@ -1,6 +1,7 @@
 # 0012. The policy source: format, where each part lives, who can change it
 
-Status: proposed (2026-12-14). Built so far: the shared file, `scripts/policy.json`, read by the trailer check.
+Status: proposed (2026-12-14). Built so far: the shared file, `scripts/policy.json`, and the
+repository's `.factory/policy.json`, both read by the trailer check.
 It settles what [ADR 0011](0011-target-architecture.md) leaves open on the policy, before the checks that read it are
 written.
 

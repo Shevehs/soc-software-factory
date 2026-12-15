@@ -36,6 +36,7 @@ HERE = Path(__file__).resolve().parent
 PACKAGED = (HERE / "data" / "VERSION").is_file()  # installed as `soc-factory`, not run from a clone
 ROOT = HERE / "data" if PACKAGED else HERE.parent
 LOCK_PATH = ".factory/lock.json"
+REPO_POLICY = ".factory/policy.json"  # the paths that raise the class, the team's to edit (ADR 0012)
 WORKFLOW_PATH = ".github/workflows/guardrails.yml"
 CLAUDE_SETTINGS = ".claude/settings.json"
 CLAUDE_GUARD = ".claude/hooks/guard.py"
@@ -477,6 +478,7 @@ def render(params):
             workflow,
         )
         files[WORKFLOW_PATH] = finish_workflow(workflow, params)
+        files[REPO_POLICY] = read_source("assets/templates/factory-policy.json")
         if params.get("tests"):
             files[WORKFLOW_PATH] = add_tests_job(files[WORKFLOW_PATH], params)
         if params.get("vendor"):

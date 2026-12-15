@@ -92,9 +92,13 @@ class FactoryTests(unittest.TestCase):
                 ".claude/agents/review-change.md",
                 ".github/pull_request_template.md",
                 ".github/workflows/guardrails.yml",
+                ".factory/policy.json",
             },
         )
         self.assertNotIn("{{", workflow)
+        policy = json.loads((self.target / ".factory/policy.json").read_text())
+        self.assertEqual(policy["policy_version"], 1)
+        self.assertIn("/.github/", policy["minimum_class"][0]["paths"])
 
     def test_adapters_differ_per_tool(self):
         self.install(tool="copilot")
@@ -1167,6 +1171,21 @@ class DoctorTests(unittest.TestCase):
         factory.gh_api = no_call
         rc, lines = self.doctor()
         self.assertEqual(rc, 0, lines)
+
+    def test_repository_policy_is_checked(self):
+        self.install("--codeowner", "@alice")
+        rc, lines = self.doctor("--offline")
+        self.assertEqual(rc, 0, lines)
+        policy = self.target / ".factory/policy.json"
+        policy.write_text('{"policy_version": 7, "minimum_class": []}')
+        rc, lines = self.doctor("--offline")
+        self.assertEqual(rc, 1)
+        self.assertTrue(any(line.startswith("FAIL") and "policy.json is not valid" in line for line in lines))
+        (self.target / ".github/CODEOWNERS").write_text("/tests/ @alice\n/.github/ @alice\n")
+        _, lines = self.doctor("--offline")
+        self.assertTrue(
+            any("no specific CODEOWNERS owner" in line and ".factory/policy.json" in line for line in lines)
+        )
 
     def test_starter_level_does_not_need_codeowners(self):
         self.install("--level", "starter")
