@@ -72,6 +72,10 @@ of it changes. `verify` still lists it as modified and `doctor` warns, because i
 - The lock file is missing or the installed files cannot be rebuilt from it, the repository was installed by a newer factory version, or the lock file says no CI while guardrail files are present.
 - With `--repo`: the ruleset is missing, differs or cannot be read.
 
+It also warns, without failing, when the `deps` or `sast` step is off in the workflow (standard level with CI;
+the starter level has neither), and, with `--repo`, when no
+ruleset on the default branch asks for a second reviewer (two approvals, or a required reviewer team).
+
 It trusts the options recorded in the lock file (level, profile, pinned repository and commit, no CI, code owner):
 a pull request that changes them changes what is compared, so keep an owner on `/.factory/`. `doctor` runs on a workstation: it is not a CI check.
 

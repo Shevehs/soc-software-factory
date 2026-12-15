@@ -15,6 +15,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
 
 import check_protected_tests as pt  # noqa: E402
+import doctor  # noqa: E402
 import factory  # noqa: E402
 
 SHA1 = "a" * 40
@@ -668,7 +669,11 @@ class FakeGitHub:
             self.ruleset = dict(stored, id=7)
             return self.ruleset
         if args[0].split("?")[0].endswith("/rulesets"):
-            return [] if self.ruleset is None else [{"id": 7, "name": self.ruleset["name"]}]
+            if self.ruleset is None:
+                return []
+            summary = {"id": 7, "name": self.ruleset["name"]}
+            summary.update({k: self.ruleset[k] for k in ("enforcement", "target") if k in self.ruleset})
+            return [summary]
         return self.ruleset
 
 
@@ -811,12 +816,90 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual(rc, 0, lines)
         self.assertTrue(any("matches" in line for line in lines))
 
+    def test_scans_off_are_reported(self):
+        self.install("--codeowner", "@alice")
+        _, lines = self.doctor()
+        self.assertTrue(any(line.startswith("WARN") and "no dependency scan" in line for line in lines))
+        self.assertTrue(any(line.startswith("WARN") and "no code scan" in line for line in lines))
+        workflow = self.target / factory.WORKFLOW_PATH
+        text = factory.enable_step(factory.enable_step(workflow.read_text(), "deps"), "sast")
+        workflow.write_text(text)
+        rc, lines = self.doctor()
+        self.assertEqual(rc, 0, lines)
+        self.assertFalse(any("scan in the workflow" in line for line in lines))
+
+    def test_second_reviewer_reported_from_the_rulesets(self):
+        self.install("--codeowner", "@alice")
+        shipped = json.loads((factory.ROOT / factory.RULESET_PATH).read_text())
+        factory.gh_api = FakeGitHub(shipped)
+        rc, lines = self.doctor("--repo", "acme/code")
+        self.assertEqual(rc, 0, lines)
+        self.assertTrue(any(line.startswith("WARN") and "second reviewer" in line for line in lines))
+        two = json.loads(json.dumps(shipped))
+        pull = next(r for r in two["rules"] if r["type"] == "pull_request")
+        pull["parameters"]["required_approving_review_count"] = 2
+        factory.gh_api = FakeGitHub(two)
+        _, lines = self.doctor("--repo", "acme/code")
+        self.assertFalse(any("second reviewer" in line for line in lines), lines)
+
+    def test_unreadable_ruleset_for_the_second_reviewer_is_a_warning(self):
+        self.install("--codeowner", "@alice")
+        fake = FakeGitHub(json.loads((factory.ROOT / factory.RULESET_PATH).read_text()))
+        calls = []
+
+        def flaky(args, body=None):
+            calls.append(args)
+            if len(calls) == 3:  # list, the factory ruleset, then the second-reviewer lookup
+                raise factory.FactoryError("HTTP 403")
+            return fake(args, body)
+
+        factory.gh_api = flaky
+        rc, lines = self.doctor("--repo", "acme/code")
+        self.assertEqual(rc, 0, lines)
+        self.assertTrue(
+            any(line.startswith("WARN") and "could not read the rulesets" in line for line in lines)
+        )
+        self.assertTrue(any("matches" in line for line in lines))
+
+    def test_two_reviewer_rule(self):
+        def ruleset(params, include=("~DEFAULT_BRANCH",), **extra):
+            rules = [{"type": "pull_request", "parameters": params}]
+            base = {"enforcement": "active", "target": "branch", "rules": rules}
+            return dict(base, conditions={"ref_name": {"include": list(include)}}, **extra)
+
+        rule = doctor.two_reviewer_rule
+        team = {"reviewer": {"id": 1, "type": "Team"}, "file_patterns": ["src/**"], "minimum_approvals": 1}
+        one_and_team = {"required_approving_review_count": 1, "required_reviewers": [team]}
+        self.assertFalse(rule([ruleset({"required_approving_review_count": 1})]))
+        self.assertTrue(rule([ruleset({"required_approving_review_count": 2})]))
+        self.assertTrue(rule([ruleset(one_and_team, include=("~ALL",))]))
+        self.assertFalse(rule([ruleset({"required_reviewers": [team]})]))  # a team alone is one reviewer
+        visibility = dict(one_and_team, required_reviewers=[dict(team, minimum_approvals=0)])
+        self.assertFalse(rule([ruleset(visibility)]))
+        self.assertFalse(rule([ruleset({"required_approving_review_count": 2}, ("refs/heads/x",))]))
+        self.assertFalse(rule([ruleset({"required_approving_review_count": 2}, enforcement="evaluate")]))
+        missing = ruleset({"required_approving_review_count": 2})
+        del missing["enforcement"]
+        self.assertFalse(rule([missing]))
+
+    def test_scans_on_reads_only_uncommented_steps(self):
+        text = (
+            "steps:\n"
+            "  # - uses: OWNER/soc-software-factory/.github/actions/deps@abc\n"
+            "  - uses: ./.github/factory/actions/sast   # vendored\n"
+            "  - uses: OWNER/other/.github/actions/sastish@abc\n"
+        )
+        self.assertEqual(doctor.scans_on(factory, text), {"sast"})
+        pinned = "      - uses: OWNER/soc-software-factory/.github/actions/deps@0123abcd\n"
+        self.assertEqual(doctor.scans_on(factory, pinned), {"deps"})
+
     def test_starter_level_does_not_need_codeowners(self):
         self.install("--level", "starter")
         rc, lines = self.doctor()
         self.assertEqual(rc, 0, lines)
         self.assertEqual(lines[-1], "ready")
         self.assertTrue(any("can edit them and pass its own check" in line for line in lines))
+        self.assertFalse(any("scan in the workflow" in line for line in lines))  # starter has no scan step
 
     def test_gh_failure_is_a_failure_not_a_pass(self):
         self.install("--codeowner", "@alice")

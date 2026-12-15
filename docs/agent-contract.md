@@ -183,7 +183,7 @@ reports the ruleset; only an administrator sees who can bypass it), it keeps ask
 
 - Nothing checks that the result matches the specification: only the reviewer does.
 - The agent chooses the class, and nothing checks it against the files touched.
-- The ruleset does not require the second reviewer of C3 (sensitive).
+- The ruleset does not require the second reviewer of C3 (sensitive); `soc-factory doctor --repo` warns while no ruleset asks for it.
 - Command approval (security rule 5) relies on each tool's own prompts; the factory adds none for commands.
 - Operating and learning after delivery.
 

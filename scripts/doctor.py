@@ -8,9 +8,61 @@ Exit codes: 0 ready, 1 something must be fixed.
 
 import json
 import os
+import re
 import shlex
 
 from check_protected_tests import owners_for, parse_codeowners
+
+SCAN_STEP_RE = re.compile(r"^\s*-?\s*uses:\s*\S*/actions/(deps|sast)(@\S*)?\s*(#.*)?$")
+SCANS = (
+    ("deps", "no dependency scan in the workflow (the deps step is off)"),
+    ("sast", "no code scan in the workflow (the sast step is off)"),
+)
+
+
+def scans_on(f, workflow_text):
+    """Return the set of factory scan steps ("deps", "sast") switched on in `workflow_text`.
+
+    `f` is the factory module (for `significant_lines`); commented-out steps do not count.
+    """
+    found = set()
+    for line in f.significant_lines(workflow_text):
+        match = SCAN_STEP_RE.match(line)
+        if match:
+            found.add(match.group(1))
+    return found
+
+
+def counts(ruleset):
+    """True for an active branch ruleset; a ruleset missing either field is not counted."""
+    return ruleset.get("enforcement") == "active" and ruleset.get("target") == "branch"
+
+
+def two_reviewer_rule(rulesets):
+    """True when a ruleset on the default branch asks for a second reviewer.
+
+    That is two approvals, or one approval plus a required reviewer team (GitHub's `required_reviewers`,
+    the second C3 reviewer of the factory's ADR 0012). Only rulesets that target `~DEFAULT_BRANCH` or
+    `~ALL` count: one naming the branch outright is missed, which can only make `doctor` warn when it
+    need not.
+    """
+    for ruleset in rulesets:
+        if not counts(ruleset):
+            continue
+        include = ((ruleset.get("conditions") or {}).get("ref_name") or {}).get("include") or []
+        if not {"~DEFAULT_BRANCH", "~ALL"} & set(include):
+            continue
+        for rule in ruleset.get("rules") or []:
+            if rule.get("type") != "pull_request":
+                continue
+            params = rule.get("parameters") or {}
+            approvals = params.get("required_approving_review_count") or 0
+            if approvals >= 2:
+                return True
+            teams = params.get("required_reviewers") or []
+            if approvals >= 1 and any((r.get("minimum_approvals") or 0) >= 1 for r in teams):
+                return True
+    return False
 
 
 def run(f, args, log=print):
@@ -133,6 +185,16 @@ def run(f, args, log=print):
             "no .github/workflows/guardrails.yml",
             "run: %s update --target %s --restore" % (f.cli(), shlex.quote(str(target))),
         )
+    elif params.get("level") != "starter":  # the starter workflow has no scan step to switch on
+        on = scans_on(f, (target / f.WORKFLOW_PATH).read_text(encoding="utf-8", errors="replace"))
+        for name, text in SCANS:
+            if name not in on:
+                report(
+                    "WARN",
+                    text,
+                    "uncomment it where GitHub Advanced Security is available; another scanner does not "
+                    "silence this warning (guardrails/github/README.md)",
+                )
     todo = (
         (target / "AGENTS.md").read_text(encoding="utf-8", errors="replace")
         if (target / "AGENTS.md").is_file()
@@ -194,10 +256,8 @@ def run(f, args, log=print):
             raise f.FactoryError("--repo must look like OWNER/NAME")
         try:
             wanted = json.loads(f.read_source(f.RULESET_PATH))
-            found = next(
-                (r for r in f.list_rulesets(args.repo) if r.get("name") == wanted["name"]),
-                None,
-            )
+            listed = f.list_rulesets(args.repo)
+            found = next((r for r in listed if r.get("name") == wanted["name"]), None)
             if found is None:
                 report(
                     "FAIL",
@@ -223,6 +283,21 @@ def run(f, args, log=print):
                 "could not check the ruleset (%s)" % exc,
                 "is gh installed and logged in (gh auth login)?",
             )
+        if ruleset_checked:
+            try:  # advisory: a ruleset it cannot read is a warning, never a failure
+                rulesets = [
+                    f.gh_api(["repos/%s/rulesets/%s" % (args.repo, r["id"])]) or {}
+                    for r in listed
+                    if counts(r)  # the list carries enforcement and target, not the rules
+                ]
+                if not two_reviewer_rule(rulesets):
+                    report(
+                        "WARN",
+                        "no ruleset requires a second reviewer: C3 changes rely on people to ask for one",
+                        "with an organisation team, require it on the C3 paths (the factory's ADR 0012)",
+                    )
+            except f.FactoryError as exc:
+                report("WARN", "could not read the rulesets to look for a second reviewer (%s)" % exc)
     elif params.get("level") != "starter":
         report(
             "WARN", "GitHub ruleset not checked", "add --repo OWNER/NAME (the ruleset is what blocks merging)"
