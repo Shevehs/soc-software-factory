@@ -68,9 +68,9 @@ product implements it; wider governance is announced "over time" without a date.
 | Replace-not-merge inheritance on `secrets` and `mcpServers` | INFERRED: a worker or automation that declares the list replaces the inherited one, so it can widen access without a visible diff against the default. Needs a policy check. |
 | Webhook header rule (no credential-bearing delivery header) is documented, not schema-enforced | Stated by the agent report. |
 
-## Implications [proposal, not validated by Ad]
+## Implications [proposal, not validated by the maintainers]
 
-1. **Use as a reference, not a dependency**, consistent with the decision of no dependency on an existing
+1. **Use as a reference, not a dependency**, consistent with the choice, not recorded in an ADR, of no dependency on an existing
    framework (OpenSpec being a reference for the bench).
 2. **For the factory lane (design only, no execution)**, use its vocabulary as a comparison grid for the threat
    model and the executor definitions, and add what it lacks: change class and delegation level on every

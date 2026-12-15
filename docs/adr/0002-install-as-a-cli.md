@@ -47,6 +47,7 @@ request can also edit the workflow that calls the pinned actions.
   recorded, and can be chosen with `@<full commit SHA>`. Trade-off: it trusts whatever is on `main`, which is
   not protected while the repository is private on a free account. Before a team relies on it, protect
   `main` (ruleset) or publish releases; a tag alone is not enough, since it can be moved.
+  (Note, 2026-12-14: the repository is now public and `main` has a ruleset.)
 - The build backend is pinned exactly (ADR 0001): a source install runs it on the workstation.
 - No `curl | sh` installer. Nothing is published to a public package index without a new decision.
 - With an internal index, use `--default-index` (or `UV_DEFAULT_INDEX`), never `--index`: `--index`
@@ -90,6 +91,7 @@ installs without a build step, offline.
 The repository stays on a personal account for now and moves to the organisation's GitHub later.
 Until then, neither its branch nor its tags are protected (private repository on a free account); see
 "Supply chain" for what an install trusts.
+(Note, 2026-12-14: the repository is now public and `main` has a ruleset.)
 
 - No owner or host name may be built into the tool. Today the code only recognises and prints
   `github.com` addresses, to fix for GitHub Enterprise. Documentation that names the repository is

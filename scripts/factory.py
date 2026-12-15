@@ -1974,7 +1974,7 @@ def add_install_arguments(install, asked=False):
         "--level",
         choices=LEVELS,
         default=None if asked else "standard",
-        help="starter = secrets, Unicode and trailers only; standard = everything (default)",
+        help="starter = secrets, Unicode, trailers and the tests if any; standard = everything (default)",
     )
     install.add_argument("--without", action="append", metavar="NAME", help=WITHOUT_HELP)
     install.add_argument("--no-tests", action="store_true", help=NO_TESTS_HELP)

@@ -17,7 +17,7 @@ push becomes the default branch and no pull request can be opened. It makes no n
 | `--harness claude-code\|codex\|copilot\|genie-code` | Coding agent to write for: adapter file (`CLAUDE.md`, none for Codex, `.github/copilot-instructions.md`, none for [Genie Code](../harnesses/genie-code/README.md)) and the `/soc-factory`, `/specify-change`, `/plan-change`, `/check-dependency`, `/fix-finding` and `/crypto-inventory` skills (not for Genie Code). In a terminal, `init` asks for the agent when this option is left out. Claude Code and Copilot also get the `review-change` sub-agent and a command guard (Claude Code [with settings](../harnesses/claude-code/README.md), Copilot [as a hook](../harnesses/copilot/README.md)). |
 | (default) | The CI actions and their scripts are copied into `.github/` of the target: the target does not need access to this repository. Because the checks then live in the repository they check, a pull request could edit them: keep CODEOWNERS on `/.github/` and the ruleset (standard level; `doctor` checks both). |
 | `--pinned-actions` | The workflow calls this repository at a pinned commit instead (`--sha` and `--factory-repo` default to where the command comes from, for a command installed from GitHub; the repository must be reachable from the target's Actions). |
-| `--level starter` | Only secrets, Unicode and trailer checks, read-only permissions: a first try, no CODEOWNERS or ruleset needed. Default `standard`. |
+| `--level starter` | Only the secrets, Unicode and trailer checks, and the project's tests when there are some ([below](#the-projects-tests)); read-only permissions: a first try, no CODEOWNERS or ruleset needed. Default `standard`. |
 | `--with-codeowners <org>` | `.github/CODEOWNERS` with teams `code-owners`, `test-owners`, `security-owners` under that org (they must exist). |
 | `--codeowner @user` (or `@org/team`) | `.github/CODEOWNERS` with that single owner on every rule. Fine for a test repository, not for real use. |
 | `--profile python` | Uniform `ruff.toml` and `Makefile` (`make check`), a lint step in the CI, both files protected like tests. |
@@ -68,6 +68,7 @@ of it changes. `verify` still lists it as modified and `doctor` warns, because i
 - A `.factory-new` file is left, a file of the factory was never installed, or an installed file is missing.
 - At the standard level with CI: there is no CODEOWNERS file, or a protected path has no specific code owner.
 - The Claude Code settings do not run the command guard, or lack the sandbox or a denied secret file.
+- For Copilot: a repository settings file sets `disableAllHooks`, or cannot be read.
 - The lock file is missing or the installed files cannot be rebuilt from it, the repository was installed by a newer factory version, or the lock file says no CI while guardrail files are present.
 - With `--repo`: the ruleset is missing, differs or cannot be read.
 
@@ -124,6 +125,22 @@ not count): `tests/`, `/.github/` (workflow, copied actions and scripts, CODEOWN
 Claude Code and copied checks `/.claude/` and, with the Python profile, `/ruff.toml` and `/Makefile`. `doctor` names what is missing.
 
 Every commit needs the trailers (`Factory-Assisted: none` is valid); `init --commit` adds them.
+
+## Removing the factory
+
+No command does it. In this order:
+
+1. On GitHub, take the `guardrails` check out of the `factory-guardrails` ruleset, and keep the rest of the ruleset:
+   review and force-push protection still apply. Once the workflow is gone the check never reports, and a ruleset that
+   requires it blocks every pull request.
+2. In a pull request, delete `.github/workflows/guardrails.yml` and the other files listed under `files` in
+   `.factory/lock.json`, then `.factory/` itself. Check each one first. Keep what is yours: the files of `--scaffold`
+   (`pyproject.toml`, `.gitignore`, `src/`, `tests/`) are your project's, and a file that existed before the install, or
+   that you have edited, such as `AGENTS.md` or `CODEOWNERS`, may hold your content. Also remove by hand what you merged
+   from a `.factory-new` file, such as entries in `.claude/settings.json`.
+3. In each clone where you installed the pre-commit hook, run `soc-factory hook uninstall` (before removing the
+   command).
+4. To remove the command from a workstation: `uv tool uninstall soc-software-factory`.
 
 ## What the ruleset is, and what stays manual
 
