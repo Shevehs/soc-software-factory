@@ -1,6 +1,6 @@
 # 0006. Conventions, and a first set of skills and sub-agents
 
-Status: accepted. Steps 1 to 3 (conventions, `plan-change`, `review-change` for Claude Code and Copilot) are built; `check-dependency` is not.
+Status: accepted. Steps 1 to 3 (conventions, `plan-change`, `review-change` for Claude Code and Copilot) are built, and `check-dependency` since.
 
 ## Context
 
