@@ -15,5 +15,6 @@ purpose: it keeps a stray or unfinished folder from being shipped unnoticed.
 | `check-dependency` | installed in every target repository | before a package is added or upgraded: need, exact name, look-alike, licence, pinned version, then wait for a yes ([trial](check-dependency/TRIAL.md)) |
 | `plan-change` | installed in every target repository | change class, plan and C3 test cases, then wait for a yes ([trial](plan-change/TRIAL.md)) |
 | `fix-finding` | installed in every target repository | for a scanner or advisory finding: is it real, plan, fix, proof; never silenced ([trial](fix-finding/TRIAL.md)) |
+| `crypto-inventory` | installed in every target repository | the cryptography in use, what a quantum computer would break, what is weak today; written after a yes ([trial](crypto-inventory/TRIAL.md)) |
 
 The minimal library of [ADR 0006](../../docs/adr/0006-conventions-and-first-assets.md) is written.
