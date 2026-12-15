@@ -33,7 +33,9 @@ What must hold whatever the split:
   the standard library only. They cannot import the package.
 - **Assets are files, installed unchanged.** Skills, sub-agents, templates, profiles and the agent guard are
   read and written as they are; reviewers read them as files.
-- **No runtime dependency; Python 3.9** ([ADR 0001](0001-dependencies-and-package-index.md), the CI runs 3.9).
+- **The split adds no runtime dependency and keeps Python 3.9.** The package declares none today; [ADR
+  0001](0001-dependencies-and-package-index.md) allows them, but adding one is a separate, reviewed change.
+  3.9 is the current floor (`requires-python`, CI on 3.9 and 3.13), which ADR 0001 leaves to be confirmed.
 - **`python3 scripts/factory.py` keeps working from a clone** ([ADR 0002](0002-install-as-a-cli.md)). A git
   hook installed from a clone runs that path. The command also refuses to install the factory into itself by
   finding that file.
