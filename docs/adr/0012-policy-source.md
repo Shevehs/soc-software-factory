@@ -100,6 +100,11 @@ So (c) becomes a pull request rule naming the security team as required reviewer
 `.factory/policy.json`. `github-setup` writes it from that file, and `doctor --repo` reports when the two differ,
 since the policy can change after. It covers C3 by path only.
 
+**Decision for this repository, until it moves to an organisation** (maintainer, 2026-12-14): a C3 change needs
+the one approval the ruleset requires today, as any other change. The rule of the
+[agent contract](../agent-contract.md), two reviewers for C3, stays; this repository does not meet it, and this is
+the recorded exception. Repositories that install the factory in an organisation are not affected.
+
 ## What it does not do
 
 - It does not prove which agent did the work, nor at which level: the trailers stay declarations.
@@ -109,10 +114,8 @@ since the policy can change after. It covers C3 by path only.
 
 ## Still open (maintainers)
 
-1. Until the move to an organisation: leave the second C3 reviewer as a gap `doctor` reports, or require two
-   approvals on every change of this repository.
-2. Whether the security team's approval also counts toward the general number of approvals, so that one person
+1. Whether the security team's approval also counts toward the general number of approvals, so that one person
    satisfies both. To try on a repository of the organisation.
-3. A commit that declares C3 on a path not listed: accept that only the reviewer catches it, or have a check fail
+2. A commit that declares C3 on a path not listed: accept that only the reviewer catches it, or have a check fail
    when the pull request has fewer approvals than C3 needs (option a).
-4. Exceptions to the floor (ADR 0011 lists them): needed now, or once a team asks.
+3. Exceptions to the floor (ADR 0011 lists them): needed now, or once a team asks.
