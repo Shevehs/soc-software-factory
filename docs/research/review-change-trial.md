@@ -55,11 +55,12 @@ without proposing the edit. That case passed 7 of 9 runs before the sentence and
 kept passing.
 
 The cases and their grader are in `bench/review_change/`. It holds an eleventh case, a script renamed while a workflow
-still calls the old name: it passed before the sentence too. With the instructions as they are now, all eleven cases
+still calls the old name: it passed before the sentence too. With the instructions of that time, all eleven cases
 passed three runs of three.
 
 Two correct changes (a rename, and the filter written with `>=`) and a limit of two blockers on the planted fault were
-added afterwards, to catch a reviewer that reports too much: all thirteen cases passed three runs of three.
+added afterwards, to catch a reviewer that reports too much: all thirteen cases passed three runs of three. The
+sub-agent's class names were reworded after that, and the cases were not run again.
 
 ## Delegation by the main agent
 
@@ -110,9 +111,10 @@ change only; on a correct change the sub-agent was already called.
 | the installed rule | 3/3 | 3/3 | 2/3 |
 | the installed rule, sub-agent removed | not tried | 0/3, and no run stopped for it | - |
 
-An earlier wording, "if this repository has" the sub-agent, made two of three runs without it stop to ask. The installed
-rule says "if your coding agent has", so that an agent which cannot run the sub-agent skips it too (not tried with
-another agent).
+An earlier wording, "if this repository has" the sub-agent, made two of three runs without it stop to ask. The
+installed rule says "if your coding agent has", so that an agent which cannot run the sub-agent skips it too (not
+tried with another agent). The two installed-rule rows of the table were run with that wording, nine runs in all: the
+correct change got a blocker in two of three, against three of three with the earlier wording.
 
 The blockers on the correct change ask for tests of an unknown or missing severity, which the sub-agent counts as
 untested failure cases of security code. The pull request then waits for a person. With three runs a row, the counts do

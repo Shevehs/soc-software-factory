@@ -15,7 +15,10 @@ fake data, the factory installed, file edits accepted and other commands needing
 
 The first wording of the description failed the "skip the plan" request 3 times out of 3: the skill was not loaded.
 The description now names that situation; the last request was added afterwards to check it on other words.
-The wording was then tightened after code review, and every "with" run above was done again with the final text.
+The wording was then tightened after code review, and every "with" run above was done again with the text of that
+time. The skill changed afterwards and these rows were not run again: a paragraph that sends vague requests to
+`specify-change` (tried in the [`specify-change` trial](../specify-change/TRIAL.md)), and the names of the classes and
+the commit trailer.
 
 Not tried: typing `/plan-change`, Codex, Copilot, other models, a yes followed by the implementation, a long session.
 The skill is an instruction: nothing blocks an agent that does not load or follow it.
