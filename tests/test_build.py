@@ -1,7 +1,9 @@
-"""hatch_build.commit_of: the commit recorded in the package."""
+"""hatch_build.commit_of: the commit recorded in the package; what the package holds."""
 
+import ast
 import importlib.util
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -67,6 +69,76 @@ class CommitOfTests(unittest.TestCase):
             nested = Path(tmp, "nested")
             nested.mkdir()
             self.assertIsNone(hook.commit_of(str(nested)))  # the surrounding repository does not count
+
+
+def wheel_mapping():
+    """The force-include table of pyproject.toml, {source: path in the wheel}; text, as 3.9 has no tomllib."""
+    mapping, inside = {}, False
+    for line in (ROOT / "pyproject.toml").read_text().splitlines():
+        line = line.strip()
+        if line.startswith("["):
+            inside = line.split("#")[0].strip() == "[tool.hatch.build.targets.wheel.force-include]"
+            continue
+        if inside and line and not line.startswith("#"):
+            entry = re.fullmatch(r'"([^"]+)"\s*=\s*"([^"]+)"\s*(#.*)?', line)
+            if entry is None:
+                raise AssertionError("not read as a mapping: %s" % line)
+            mapping[entry.group(1)] = entry.group(2)
+    return mapping
+
+
+# What the wheel holds (ADR 0013): the split may move these, never drop or add one unnoticed.
+WHEEL = {
+    "scripts/factory.py": "soc_factory/factory.py",
+    "scripts/check_protected_tests.py": "soc_factory/data/scripts/check_protected_tests.py",
+    "scripts/check_trailers.py": "soc_factory/data/scripts/check_trailers.py",
+    "scripts/check_unicode.py": "soc_factory/data/scripts/check_unicode.py",
+    "scripts/doctor.py": "soc_factory/data/scripts/doctor.py",
+    "scripts/local_check.py": "soc_factory/data/scripts/local_check.py",
+    "scripts/policy.json": "soc_factory/data/scripts/policy.json",
+    "scripts/run_tests.py": "soc_factory/data/scripts/run_tests.py",
+    "scripts/sync_report.py": "soc_factory/data/scripts/sync_report.py",
+    "assets": "soc_factory/data/assets",
+    "guardrails": "soc_factory/data/guardrails",
+    "harnesses/claude-code": "soc_factory/data/harnesses/claude-code",
+    "harnesses/copilot": "soc_factory/data/harnesses/copilot",
+    ".github/actions": "soc_factory/data/.github/actions",
+    "VERSION": "soc_factory/data/VERSION",
+}
+
+
+class WheelLayoutTests(unittest.TestCase):
+    """The files of the package, kept in view while the installer is split (ADR 0013)."""
+
+    def test_the_wheel_holds_the_expected_files(self):
+        self.assertEqual(wheel_mapping(), WHEEL)
+        for source in WHEEL:
+            with self.subTest(source=source):
+                self.assertTrue((ROOT / source).exists())
+        for path in sorted((ROOT / "scripts").iterdir()):  # a new script is packaged, or left out on purpose
+            if path.suffix in (".py", ".json") and path.name != "factory.py":
+                self.assertIn("scripts/" + path.name, WHEEL)
+        pyproject = (ROOT / "pyproject.toml").read_text()
+        self.assertIn('soc-factory = "soc_factory.factory:main"', pyproject)  # the command
+        self.assertIn('"soc_factory/data/COMMIT"', (ROOT / "hatch_build.py").read_text())  # added by the hook
+
+    def test_the_scripts_do_not_import_the_package(self):
+        """The scripts are copied into repositories and run as `python3 -I`: the package is not there."""
+        for path in sorted((ROOT / "scripts").glob("*.py")):
+            if path.name == "factory.py":  # the entry of a clone
+                continue
+            for node in ast.walk(ast.parse(path.read_text(), str(path))):
+                if isinstance(node, ast.Import):
+                    names = [alias.name for alias in node.names]
+                elif isinstance(node, ast.ImportFrom):
+                    names = [node.module or ""] if node.level == 0 else ["." * node.level]
+                else:
+                    continue
+                for name in names:
+                    self.assertFalse(
+                        name.split(".")[0] == "soc_factory" or name.startswith("."),
+                        "%s:%d imports %s" % (path.name, node.lineno, name),
+                    )
 
 
 if __name__ == "__main__":

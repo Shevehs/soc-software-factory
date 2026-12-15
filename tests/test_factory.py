@@ -564,17 +564,6 @@ class FactoryTests(unittest.TestCase):
 class SharedPolicyTests(unittest.TestCase):
     """The shared rules of scripts/policy.json (ADR 0012): read by the trailer check, shipped with it."""
 
-    def test_every_shipped_script_is_in_the_package(self):
-        pyproject = (factory.ROOT / "pyproject.toml").read_text()
-        for name in (
-            *factory.ALL_SCRIPTS,
-            factory.TEST_SCRIPT,
-            "doctor.py",
-            "local_check.py",
-            "sync_report.py",
-        ):
-            self.assertIn('"scripts/%s" = "soc_factory/data/scripts/%s"' % (name, name), pyproject)
-
     def test_vendored_and_starter_installs_carry_the_policy(self):
         for level in ("standard", "starter"):
             with tempfile.TemporaryDirectory() as tmp:
