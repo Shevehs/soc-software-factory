@@ -27,13 +27,15 @@ Where the agent cannot tell whether the second reviewer is required, it stops be
 
 A need too vague to plan still gets its questions first, all at once.
 
-**Without asking:** read the repository; after the approval above, run its tests and linter **inside a sandbox** (they
-run code, the agent's own included), fix its own failures, add a test case stricter than those approved (and say so).
+**Without asking:** read the repository; after the approval above, or at once for C1 (minor), which has none, run its
+tests and linter **inside a sandbox** (they run code, the agent's own included), fix its own failures, add a test case
+stricter than those approved (and say so).
 
 **Always a stop:** a push that changes a workflow, an action, a check script, a git hook or what decides what CI
-installs; a new or upgraded dependency, unless the approved plan named it with its `check-dependency` result (that skill
-is not merged yet); a change of scope; removing, weakening or changing an existing or approved test; anything outside
-the repository and its branch (a message, a ticket, a deployment, a cloud resource).
+installs; a change to what steers an agent (`AGENTS.md`, `CLAUDE.md`, a skill, a sub-agent) that the approved plan did
+not name; a new or upgraded dependency, unless the approved plan named it with its `check-dependency` result; a change of
+scope; removing, weakening or changing an existing or approved test; anything outside the repository and its branch (a
+message, a ticket, a deployment, a cloud resource).
 
 **Never, approval or not:** approve or merge; push to the default branch; read secrets; change its own guard or
 settings itself; edit a check, the CI workflow or `.factory/` to make a check pass; silence a finding; weaken a test to
@@ -54,7 +56,7 @@ Fewer stops move the control to the pull request. It holds only if:
 
 | Condition | Claude Code | Copilot | Codex, Genie Code |
 | --- | --- | --- | --- |
-| The default branch is protected by an enforced ruleset, with code owners | repository setting | repository setting | repository setting |
+| The default branch has an enforced ruleset, with code owners, that the agent's account cannot bypass | repository setting | repository setting | repository setting |
 | CI checks are installed and required | factory | factory | factory |
 | The command guard is installed | factory, partial | factory, partial, not tried | none |
 | The shell is sandboxed | factory, loosenable | not configured | not configured |
@@ -65,12 +67,13 @@ Claude Code's sandbox, repository hooks included. Hence the last row.
 
 So the table of stops would apply to Claude Code; to Copilot only once its guard has been tried and a sandbox set; not to
 Codex or Genie Code. Where a condition is missing, or the agent cannot tell (`soc-factory doctor --repo` reports the
-ruleset), it keeps asking before it runs code without a sandbox and before it pushes. A private repository on a free
-GitHub account has no enforced ruleset.
+ruleset; only an administrator sees who can bypass it), it keeps asking before it runs code without a sandbox and before
+it pushes. A private repository on a free GitHub account has no enforced ruleset.
 
 ## Consequences
 
 - `plan-change` and `specify-change` ask once instead of twice, and `plan-change` lets a stricter test through.
+- `check-dependency` asks for its own yes before the plan: it would put its result in the plan instead.
 - The `soc-factory` skill still asks for a yes before it pushes, opens a pull request or runs tests; this record does
   not change it yet. Its setup step can also let the agent merge a `.factory-new` settings or guard file, which "never"
   forbids: the skill has to leave those to a person.
@@ -84,7 +87,7 @@ GitHub account has no enforced ruleset.
 
 ## Decided with this record
 
-These hold subject to questions 1 and 3 below, which can still add stops.
+These hold subject to questions 1 and 3 below. A later record answers them, and can add stops.
 
 - The agent pushes its branch and opens the pull request without asking, where the conditions above hold.
 - C3 (sensitive), the default for security-team code, has one stop before code where the team requires the second
