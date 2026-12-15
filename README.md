@@ -75,7 +75,7 @@ The **target repository** is the one you want to protect. Setting it up takes tw
 
 Do step 2 after the pull request of step 1 is merged: the ruleset applies to every change to the default branch.
 
-`init` writes the guardrails, `AGENTS.md`, the `/soc-factory`, `/specify-change`, `/plan-change`, `/check-dependency` and `/crypto-inventory` skills (none for Genie Code) and, for Claude Code and Copilot, the `review-change` sub-agent into the target repository,
+`init` writes the guardrails, `AGENTS.md`, the `/soc-factory`, `/specify-change`, `/plan-change`, `/check-dependency`, `/fix-finding` and `/crypto-inventory` skills (none for Genie Code) and, for Claude Code and Copilot, the `review-change` sub-agent into the target repository,
 and only there. Nothing is written to your agent configuration (`~/.claude`, `~/.codex`, ...).
 
 Requirements: the command above, `git` with a configured identity, and for GitHub steps the CLI `gh` logged in
@@ -112,6 +112,7 @@ It adds these files:
 | the `specify-change` skill | when a need is vague, your agent asks what is missing, writes requirements with WHEN / THEN scenarios and waits for your yes, before planning; an instruction, not a lock (same folders) |
 | the `check-dependency` skill | before a package is added or upgraded, your agent says whether it is needed, checks its name, licence and version without installing it, and waits for your yes; an instruction, not a lock (same folders) |
 | the `plan-change` skill | your agent says the change class, gives a plan (and test cases for C3 (sensitive)) and, for C2 (standard) and C3, waits for your yes; an instruction, not a lock (same folders) |
+| the `fix-finding` skill | for a scanner or advisory finding, your agent says whether it is real, waits for your yes, fixes the cause and shows the check; it does not silence a finding; an instruction, not a lock (same folders) |
 | the `crypto-inventory` skill | your agent lists the cryptography in use, what a quantum computer would break and what is weak today, and writes it in the repository after your yes; an instruction, not a lock (same folders) |
 | `.claude/agents/review-change.md` | for Claude Code: a read-only review of a change before its pull request; advice, not an approval |
 | `CLAUDE.md` or `.github/copilot-instructions.md` | for Claude Code or Copilot: points to `AGENTS.md` |
