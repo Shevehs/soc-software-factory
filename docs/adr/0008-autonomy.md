@@ -93,6 +93,10 @@ it pushes. A private repository on a free GitHub account has no enforced ruleset
   paths of a minimum class, which the trailer check enforces since [ADR 0012](0012-policy-source.md).
 - The ruleset does not require the second reviewer of C3 (sensitive).
 - Nothing checks that the result matches the specification: today only the reviewer does.
+- (Note, 2026-12-15: Netflix reports that asking owners to approve each new access ended with approval by habit and an
+  allowlist that only grew, which supports keeping the stops few and tied to the class. This is one company's
+  account, not checked by us:
+  [Isolating, observing and controlling AI agents](https://netflixtechblog.com/isolating-observing-and-controlling-ai-agents-c8f6e4c505e7).)
 
 ## Decided with this record
 
@@ -108,3 +112,6 @@ These hold subject to questions 1 and 3 below. A later record answers them, and 
    (supervised agent)?
 2. A limit on time or cost per task? No figure is proposed: none has been measured.
 3. Is this still D2 (supervised agent) when the developer only watches? If not, C3 (sensitive) keeps a stop per step.
+4. Should the factory say that an agent holds no deploy credentials and acts under an identity of its own, not the
+   developer's? Today nothing says so, and the `Factory-Assisted` trailer records who helped, not who acted. Agent
+   identity is still design work (see [ADR 0012](0012-policy-source.md) and `docs/factory-lane.md`).
