@@ -5,7 +5,7 @@ Status: accepted (2026-12-14). None of the new behaviour is built.
 ## Context
 
 The factory says what an agent must not do, and little about how far it may go on its own. Today it can stop for a
-specification, then a plan, then at permission prompts of the tool, and nothing says what to do while it waits.
+specification, then a plan, then at permission prompts of the tool, and nothing says what work may go on while it waits.
 Guardrails that only add stops get switched off.
 
 This is about a developer working with an agent, D2 (supervised agent): **the developer is in the session, sees what
@@ -32,13 +32,13 @@ tests and linter **inside a sandbox** (they run code, the agent's own included),
 stricter than those approved (and say so).
 
 **Always a stop:** a push that changes a workflow, an action, a check script, a git hook or what decides what CI
-installs; a change to what steers an agent (`AGENTS.md`, `CLAUDE.md`, a skill, a sub-agent) that the approved plan did
+installs (adding a dependency the approved plan named, as below, is not one); a change to what steers an agent (`AGENTS.md`, `CLAUDE.md`, a skill, a sub-agent) that the approved plan did
 not name; a new or upgraded dependency, unless the approved plan named it with its `check-dependency` result; a change of
 scope; removing, weakening or changing an existing or approved test; anything outside the repository and its branch (a
 message, a ticket, a deployment, a cloud resource).
 
 **Never, approval or not:** approve or merge; push to the default branch; read secrets; change its own guard or
-settings itself; edit a check, the CI workflow or `.factory/` to make a check pass; silence a finding; weaken a test to
+settings itself; change the ruleset or the repository's settings; edit a check, the CI workflow or `.factory/` to make a check pass; silence a finding; weaken a test to
 make a check pass; use production data.
 
 Running `soc-factory update` after a yes is not the agent changing them: the command installs the factory's version of
@@ -56,14 +56,15 @@ Fewer stops move the control to the pull request. It holds only if:
 
 | Condition | Claude Code | Copilot | Codex, Genie Code |
 | --- | --- | --- | --- |
-| The default branch has an enforced ruleset, with code owners, that the agent's account cannot bypass | repository setting | repository setting | repository setting |
+| The default branch has an enforced ruleset, with code owners, that the agent's account cannot bypass or change | repository setting | repository setting | repository setting |
 | CI checks are installed and required | factory | factory | factory |
 | The command guard is installed | factory, partial | factory, partial, not tried | none |
 | The shell is sandboxed | factory, loosenable | not configured | not configured |
 | No workflow run on a branch or pull request has secrets to give away | repository setting | repository setting | repository setting |
 
 A push publishes what it holds, and CI runs the branch's code before anyone reads it. `git push` also runs outside
-Claude Code's sandbox, repository hooks included. Hence the last row.
+Claude Code's sandbox, repository hooks included. Hence the last row. Where a git hook runs the project's tests or
+scripts, the agent asks before the commit or push that triggers it.
 
 So the table of stops would apply to Claude Code; to Copilot only once its guard has been tried and a sandbox set; not to
 Codex or Genie Code. Where a condition is missing, or the agent cannot tell (`soc-factory doctor --repo` reports the
@@ -80,6 +81,8 @@ it pushes. A private repository on a free GitHub account has no enforced ruleset
 - The Claude Code settings would list the commands that run without a prompt (tests, linter, git on a branch). Which
   prompts a sandboxed command still raises has to be measured first.
 - A person reviews larger, finished changes instead of following each step. A wrong plan costs more.
+- A push and a pull request reach other people before anyone has reviewed them: on a public repository, a committed
+  secret or internal data is published at once, and the pre-commit hook is optional.
 - The agent chooses the class, nothing checks it against the files touched, and C1 (minor) has no stop: a wrong class
   goes unnoticed until review.
 - The ruleset does not require the second reviewer of C3 (sensitive).
