@@ -11,7 +11,8 @@ it today ([security baseline](../security-baseline.md)).
 
 Uber's account of its own factory puts each check in the fastest loop that can answer it, with a local validation
 before the push ([slides, PortCon 2026](https://eng.uber.com/slides/portcon/deck.html), slides 15 and 16; the slides
-were read, not the talk).
+were read, not the talk; checked 2026-12-14: the page no longer returns the slide text and no other copy was found, so
+this rests on the reading of 2026-12-12).
 
 ## Decision
 
