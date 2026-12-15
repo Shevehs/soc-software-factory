@@ -1,7 +1,7 @@
 # 0013. Split the installer into a package
 
-Status: accepted (2026-12-15). Built so far: steps 1 to 4 (pull requests 63 to 66). The choices the proposal
-left open are settled at the end.
+Status: accepted (2026-12-15). Built: steps 1 to 4 and the whole skill folders (pull requests 63 to 67). The
+choices the proposal left open are settled at the end.
 
 ## Context
 
@@ -115,17 +115,17 @@ migrates. (Built in step 4.)
 
 The tests change only where a name moved; what they assert stays the same, except the wheel's mappings.
 
-**5. A skill is installed as its whole folder, right after the split.** Today only `SKILL.md` is installed,
-and only `SKILL.md` is retired when a skill is dropped. The installer will copy every file of the skill's
-folder except `TRIAL.md` (the trial record kept in the factory), and the lock will list each one. When a skill
-is dropped, or a file leaves it, `update` applies today's rule to every file: it removes each file the lock
+**5. A skill is installed as its whole folder, right after the split.** Before it, only `SKILL.md` was
+installed, and only `SKILL.md` retired when a skill was dropped. The installer copies every file of the skill's
+folder except `TRIAL.md` (the trial record kept in the factory), and the lock lists each one. When a skill is
+dropped, or a file leaves it, `update` applies the existing rule to every file: it removes each file the lock
 recorded and nobody changed, keeps a file that was edited (an added file is not in the lock, so it stays), and
 forgets a file already deleted. Two things change: `is_asset` covers every file of a skill folder, not only
-`SKILL.md`, and the removal of empty folders goes up through nested subfolders, where today it removes only
-the file's own folder. Scripts
-in a skill follow the rules of the checks: standard library, run as `python3 -I`, tested in `tests/`. The
-installed folders sit under `.claude/`, `.agents/` or `.github/`, which every repository holds to C3, the
-highest change class ([agent contract](../agent-contract.md)).
+`SKILL.md`, and the removal of empty folders goes up through nested subfolders, where it used to remove only
+the file's own folder. Scripts in a skill follow the rules of the checks: standard library, run as
+`python3 -I`, tested in `tests/`. The installed folders sit under `.claude/`, `.agents/` or `.github/`, which
+every repository holds to C3, the highest change class ([agent contract](../agent-contract.md)). Built in pull
+request 67, which also refuses a file that is not UTF-8 text: the installer copies text only.
 
 ## Consequences
 
