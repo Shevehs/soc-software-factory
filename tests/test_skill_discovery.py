@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from test_claude_harness import HarnessCase  # noqa: E402
 
-from soc_factory import factory, paths  # noqa: E402
+from soc_factory import harnesses, paths, render  # noqa: E402
 
 
 class DiscoveryTests(unittest.TestCase):
@@ -32,15 +32,15 @@ class DiscoveryTests(unittest.TestCase):
         (root / "assets/skills/demo/SKILL.md").write_text("---\nname: demo\ndescription: demo\n---\n")
         (root / "assets/skills/draft-without-skill-file").mkdir()
         with mock.patch.object(paths, "ROOT", root):
-            files = factory.render({"tool": "codex", "no_ci": True})
-        self.assertIn(factory.SKILL_DIRS["codex"] + "/demo/SKILL.md", files)
+            files = render.render({"tool": "codex", "no_ci": True})
+        self.assertIn(harnesses.SKILL_DIRS["codex"] + "/demo/SKILL.md", files)
         self.assertNotIn("draft-without-skill-file", " ".join(files))
 
 
 class SetupSkillTests(HarnessCase):
     def test_2_the_setup_skill_stays_in_the_factory_clone(self):
-        self.assertNotIn("factory-setup", factory.installed_skills())
-        for tool, folder in factory.SKILL_DIRS.items():
+        self.assertNotIn("factory-setup", harnesses.installed_skills())
+        for tool, folder in harnesses.SKILL_DIRS.items():
             target = self.repo(tool)
             self.assertFalse((target / folder / "factory-setup").exists(), tool)
 

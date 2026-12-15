@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-from soc_factory import factory  # noqa: E402
+from soc_factory import cli  # noqa: E402
 
 NAME = "review-change"
 CONDITION = "If your coding agent has a `%s` sub-agent" % NAME
@@ -28,7 +28,7 @@ class ReviewBeforePullRequestTests(unittest.TestCase):
     def test_a_new_install_asks_for_the_review(self):
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp)
-            self.assertEqual(factory.main(["install", "--tool", "claude-code", "--target", str(target)]), 0)
+            self.assertEqual(cli.main(["install", "--tool", "claude-code", "--target", str(target)]), 0)
             text = (target / "AGENTS.md").read_text(encoding="utf-8")
             self.assertIn("before you open or update a pull request", rule(text))
             self.assertIn("show its answer", rule(text))

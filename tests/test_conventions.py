@@ -12,14 +12,14 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-from soc_factory import factory  # noqa: E402
+from soc_factory import cli, harnesses, lockfile  # noqa: E402
 
 
 class ConventionsTests(unittest.TestCase):
     def run_factory(self, *args):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
-            rc = factory.main(list(args))
+            rc = cli.main(list(args))
         self.assertIn(rc, (0, 2), out.getvalue())
 
     def install(self, tool="codex"):
@@ -36,7 +36,7 @@ class ConventionsTests(unittest.TestCase):
         return text.split("## Conventions and documents", 1)[1]
 
     def test_every_agent_gets_the_conventions(self):
-        for tool in factory.TOOLS:
+        for tool in harnesses.TOOLS:
             section = self.section(self.install(tool))
             for needle in (
                 "`<type>/<short-description>`",
@@ -54,7 +54,7 @@ class ConventionsTests(unittest.TestCase):
 
     def test_an_edited_file_is_kept_at_update(self):
         target = self.install()
-        lock_path = target / factory.LOCK_PATH
+        lock_path = target / lockfile.LOCK_PATH
         lock = json.loads(lock_path.read_text())
         lock["files"]["AGENTS.md"] = "0" * len(lock["files"]["AGENTS.md"])  # an older template was installed
         lock_path.write_text(json.dumps(lock))

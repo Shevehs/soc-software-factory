@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from test_claude_harness import HarnessCase, run_factory  # noqa: E402
 
-from soc_factory import factory  # noqa: E402
+from soc_factory import harnesses, integrity  # noqa: E402
 
 SKILL = ".claude/skills/plan-change/SKILL.md"
 AGENT = ".claude/agents/review-change.md"
@@ -25,10 +25,10 @@ def locked(target):
 
 def retired():
     """The factory as it would be once it ships neither plan-change nor review-change."""
-    skills = [name for name in factory.installed_skills() if name != "plan-change"]
+    skills = [name for name in harnesses.installed_skills() if name != "plan-change"]
     return (
-        mock.patch.object(factory, "installed_skills", lambda: skills),
-        mock.patch.object(factory, "installed_agents", lambda: []),
+        mock.patch.object(harnesses, "installed_skills", lambda: skills),
+        mock.patch.object(harnesses, "installed_agents", lambda: []),
     )
 
 
@@ -92,7 +92,7 @@ class RetiredAssetTests(HarnessCase):
         lock_path = target / ".factory/lock.json"
         lock = json.loads(lock_path.read_text())
         (target / "mine.txt").write_text("x")
-        lock["files"]["mine.txt"] = factory.file_digest(target / "mine.txt")
+        lock["files"]["mine.txt"] = integrity.file_digest(target / "mine.txt")
         lock_path.write_text(json.dumps(lock))
         rc, out = self.update(target, without_them=False)
         self.assertEqual(rc, 0, out)

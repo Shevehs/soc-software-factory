@@ -16,9 +16,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-import local_check  # noqa: E402
-
-from soc_factory import factory  # noqa: E402
+from soc_factory import errors  # noqa: E402
+from soc_factory.diagnostics import local_check  # noqa: E402
 
 BIDI = "\u202e"
 SECRET = "FAKESECRET"  # noqa: S105 - not a secret: what the stand-in scanner looks for
@@ -303,7 +302,7 @@ class HookTests(Repository):
         self.assertIn("gitleaks", result.stderr + result.stdout)
         executable(self.scanner, FAKE_GITLEAKS)
         os.environ["PATH"] = path
-        local_check.install(self.repo, ["/nowhere/soc-factory"], factory.FactoryError, lambda line: None)
+        local_check.install(self.repo, ["/nowhere/soc-factory"], errors.FactoryError, lambda line: None)
         result = self.commit()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("/nowhere/soc-factory is gone", result.stderr)
@@ -354,8 +353,8 @@ class HookTests(Repository):
         inner = executable(self.write("tools/soc-factory", ""), "#!/bin/sh\n")
         (self.repo / "outside").symlink_to(sys.executable)
         for command in ([str(inner)], [str(self.repo / "outside"), "x.py"]):
-            with self.assertRaises(factory.FactoryError):
-                local_check.install(self.repo, command, factory.FactoryError, lambda line: None)
+            with self.assertRaises(errors.FactoryError):
+                local_check.install(self.repo, command, errors.FactoryError, lambda line: None)
         self.assertFalse(self.hook().exists())
 
     def test_a_hook_never_runs_a_file_of_another_work_tree(self):
@@ -364,8 +363,8 @@ class HookTests(Repository):
         other = Path(self._tmp.name) / "other"
         self.git("worktree", "add", "-q", str(other))
         inner = executable(self.write("soc-factory", ""), "#!/bin/sh\n")
-        with self.assertRaises(factory.FactoryError):
-            local_check.install(other, [str(inner)], factory.FactoryError, lambda line: None)
+        with self.assertRaises(errors.FactoryError):
+            local_check.install(other, [str(inner)], errors.FactoryError, lambda line: None)
         self.assertFalse(self.hook().exists())
 
     def test_git_calls_never_fetch(self):

@@ -7,8 +7,10 @@ import unittest
 from unittest import mock
 
 import test_sync
-from test_claude_harness import ROOT, HarnessCase, factory, run_factory
+from test_claude_harness import ROOT, HarnessCase, run_factory
 from test_copilot_harness import GUARD, HOOKS, GuardTests
+
+from soc_factory import integrity, lockfile
 
 SETTINGS = (
     ".github/copilot/settings.json",
@@ -166,14 +168,14 @@ class DoctorTests(HarnessCase):
         self.assertRegex(owners, r"(?m)^/\.claude/ +@you$")
         self.assertRegex(owners, r"(?m)^\*\*/\.claude/ +@you$")
         # as an installation made before this change
-        lock_path = target / factory.LOCK_PATH
+        lock_path = target / lockfile.LOCK_PATH
         lock = json.loads(lock_path.read_text())
         for rel, text in (
             (GUARD, "# old\n"),
             (".github/CODEOWNERS", re.sub(r"(?m)^.*\.claude.*\n", "", owners)),
         ):
             (target / rel).write_text(text)
-            lock["files"][rel] = factory.file_digest(target / rel)
+            lock["files"][rel] = integrity.file_digest(target / rel)
         lock_path.write_text(json.dumps(lock))
         rc, out = run_factory("update", "--target", str(target))
         self.assertEqual(rc, 0, out)

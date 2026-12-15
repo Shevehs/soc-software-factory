@@ -25,8 +25,9 @@ ruff check . && ruff format --check .         # ruff 0.17.7, as in CI
 
 ## Layout
 
-- `src/soc_factory/` the installer (`soc-factory`); `scripts/` guardrail checks, and `factory.py`, which runs the
-  installer from a clone; `tests/` their tests
+- `src/soc_factory/` the installer (`soc-factory`), one module per concern (`diagnostics/`: doctor, sync and
+  check --staged; `harnesses/`: what each coding agent gets); `scripts/` guardrail checks, and `factory.py`, which
+  runs the installer from a clone; `tests/` their tests
 - `.github/actions/` composite actions called by code repositories; `.github/workflows/ci.yml` this repository's CI
 - `guardrails/github/` how GitHub enforces the security baseline (workflow, CODEOWNERS, ruleset); `guardrails/agents/` the
   command guard run by coding agents; `harnesses/` per coding

@@ -11,13 +11,13 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import check_protected_tests as protected  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-from soc_factory import factory  # noqa: E402
+from soc_factory import installer, render  # noqa: E402
 
 SECURITY = ["@acme/security-owners"]
 
 
 def rules(tool):
-    text = factory.codeowners_text({"codeowners_org": "acme"}, tool)
+    text = render.codeowners_text({"codeowners_org": "acme"}, tool)
     return text, protected.parse_codeowners(text)
 
 
@@ -53,10 +53,10 @@ class NestedRuleFilesTests(unittest.TestCase):
         for edited in (False, True):
             with tempfile.TemporaryDirectory() as tmp:
                 target = Path(tmp).resolve()
-                locked = factory.sync(target, {path: old}, {}, False, lambda line: None)[0]
+                locked = installer.sync(target, {path: old}, {}, False, lambda line: None)[0]
                 if edited:
                     (target / path).write_text(old + "/extra @acme/other\n")
-                factory.sync(target, {path: new}, locked, False, lambda line: None)
+                installer.sync(target, {path: new}, locked, False, lambda line: None)
                 self.assertEqual("**/AGENTS.md" in (target / path).read_text(), not edited)
                 self.assertEqual((target / (path + ".factory-new")).exists(), edited)
 

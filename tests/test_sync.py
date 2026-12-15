@@ -13,9 +13,9 @@ from pathlib import Path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-import sync_report  # noqa: E402
-
-from soc_factory import factory  # noqa: E402
+from soc_factory import cli, errors, git, github, integrity, lockfile, paths  # noqa: E402
+from soc_factory.diagnostics import sync_report  # noqa: E402
+from soc_factory.harnesses import claude_code  # noqa: E402
 
 WORKFLOW = ".github/workflows/guardrails.yml"
 CHECK = ".github/scripts/check_unicode.py"
@@ -23,7 +23,7 @@ URL = "https://github.com/acme/code.git"
 
 
 def wanted_ruleset():
-    return json.loads(factory.read_source(factory.RULESET_PATH))
+    return json.loads(paths.read_source(github.RULESET_PATH))
 
 
 class FakeGitHub:
@@ -38,12 +38,12 @@ class FakeGitHub:
             self.writes.append(args[1:])
             return {}
         if self.error:
-            raise factory.FactoryError("gh api %s failed: %s" % (args[0], self.error))
+            raise errors.FactoryError("gh api %s failed: %s" % (args[0], self.error))
         self.hosts.add(os.environ.get("GH_HOST"))
         path = args[0].split("?")[0]
         if path.endswith("/pulls"):
             if self.pulls_error:
-                raise factory.FactoryError("gh api %s failed: %s" % (args[0], self.pulls_error))
+                raise errors.FactoryError("gh api %s failed: %s" % (args[0], self.pulls_error))
             return self.pulls
         if self.garbled:
             return json.loads("<html>")
@@ -81,10 +81,8 @@ class SyncCase(unittest.TestCase):
         self.git(self.tmp, "init", "-q", "--bare", "remote.git")
         self.repo = self.tmp / "code"
         self.git(self.tmp, "init", "-q", str(self.repo))
-        with mock.patch.object(factory, "source_ref", return_value=self.first):
-            rc = factory.main(
-                ["install", "--harness", self.HARNESS, "--target", str(self.repo), *self.INSTALL]
-            )
+        with mock.patch.object(git, "source_ref", return_value=self.first):
+            rc = cli.main(["install", "--harness", self.HARNESS, "--target", str(self.repo), *self.INSTALL])
         self.assertEqual(rc, 0)
         self.git(self.repo, "remote", "add", "origin", URL)
         self.push("install")
@@ -107,29 +105,29 @@ class SyncCase(unittest.TestCase):
         self.git(self.repo, "push", "-q", "origin", "HEAD:main")
 
     def lock(self):
-        return json.loads((self.repo / factory.LOCK_PATH).read_text())
+        return json.loads((self.repo / lockfile.LOCK_PATH).read_text())
 
     def save_lock(self, lock):
-        (self.repo / factory.LOCK_PATH).write_text(json.dumps(lock))
+        (self.repo / lockfile.LOCK_PATH).write_text(json.dumps(lock))
 
     def outdate(self, rel):
         """Make the pushed file what an older factory would have installed."""
         path = self.repo / rel
         path.write_text(path.read_text() + "# older\n")
         lock = self.lock()
-        lock["files"][rel] = factory.file_digest(path)
+        lock["files"][rel] = integrity.file_digest(path)
         self.save_lock(lock)
 
     def sync(self):
         lines = []
-        args = factory.build_parser().parse_args(["sync", "--target", str(self.repo)])
+        args = cli.build_parser().parse_args(["sync", "--target", str(self.repo)])
         with (
-            mock.patch.object(factory, "gh_api", self.github),
+            mock.patch.object(github, "gh_api", self.github),
             mock.patch.object(sync_report, "command_origin", return_value=self.command),
         ):
             try:
-                rc = sync_report.report(factory, args, lines.append)
-            except factory.FactoryError as exc:
+                rc = sync_report.report(args, lines.append)
+            except errors.FactoryError as exc:
                 return 1, "error: %s" % exc
         return rc, "\n".join(lines)
 
@@ -200,7 +198,7 @@ class ClaudeCodeTests(SyncCase):
 
     def test_a_missing_guard_entry_is_a_step(self):
         self.expect(0, "nothing to do")
-        path = self.repo / factory.CLAUDE_SETTINGS
+        path = self.repo / claude_code.CLAUDE_SETTINGS
         data = json.loads(path.read_text())
         del data["hooks"]
         path.write_text(json.dumps(data))
@@ -212,7 +210,7 @@ class ClaudeCodeSettingsTests(SyncCase):
     HARNESS = "claude-code"
 
     def test_settings_without_the_sandbox_are_a_step(self):
-        path = self.repo / factory.CLAUDE_SETTINGS
+        path = self.repo / claude_code.CLAUDE_SETTINGS
         data = json.loads(path.read_text())
         del data["sandbox"]
         path.write_text(json.dumps(data))
@@ -358,8 +356,8 @@ class ReviewTests(SyncCase):
 
     def test_a_folder_that_is_not_a_repository(self):
         lines = []
-        args = factory.build_parser().parse_args(["sync", "--target", str(self.tmp / "nowhere")])
-        self.assertEqual(factory.cmd_sync(args, lines.append), 2, lines)
+        args = cli.build_parser().parse_args(["sync", "--target", str(self.tmp / "nowhere")])
+        self.assertEqual(cli.cmd_sync(args, lines.append), 2, lines)
 
     def test_no_hook_of_the_cloned_repository_runs_through_global_settings(self):
         marker = self.tmp / "ran"
@@ -401,7 +399,7 @@ class ReviewFixTests(SyncCase):
         self.expect(1, CHECK, "next: update", "check for an open update pull request")
 
     def test_a_default_branch_without_the_factory(self):
-        (self.repo / factory.LOCK_PATH).unlink()
+        (self.repo / lockfile.LOCK_PATH).unlink()
         self.push("no lock")
         self.expect(1, "not on the default branch", "merge the pull request")
 
@@ -431,7 +429,7 @@ class PinnedTests(SyncCase):
     INSTALL = ("--factory-repo", "acme/factory", "--codeowner", "@alice")
 
     def setUp(self):
-        with mock.patch.object(factory, "default_factory_repo", return_value="acme/factory"):
+        with mock.patch.object(git, "default_factory_repo", return_value="acme/factory"):
             self.INSTALL = (*self.INSTALL, "--sha", "a" * 40)
             super().setUp()
         lock = self.lock()
@@ -440,12 +438,12 @@ class PinnedTests(SyncCase):
 
     def switch_on_deps(self):
         path = self.repo / WORKFLOW
-        path.write_text(factory.enable_step(path.read_text(), "deps"))
+        path.write_text(integrity.enable_step(path.read_text(), "deps"))
         self.push("deps on")
 
     def moved(self):
         self.command = (str(self.factory_repo), self.commit(self.factory_repo, "a", "2"), True)
-        return mock.patch.object(factory, "default_factory_repo", return_value="acme/factory")
+        return mock.patch.object(git, "default_factory_repo", return_value="acme/factory")
 
     def test_a_switched_on_step_is_not_an_edit_when_the_factory_moves(self):
         self.switch_on_deps()
@@ -480,18 +478,18 @@ class PinnedTests(SyncCase):
 
     def test_a_languages_value_doctor_rejects_is_an_edit(self):
         path = self.repo / WORKFLOW
-        switched = factory.enable_step(path.read_text(), "sast")
+        switched = integrity.enable_step(path.read_text(), "sast")
         path.write_text(switched.replace("languages: python", "languages: ${{ github.head_ref }}"))
         self.push("odd languages")
-        with mock.patch.object(factory, "default_factory_repo", return_value="acme/factory"):
+        with mock.patch.object(git, "default_factory_repo", return_value="acme/factory"):
             self.expect(1, "edited")
 
     def test_the_advised_update_moves_the_pin(self):
         second = self.commit(self.factory_repo, "a", "2")
         self.command = (str(self.factory_repo), second, True)
-        with mock.patch.object(factory, "default_factory_repo", return_value="acme/factory"):
+        with mock.patch.object(git, "default_factory_repo", return_value="acme/factory"):
             self.expect(1, "next: update", "--sha %s" % second)
-        with mock.patch.object(factory, "default_factory_repo", return_value="other/factory"):
+        with mock.patch.object(git, "default_factory_repo", return_value="other/factory"):
             self.expect(2, "calls another repository")
 
 

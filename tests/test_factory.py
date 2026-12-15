@@ -16,10 +16,23 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
 
 import check_protected_tests as pt  # noqa: E402
 import check_trailers as tr  # noqa: E402
-import doctor  # noqa: E402
+
+from soc_factory.diagnostics import doctor  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-from soc_factory import factory, paths  # noqa: E402
+from soc_factory import (  # noqa: E402
+    cli,
+    copies,
+    errors,
+    git,
+    github,
+    init_command,
+    installer,
+    integrity,
+    lockfile,
+    paths,
+    render,
+)
 
 SHA1 = "a" * 40
 SHA2 = "b" * 40
@@ -27,23 +40,29 @@ SHA2 = "b" * 40
 
 def quiet_main(argv):
     with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-        return factory.main(argv)
+        return cli.main(argv)
 
 
 def run(*argv):
     lines = []
-    names = ("cmd_install", "cmd_update", "cmd_verify", "cmd_doctor", "cmd_init")
-    orig = [getattr(factory, name) for name in names]
+    names = (
+        (installer, "cmd_install"),
+        (installer, "cmd_update"),
+        (installer, "cmd_verify"),
+        (cli, "cmd_doctor"),
+        (init_command, "cmd_init"),
+    )
+    orig = [getattr(module, name) for module, name in names]
     try:
-        for name in names:
-            fn = getattr(factory, name)
-            setattr(factory, name, lambda a, log=None, _fn=fn: _fn(a, lines.append))
+        for module, name in names:
+            fn = getattr(module, name)
+            setattr(module, name, lambda a, log=None, _fn=fn: _fn(a, lines.append))
         # rebuild parser so set_defaults binds the patched functions
-        args = factory.build_parser().parse_args(list(argv))
+        args = cli.build_parser().parse_args(list(argv))
         return args.func(args), lines
     finally:
-        for name, fn in zip(names, orig):
-            setattr(factory, name, fn)
+        for (module, name), fn in zip(names, orig):
+            setattr(module, name, fn)
 
 
 class FactoryTests(unittest.TestCase):
@@ -124,8 +143,8 @@ class FactoryTests(unittest.TestCase):
             )
             self.assertEqual(rc, 1, sha)
         with (
-            mock.patch.object(factory, "default_factory_repo", return_value=None),
-            mock.patch.object(factory, "source_ref", return_value="unknown"),
+            mock.patch.object(git, "default_factory_repo", return_value=None),
+            mock.patch.object(git, "source_ref", return_value="unknown"),
         ):
             rc = quiet_main(["install", "--tool", "codex", "--target", str(self.target), "--pinned-actions"])
         self.assertEqual(rc, 1)
@@ -166,7 +185,7 @@ class FactoryTests(unittest.TestCase):
         subprocess.run(["git", "init", "-q", str(self.target)], check=True)
         self.addCleanup(os.chdir, os.getcwd())
         os.chdir(self.target)
-        with mock.patch.object(factory.Path, "home", return_value=self.target):
+        with mock.patch.object(git.Path, "home", return_value=self.target):
             self.assertEqual(quiet_main(["install", "--harness", "codex"]), 1)
         (self.target / "scripts").mkdir()
         (self.target / "scripts/factory.py").write_text("")
@@ -185,8 +204,8 @@ class FactoryTests(unittest.TestCase):
         self.install()
         lock_file = self.target / ".factory/lock.json"
         lock = json.loads(lock_file.read_text())
-        self.assertEqual(lock["schema"], factory.LOCK_SCHEMA)
-        lock_file.write_text(json.dumps({**lock, "schema": factory.LOCK_SCHEMA + 1}))
+        self.assertEqual(lock["schema"], lockfile.LOCK_SCHEMA)
+        lock_file.write_text(json.dumps({**lock, "schema": lockfile.LOCK_SCHEMA + 1}))
         for command in ("update", "verify", "doctor"):
             self.assertEqual(quiet_main([command, "--target", str(self.target)]), 1, command)
 
@@ -209,14 +228,14 @@ class FactoryTests(unittest.TestCase):
         self.assertEqual(quiet_main(["update", "--target", str(self.target)]), 0)
 
     def test_dev_version_comes_before_its_release(self):
-        self.assertLess(factory.version_key("0.1.0-dev"), factory.version_key("0.1.0"))
-        self.assertLess(factory.version_key("0.9.0"), factory.version_key("0.10.0-dev"))
-        with self.assertRaises(factory.FactoryError):
-            factory.version_key("latest")
+        self.assertLess(lockfile.version_key("0.1.0-dev"), lockfile.version_key("0.1.0"))
+        self.assertLess(lockfile.version_key("0.9.0"), lockfile.version_key("0.10.0-dev"))
+        with self.assertRaises(errors.FactoryError):
+            lockfile.version_key("latest")
 
     def test_copy_and_pin_cannot_be_asked_together(self):
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
-            factory.build_parser().parse_args(
+            cli.build_parser().parse_args(
                 ["install", "--harness", "codex", "--target", "x", "--vendor", "--pinned-actions"]
             )
 
@@ -224,32 +243,30 @@ class FactoryTests(unittest.TestCase):
         with (
             mock.patch.object(paths, "PACKAGED", True),
             mock.patch.object(paths, "ROOT", self.target),
-            mock.patch.object(
-                factory, "install_record", return_value=("https://github.com/acme/f", "d" * 40)
-            ),
+            mock.patch.object(git, "install_record", return_value=("https://github.com/acme/f", "d" * 40)),
         ):
-            self.assertEqual(factory.source_ref(), "d" * 40)
-            self.assertEqual(factory.default_factory_repo(), "acme/f")
+            self.assertEqual(git.source_ref(), "d" * 40)
+            self.assertEqual(git.default_factory_repo(), "acme/f")
             (self.target / "COMMIT").write_text("e" * 40 + "\n")
             (self.target / "VERSION").write_text("0.1.0-dev\n")
-            self.assertEqual(factory.source_ref(), "e" * 40)
-            self.assertEqual(factory.cli(), "soc-factory")
+            self.assertEqual(git.source_ref(), "e" * 40)
+            self.assertEqual(paths.cli(), "soc-factory")
 
     def upgrade(self, record, *extra, returncode=0):
         done = subprocess.CompletedProcess([], returncode)
         with (
             mock.patch.object(paths, "PACKAGED", True),
-            mock.patch.object(factory, "install_record", return_value=record),
-            mock.patch.object(factory, "git", return_value="f" * 40 + "\tHEAD"),
-            mock.patch.object(factory, "version_line", return_value="v"),
-            mock.patch.object(factory.subprocess, "run", return_value=done) as ran,
+            mock.patch.object(git, "install_record", return_value=record),
+            mock.patch.object(git, "git", return_value="f" * 40 + "\tHEAD"),
+            mock.patch.object(cli, "version_line", return_value="v"),
+            mock.patch.object(git.subprocess, "run", return_value=done) as ran,
         ):
             out = io.StringIO()
             with contextlib.redirect_stderr(io.StringIO()):
-                args = factory.build_parser().parse_args(["upgrade", *extra])
+                args = cli.build_parser().parse_args(["upgrade", *extra])
                 try:
-                    rc = factory.cmd_upgrade(args, lambda line: out.write(line + "\n"))
-                except factory.FactoryError as exc:
+                    rc = installer.cmd_upgrade(args, lambda line: out.write(line + "\n"))
+                except errors.FactoryError as exc:
                     return 1, str(exc), ran
         return rc, out.getvalue(), ran
 
@@ -276,8 +293,8 @@ class FactoryTests(unittest.TestCase):
 
     def test_factory_repo_and_sha_default_to_the_checkout(self):
         with (
-            mock.patch.object(factory, "default_factory_repo", return_value="acme/f"),
-            mock.patch.object(factory, "source_ref", return_value="c" * 40),
+            mock.patch.object(git, "default_factory_repo", return_value="acme/f"),
+            mock.patch.object(git, "source_ref", return_value="c" * 40),
         ):
             rc, lines = run("install", "--harness", "codex", "--target", str(self.target), "--pinned-actions")
         self.assertEqual(rc, 0)
@@ -291,8 +308,8 @@ class FactoryTests(unittest.TestCase):
             "git@github.com:Shevehs/soc-software-factory.git",
             "https://github.com/Shevehs/soc-software-factory",
         ):
-            self.assertEqual(factory.REMOTE_RE.search(url).groups(), ("Shevehs", "soc-software-factory"), url)
-        self.assertIsNone(factory.REMOTE_RE.search("https://example.com/a/b.git"))
+            self.assertEqual(git.REMOTE_RE.search(url).groups(), ("Shevehs", "soc-software-factory"), url)
+        self.assertIsNone(git.REMOTE_RE.search("https://example.com/a/b.git"))
 
     def test_accepts_sha256_object_ids(self):
         rc, _ = self.install(sha="d" * 64)
@@ -402,7 +419,7 @@ class FactoryTests(unittest.TestCase):
         repo = self.target / "repo"
         repo.mkdir()
         os.symlink(str(outside / "victim"), str(repo / "CLAUDE.md"))
-        with self.assertRaises(factory.FactoryError):
+        with self.assertRaises(errors.FactoryError):
             run("install", "--tool", "claude-code", "--target", str(repo), "--no-ci")
         self.assertFalse((outside / "victim").exists())
 
@@ -413,7 +430,7 @@ class FactoryTests(unittest.TestCase):
         repo.mkdir()
         (repo / "AGENTS.md").write_text("mine\n")
         os.symlink(str(outside), str(repo / "AGENTS.md.factory-new"))
-        with self.assertRaises(factory.FactoryError):
+        with self.assertRaises(errors.FactoryError):
             run("install", "--tool", "codex", "--target", str(repo), "--no-ci")
         self.assertEqual(outside.read_text(), "precious\n")
 
@@ -423,7 +440,7 @@ class FactoryTests(unittest.TestCase):
         repo = self.target / "repo"
         repo.mkdir()
         os.symlink(str(outside), str(repo / ".github"))
-        with self.assertRaises(factory.FactoryError):
+        with self.assertRaises(errors.FactoryError):
             run(
                 "install",
                 "--tool",
@@ -479,7 +496,7 @@ class FactoryTests(unittest.TestCase):
         repo = self.target / "repo"
         repo.mkdir()
         os.symlink(str(self.target / "x"), str(repo / "CLAUDE.md"))
-        with self.assertRaises(factory.FactoryError):
+        with self.assertRaises(errors.FactoryError):
             run("install", "--tool", "claude-code", "--target", str(repo), "--no-ci")
         self.assertFalse((repo / "AGENTS.md").exists())
         self.assertFalse((repo / ".factory").exists())
@@ -592,7 +609,7 @@ class SharedPolicyTests(unittest.TestCase):
                 check.write_text(previous)
                 lock = json.loads(lock_path.read_text())
                 del lock["files"][".github/scripts/policy.json"]
-                lock["files"][".github/scripts/check_trailers.py"] = factory.digest(previous)
+                lock["files"][".github/scripts/check_trailers.py"] = integrity.digest(previous)
                 lock_path.write_text(json.dumps(lock))
                 rc, lines = run("update", "--target", tmp)
                 self.assertEqual(rc, 0, lines)
@@ -618,7 +635,7 @@ class SharedPolicyTests(unittest.TestCase):
             for path, content in ((shared, older), (repo, older_repo)):
                 text = json.dumps(content, indent=2) + "\n"
                 path.write_text(text)
-                lock["files"][path.relative_to(target).as_posix()] = factory.digest(text)
+                lock["files"][path.relative_to(target).as_posix()] = integrity.digest(text)
             lock_path.write_text(json.dumps(lock))
             rc, lines = run("update", "--target", tmp)
             self.assertEqual(rc, 0, lines)
@@ -711,8 +728,8 @@ class VendorAndLevelTests(unittest.TestCase):
 
     def test_vendor_needs_no_pin_and_copies_actions_with_their_scripts(self):
         with (
-            mock.patch.object(factory, "default_factory_repo", return_value=None),
-            mock.patch.object(factory, "source_ref", return_value="unknown"),
+            mock.patch.object(git, "default_factory_repo", return_value=None),
+            mock.patch.object(git, "source_ref", return_value="unknown"),
         ):
             rc, _ = self.install("--vendor", "--profile", "python")
         self.assertEqual(rc, 0)
@@ -823,15 +840,15 @@ class FakeGitHub:
 
 class GithubSetupTests(unittest.TestCase):
     def setUp(self):
-        self.wanted = json.loads((paths.ROOT / factory.RULESET_PATH).read_text())
-        self.orig = factory.gh_api
-        self.addCleanup(setattr, factory, "gh_api", self.orig)
+        self.wanted = json.loads((paths.ROOT / github.RULESET_PATH).read_text())
+        self.orig = github.gh_api
+        self.addCleanup(setattr, github, "gh_api", self.orig)
 
     def setup(self, fake, *extra):
-        factory.gh_api = fake
+        github.gh_api = fake
         lines = []
-        args = factory.build_parser().parse_args(["github-setup", "--repo", "acme/code", *extra])
-        return factory.cmd_github_setup(args, lines.append), lines
+        args = cli.build_parser().parse_args(["github-setup", "--repo", "acme/code", *extra])
+        return github.cmd_github_setup(args, lines.append), lines
 
     def test_check_without_ruleset_writes_nothing(self):
         fake = FakeGitHub()
@@ -895,11 +912,11 @@ class GithubSetupTests(unittest.TestCase):
         self.assertTrue(any("did not keep" in line for line in lines))
 
     def test_bad_repository_name_and_missing_gh(self):
-        factory.gh_api = FakeGitHub()
+        github.gh_api = FakeGitHub()
         for repo in ("acme", "acme/code\n", "a b/c"):
             rc = quiet_main(["github-setup", "--repo", repo])
             self.assertEqual(rc, 1, repo)
-        factory.gh_api = self.orig
+        github.gh_api = self.orig
         with mock.patch("subprocess.run", side_effect=FileNotFoundError):
             self.assertEqual(quiet_main(["github-setup", "--repo", "acme/code"]), 1)
 
@@ -912,8 +929,8 @@ class DoctorTests(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.target = Path(self._tmp.name)
         self.addCleanup(self._tmp.cleanup)
-        self.orig = factory.gh_api
-        self.addCleanup(setattr, factory, "gh_api", self.orig)
+        self.orig = github.gh_api
+        self.addCleanup(setattr, github, "gh_api", self.orig)
 
     def install(self, *extra):
         return run("install", "--harness", "codex", "--target", str(self.target), "--vendor", *extra)
@@ -951,11 +968,11 @@ class DoctorTests(unittest.TestCase):
 
     def test_ruleset_check_through_the_api(self):
         self.install("--codeowner", "@alice")
-        factory.gh_api = FakeGitHub()
+        github.gh_api = FakeGitHub()
         rc, lines = self.doctor("--repo", "acme/code")
         self.assertEqual(rc, 1)
         self.assertTrue(any("no ruleset" in line for line in lines))
-        factory.gh_api = FakeGitHub(json.loads((paths.ROOT / factory.RULESET_PATH).read_text()))
+        github.gh_api = FakeGitHub(json.loads((paths.ROOT / github.RULESET_PATH).read_text()))
         rc, lines = self.doctor("--repo", "acme/code")
         self.assertEqual(rc, 0, lines)
         self.assertTrue(any("matches" in line for line in lines))
@@ -965,8 +982,8 @@ class DoctorTests(unittest.TestCase):
         _, lines = self.doctor()
         self.assertTrue(any(line.startswith("WARN") and "no dependency scan" in line for line in lines))
         self.assertTrue(any(line.startswith("WARN") and "no code scan" in line for line in lines))
-        workflow = self.target / factory.WORKFLOW_PATH
-        text = factory.enable_step(factory.enable_step(workflow.read_text(), "deps"), "sast")
+        workflow = self.target / copies.WORKFLOW_PATH
+        text = integrity.enable_step(integrity.enable_step(workflow.read_text(), "deps"), "sast")
         workflow.write_text(text)
         rc, lines = self.doctor()
         self.assertEqual(rc, 0, lines)
@@ -974,30 +991,30 @@ class DoctorTests(unittest.TestCase):
 
     def test_second_reviewer_reported_from_the_rulesets(self):
         self.install("--codeowner", "@alice")
-        shipped = json.loads((paths.ROOT / factory.RULESET_PATH).read_text())
-        factory.gh_api = FakeGitHub(shipped)
+        shipped = json.loads((paths.ROOT / github.RULESET_PATH).read_text())
+        github.gh_api = FakeGitHub(shipped)
         rc, lines = self.doctor("--repo", "acme/code")
         self.assertEqual(rc, 0, lines)
         self.assertTrue(any(line.startswith("WARN") and "second reviewer" in line for line in lines))
         two = json.loads(json.dumps(shipped))
         pull = next(r for r in two["rules"] if r["type"] == "pull_request")
         pull["parameters"]["required_approving_review_count"] = 2
-        factory.gh_api = FakeGitHub(two)
+        github.gh_api = FakeGitHub(two)
         _, lines = self.doctor("--repo", "acme/code")
         self.assertFalse(any("second reviewer" in line for line in lines), lines)
 
     def test_unreadable_ruleset_for_the_second_reviewer_is_a_warning(self):
         self.install("--codeowner", "@alice")
-        fake = FakeGitHub(json.loads((paths.ROOT / factory.RULESET_PATH).read_text()))
+        fake = FakeGitHub(json.loads((paths.ROOT / github.RULESET_PATH).read_text()))
         calls = []
 
         def flaky(args, body=None):
             calls.append(args)
             if len(calls) == 3:  # list, the factory ruleset, then the default branch
-                raise factory.FactoryError("HTTP 403")
+                raise errors.FactoryError("HTTP 403")
             return fake(args, body)
 
-        factory.gh_api = flaky
+        github.gh_api = flaky
         rc, lines = self.doctor("--repo", "acme/code")
         self.assertEqual(rc, 0, lines)
         self.assertTrue(
@@ -1026,42 +1043,42 @@ class DoctorTests(unittest.TestCase):
 
     def test_branch_rules_are_read_page_by_page(self):
         pages = [{"default_branch": "main"}, [{"type": "deletion"}] * 100, [{"type": "pull_request"}]]
-        with mock.patch.object(factory, "gh_api", side_effect=pages) as api:
-            self.assertEqual(len(doctor.branch_rules(factory, "acme/code")), 101)
+        with mock.patch.object(github, "gh_api", side_effect=pages) as api:
+            self.assertEqual(len(doctor.branch_rules("acme/code")), 101)
         self.assertIn("page=2", api.call_args[0][0][0])
         with mock.patch.object(
-            factory, "gh_api", side_effect=[{"default_branch": "main"}, {"message": "odd"}]
+            github, "gh_api", side_effect=[{"default_branch": "main"}, {"message": "odd"}]
         ):
-            with self.assertRaises(factory.FactoryError):  # not a list: a clean error, not a crash
-                doctor.branch_rules(factory, "acme/code")
+            with self.assertRaises(errors.FactoryError):  # not a list: a clean error, not a crash
+                doctor.branch_rules("acme/code")
 
     def test_failing_rules_call_after_the_default_branch_is_a_warning(self):
         self.install("--codeowner", "@alice")
-        fake = FakeGitHub(json.loads((paths.ROOT / factory.RULESET_PATH).read_text()))
+        fake = FakeGitHub(json.loads((paths.ROOT / github.RULESET_PATH).read_text()))
 
         def flaky(args, body=None):
             if "/rules/branches/" in args[0]:
-                raise factory.FactoryError("HTTP 404")
+                raise errors.FactoryError("HTTP 404")
             return fake(args, body)
 
-        factory.gh_api = flaky
+        github.gh_api = flaky
         rc, lines = self.doctor("--repo", "acme/code")
         self.assertEqual(rc, 0, lines)
         self.assertTrue(any(line.startswith("WARN") and "could not read the rules" in line for line in lines))
         self.assertTrue(any("matches" in line for line in lines))
 
     def test_branch_rules_asks_github_for_the_default_branch(self):
-        fake = FakeGitHub(json.loads((paths.ROOT / factory.RULESET_PATH).read_text()))
+        fake = FakeGitHub(json.loads((paths.ROOT / github.RULESET_PATH).read_text()))
         fake.default_branch = "release/2.x"
-        factory.gh_api = fake
-        rules = doctor.branch_rules(factory, "acme/code")
+        github.gh_api = fake
+        rules = doctor.branch_rules("acme/code")
         self.assertIn("pull_request", [r["type"] for r in rules])
         self.assertEqual(fake.branch_reads, ["repos/acme/code/rules/branches/release%2F2.x"])
         fake.ruleset["enforcement"] = "evaluate"  # not in force: GitHub leaves it out
-        self.assertEqual(doctor.branch_rules(factory, "acme/code"), [])
+        self.assertEqual(doctor.branch_rules("acme/code"), [])
         fake.default_branch = None
-        with self.assertRaises(factory.FactoryError):
-            doctor.branch_rules(factory, "acme/code")
+        with self.assertRaises(errors.FactoryError):
+            doctor.branch_rules("acme/code")
 
     def test_scans_on_reads_only_uncommented_steps(self):
         text = (
@@ -1070,9 +1087,9 @@ class DoctorTests(unittest.TestCase):
             "  - uses: ./.github/factory/actions/sast   # vendored\n"
             "  - uses: OWNER/other/.github/actions/sastish@abc\n"
         )
-        self.assertEqual(doctor.scans_on(factory, text), {"sast"})
+        self.assertEqual(doctor.scans_on(text), {"sast"})
         pinned = "      - uses: OWNER/soc-software-factory/.github/actions/deps@0123abcd\n"
-        self.assertEqual(doctor.scans_on(factory, pinned), {"deps"})
+        self.assertEqual(doctor.scans_on(pinned), {"deps"})
 
     def git_origin(self, url):
         real_run(["git", "init", "-q", str(self.target)], check=True)
@@ -1081,7 +1098,7 @@ class DoctorTests(unittest.TestCase):
     def test_repository_from_origin_without_repo(self):
         self.install("--codeowner", "@alice")
         self.git_origin("git@github.com:acme/code.git")
-        factory.gh_api = FakeGitHub(json.loads((paths.ROOT / factory.RULESET_PATH).read_text()))
+        github.gh_api = FakeGitHub(json.loads((paths.ROOT / github.RULESET_PATH).read_text()))
         rc, lines = self.doctor()
         self.assertEqual(rc, 0, lines)
         self.assertIn("repository: acme/code (from origin; --offline to skip GitHub)", lines)
@@ -1095,7 +1112,7 @@ class DoctorTests(unittest.TestCase):
         def no_call(*a, **k):
             raise AssertionError("GitHub was called")
 
-        factory.gh_api = no_call
+        github.gh_api = no_call
         self.git_origin("https://github.com/acme/code.git")
         rc, lines = self.doctor("--offline")
         self.assertEqual(rc, 0, lines)
@@ -1114,9 +1131,9 @@ class DoctorTests(unittest.TestCase):
         self.git_origin("https://github.com/acme/code")
 
         def boom(*a, **k):
-            raise factory.FactoryError("gh: not logged in")
+            raise errors.FactoryError("gh: not logged in")
 
-        factory.gh_api = boom
+        github.gh_api = boom
         rc, lines = self.doctor()
         self.assertEqual(rc, 1)
         self.assertTrue(any("Or run with --offline" in line for line in lines))
@@ -1124,14 +1141,14 @@ class DoctorTests(unittest.TestCase):
     def test_origin_lookup_is_pinned_to_github_com(self):
         self.install("--codeowner", "@alice")
         self.git_origin("https://tok3n@github.com/acme/code.git")
-        fake = FakeGitHub(json.loads((paths.ROOT / factory.RULESET_PATH).read_text()))
+        fake = FakeGitHub(json.loads((paths.ROOT / github.RULESET_PATH).read_text()))
         hosts = []
 
         def spy(args, body=None):
             hosts.append(os.environ.get("GH_HOST"))
             return fake(args, body)
 
-        factory.gh_api = spy
+        github.gh_api = spy
         with mock.patch.dict(os.environ, {"GH_HOST": "ghe.example.com"}):
             rc, lines = self.doctor()
             self.assertEqual(os.environ["GH_HOST"], "ghe.example.com")  # put back afterwards
@@ -1149,7 +1166,7 @@ class DoctorTests(unittest.TestCase):
         def no_call(*a, **k):
             raise AssertionError("GitHub was called")
 
-        factory.gh_api = no_call
+        github.gh_api = no_call
         real_run(["git", "init", "-q", str(self.target)], check=True)  # no origin at all
         for url in (None, "git@github-work:acme/code.git", "https://ghe.example.com/acme/code"):
             if url:
@@ -1173,7 +1190,7 @@ class DoctorTests(unittest.TestCase):
         def no_call(*a, **k):
             raise AssertionError("GitHub was called")
 
-        factory.gh_api = no_call
+        github.gh_api = no_call
         rc, lines = self.doctor()
         self.assertEqual(rc, 0, lines)
         self.assertTrue(any("not checked, nor whether C3" in line for line in lines))
@@ -1185,7 +1202,7 @@ class DoctorTests(unittest.TestCase):
         def no_call(*a, **k):
             raise AssertionError("GitHub was called")
 
-        factory.gh_api = no_call
+        github.gh_api = no_call
         rc, lines = self.doctor()
         self.assertEqual(rc, 0, lines)
 
@@ -1216,9 +1233,9 @@ class DoctorTests(unittest.TestCase):
         self.install("--codeowner", "@alice")
 
         def boom(*a, **k):
-            raise factory.FactoryError("gh: not logged in")
+            raise errors.FactoryError("gh: not logged in")
 
-        factory.gh_api = boom
+        github.gh_api = boom
         rc, lines = self.doctor("--repo", "acme/code")
         self.assertEqual(rc, 1)
         self.assertTrue(any(line.startswith("FAIL") and "could not check" in line for line in lines))
@@ -1299,7 +1316,7 @@ class InitTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
     def git(self, *args):
-        return factory.git(self.target, *args)
+        return git.git(self.target, *args)
 
     def init(self, *extra):
         if {"--commit", "--push"} & set(extra) and "--assisted" not in extra:
@@ -1376,20 +1393,20 @@ class InitTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as tmp:
                 remote, target = Path(tmp) / "o.git", Path(tmp) / "a"
                 target.mkdir()
-                factory.git(Path(tmp), "init", "-q", "--bare", str(remote))
-                factory.git(target, "init", "-q")
+                git.git(Path(tmp), "init", "-q", "--bare", str(remote))
+                git.git(target, "init", "-q")
                 flags = (*extra, "--assisted", "none")
                 rc, lines = run("init", "--harness", "codex", "--target", str(target), "--vendor", *flags)
                 self.assertEqual(rc, 0)
                 self.assertEqual(self.follow(lines, str(remote)), ["main", "chore/install-factory"], extra)
-                self.assertEqual(factory.git(remote, "log", "--format=%s", "main"), "chore: initial commit")
+                self.assertEqual(git.git(remote, "log", "--format=%s", "main"), "chore: initial commit")
                 gh = next(line for line in lines if "gh pr create" in line)
                 self.assertIn("--base main", gh)
 
     def test_local_history_and_empty_remote_push_main_first(self):
         with tempfile.TemporaryDirectory() as tmp:
             remote = Path(tmp) / "o.git"
-            factory.git(Path(tmp), "init", "-q", "--bare", str(remote))
+            git.git(Path(tmp), "init", "-q", "--bare", str(remote))
             self.git("init", "-q", "-b", "main")
             (self.target / "README.md").write_text("hi\n")
             self.git("add", "README.md")
@@ -1404,13 +1421,13 @@ class InitTests(unittest.TestCase):
             self.git("remote", "add", "origin", str(remote))
             fake_gh = mock.Mock(returncode=0, stdout="url", stderr="")
             with mock.patch.object(
-                factory.subprocess,
+                git.subprocess,
                 "run",
                 side_effect=lambda cmd, **kw: fake_gh if cmd[0] == "gh" else real_run(cmd, **kw),
             ):
                 rc, lines = self.init("--push")
             self.assertEqual(rc, 0, lines)
-            heads = factory.git(remote, "for-each-ref", "--format=%(refname:short)", "refs/heads")
+            heads = git.git(remote, "for-each-ref", "--format=%(refname:short)", "refs/heads")
             self.assertEqual(sorted(heads.split()), ["chore/install-factory", "main"])
 
     def test_an_origin_that_is_not_on_github_com_is_not_added_twice(self):
@@ -1423,13 +1440,13 @@ class InitTests(unittest.TestCase):
         rc, _ = self.init("--dry-run", "--commit")
         self.assertEqual(rc, 0)
         self.assertFalse((self.target / ".factory").exists())
-        with self.assertRaises(factory.FactoryError):
+        with self.assertRaises(errors.FactoryError):
             self.init("--commit")
         self.assertFalse((self.target / ".factory").exists())  # nothing written before the refusal
 
     def test_push_without_a_remote_fails_cleanly(self):
         self.git("init", "-q")
-        with self.assertRaises(factory.FactoryError) as caught:
+        with self.assertRaises(errors.FactoryError) as caught:
             self.init("--push")
         self.assertIn("origin", str(caught.exception))
         self.assertFalse((self.target / ".factory").exists())
@@ -1441,17 +1458,17 @@ class InitTests(unittest.TestCase):
         self.git("commit", "-q", "-m", "first")
         (self.target / "unrelated.txt").write_text("x\n")
         self.git("add", "unrelated.txt")
-        with self.assertRaises(factory.FactoryError) as caught:
+        with self.assertRaises(errors.FactoryError) as caught:
             self.init("--commit")
         self.assertIn("staged", str(caught.exception))
         self.assertFalse((self.target / ".factory").exists())
         # staged files in an empty repository are refused too (they would land in the initial commit)
         other = tempfile.TemporaryDirectory()
         self.addCleanup(other.cleanup)
-        factory.git(Path(other.name), "init", "-q")
+        git.git(Path(other.name), "init", "-q")
         (Path(other.name) / "secret.txt").write_text("x\n")
-        factory.git(Path(other.name), "add", "secret.txt")
-        with self.assertRaises(factory.FactoryError):
+        git.git(Path(other.name), "add", "secret.txt")
+        with self.assertRaises(errors.FactoryError):
             flags = ("--vendor", "--commit", "--assisted", "none")
             run("init", "--harness", "codex", "--target", other.name, *flags)
 
@@ -1462,7 +1479,7 @@ class InitTests(unittest.TestCase):
         self.git("commit", "-q", "-m", "first")
         self.git("branch", "taken")
         for name in ("bad name", "--orphan", "taken", "a..b"):
-            with self.assertRaises(factory.FactoryError, msg=name):
+            with self.assertRaises(errors.FactoryError, msg=name):
                 self.init("--commit", "--branch=" + name)
             self.assertFalse((self.target / ".factory").exists(), name)
         self.assertEqual(self.git("rev-list", "--count", "HEAD"), "1")
@@ -1480,25 +1497,25 @@ class InitTests(unittest.TestCase):
         parsed = self.git("log", "-1", "--format=%(trailers:only,unfold)")  # what git itself sees
         self.assertEqual(parsed.split("\n"), ["Factory-Assisted: codex/D2", "Change-Class: C3"])
         for bad in ("codex/D3", "x y", "codex"):
-            with self.assertRaises(factory.FactoryError, msg=bad):
+            with self.assertRaises(errors.FactoryError, msg=bad):
                 run("init", "--harness", "codex", "--target", self.target.as_posix(), "--assisted", bad)
 
     def test_gh_failure_is_an_error_after_the_push(self):
         remote = tempfile.TemporaryDirectory()
         self.addCleanup(remote.cleanup)
-        factory.git(Path(remote.name), "init", "-q", "--bare")
+        git.git(Path(remote.name), "init", "-q", "--bare")
         self.git("init", "-q", "-b", "main")
         self.git("remote", "add", "origin", remote.name)
         failed = mock.Mock(returncode=1, stdout="", stderr="not logged in")
         with mock.patch.object(
-            factory.subprocess,
+            git.subprocess,
             "run",
             side_effect=lambda cmd, **kw: failed if cmd[0] == "gh" else real_run(cmd, **kw),
         ):
-            with self.assertRaises(factory.FactoryError) as caught:
+            with self.assertRaises(errors.FactoryError) as caught:
                 self.init("--push")
         self.assertIn("gh pr create failed", str(caught.exception))
-        heads = factory.git(Path(remote.name), "for-each-ref", "--format=%(refname:short)", "refs/heads")
+        heads = git.git(Path(remote.name), "for-each-ref", "--format=%(refname:short)", "refs/heads")
         self.assertEqual(
             sorted(heads.split()), ["chore/install-factory", "main"]
         )  # empty repo: main pushed too
@@ -1539,7 +1556,7 @@ class DriftTests(unittest.TestCase):
             self.failed(rel)
             lock_path = self.target / ".factory/lock.json"
             lock = json.loads(lock_path.read_text())
-            lock["files"][rel] = factory.file_digest(self.target / rel)
+            lock["files"][rel] = integrity.file_digest(self.target / rel)
             lock_path.write_text(json.dumps(lock))
             self.failed(rel)
             del lock["files"][rel]
@@ -1590,7 +1607,7 @@ class DriftTests(unittest.TestCase):
         self.assertEqual((self.target / "AGENTS.md").read_text(), "our own rules\n")
         self.assertEqual(self.doctor()[0], 0)
         self.assertEqual(run("update", "--target", str(self.target))[0], 0)  # it stays kept
-        with self.assertRaises(factory.FactoryError):
+        with self.assertRaises(errors.FactoryError):
             run("update", "--target", str(self.target), "--keep", "README.md")
 
     def lock_params(self, **changes):
@@ -1656,7 +1673,7 @@ class DriftTests(unittest.TestCase):
         self.assertEqual(run(*keep)[0], 0)
         self.assertEqual(run("verify", "--target", str(self.target))[0], 1)  # still differs from the factory
         self.edit(self.WORKFLOW, "fetch-depth: 0", "fetch-depth: 1")
-        with self.assertRaises(factory.FactoryError):
+        with self.assertRaises(errors.FactoryError):
             run(*keep)
 
     def test_verify_prints_names_inert(self):
@@ -1672,25 +1689,25 @@ class DriftTests(unittest.TestCase):
         for make in (lambda t: (t / ".factory").write_text(""), lambda t: (t / "AGENTS.md").mkdir()):
             with tempfile.TemporaryDirectory() as tmp:
                 make(Path(tmp))
-                with self.assertRaises(factory.FactoryError):
+                with self.assertRaises(errors.FactoryError):
                     run("install", "--harness", "codex", "--target", tmp, "--vendor")
                 self.assertEqual(len(list(Path(tmp).iterdir())), 1)
 
     def test_commit_and_push_need_a_declaration(self):
         for flag in ("--commit", "--push"):
-            with self.assertRaises(factory.FactoryError) as caught:
+            with self.assertRaises(errors.FactoryError) as caught:
                 run("init", "--harness", "codex", "--target", str(self.target), "--vendor", flag)
             self.assertIn("--assisted is required", str(caught.exception))
         self.assertEqual(list(self.target.iterdir()), [])
 
     def test_rulesets_are_read_page_by_page(self):
         pages = [[{"name": "r%d" % i} for i in range(100)], [{"name": "last"}]]
-        with mock.patch.object(factory, "gh_api", side_effect=pages) as api:
-            self.assertEqual(len(factory.list_rulesets("acme/code")), 101)
+        with mock.patch.object(github, "gh_api", side_effect=pages) as api:
+            self.assertEqual(len(github.list_rulesets("acme/code")), 101)
         self.assertIn("page=2", api.call_args[0][0][0])
-        with mock.patch.object(factory, "gh_api", return_value={"message": "odd"}):
-            with self.assertRaises(factory.FactoryError):
-                factory.list_rulesets("acme/code")
+        with mock.patch.object(github, "gh_api", return_value={"message": "odd"}):
+            with self.assertRaises(errors.FactoryError):
+                github.list_rulesets("acme/code")
 
 
 class VendorLintTests(unittest.TestCase):
@@ -1769,11 +1786,11 @@ class SecretScanScopeTests(unittest.TestCase):
 
 class RulesetConditionTests(unittest.TestCase):
     def test_an_excluded_branch_is_drift(self):
-        wanted = json.loads((paths.ROOT / factory.RULESET_PATH).read_text())
+        wanted = json.loads((paths.ROOT / github.RULESET_PATH).read_text())
         actual = json.loads(json.dumps(wanted))
-        self.assertEqual(factory.ruleset_drift(wanted, actual), [])
+        self.assertEqual(github.ruleset_drift(wanted, actual), [])
         actual["conditions"]["ref_name"]["exclude"] = ["refs/heads/main"]
-        self.assertTrue(any("conditions" in line for line in factory.ruleset_drift(wanted, actual)))
+        self.assertTrue(any("conditions" in line for line in github.ruleset_drift(wanted, actual)))
 
 
 class HardeningTests(unittest.TestCase):
@@ -1842,13 +1859,13 @@ class HardeningTests(unittest.TestCase):
         self.assertIn('-v "$PWD:/repo:ro"', text)
 
     def test_6_the_required_check_must_come_from_github_actions(self):
-        wanted = json.loads((paths.ROOT / factory.RULESET_PATH).read_text())
+        wanted = json.loads((paths.ROOT / github.RULESET_PATH).read_text())
         rule = next(r for r in wanted["rules"] if r["type"] == "required_status_checks")
         checks = rule["parameters"]["required_status_checks"]
         self.assertEqual(checks, [{"context": "guardrails", "integration_id": 15368}])
 
     def test_7_a_ruleset_accepting_any_source_is_reported_and_fixed(self):
-        wanted = json.loads((paths.ROOT / factory.RULESET_PATH).read_text())
+        wanted = json.loads((paths.ROOT / github.RULESET_PATH).read_text())
         for source in (None, 1):
             stored = json.loads(json.dumps(wanted))
             check = stored["rules"][3]["parameters"]["required_status_checks"][0]
@@ -1856,14 +1873,14 @@ class HardeningTests(unittest.TestCase):
             if source:
                 check["integration_id"] = source
             fake = FakeGitHub(stored)
-            with mock.patch.object(factory, "gh_api", fake):
+            with mock.patch.object(github, "gh_api", fake):
                 lines = []
-                args = factory.build_parser().parse_args(["github-setup", "--repo", "acme/code"])
-                self.assertEqual(factory.cmd_github_setup(args, lines.append), 1, lines)
+                args = cli.build_parser().parse_args(["github-setup", "--repo", "acme/code"])
+                self.assertEqual(github.cmd_github_setup(args, lines.append), 1, lines)
                 self.assertTrue(any("required_status_checks" in line for line in lines), lines)
                 self.assertEqual(fake.writes, [])
-                args = factory.build_parser().parse_args(["github-setup", "--repo", "acme/code", "--apply"])
-                self.assertEqual(factory.cmd_github_setup(args, lines.append), 0, lines)
+                args = cli.build_parser().parse_args(["github-setup", "--repo", "acme/code", "--apply"])
+                self.assertEqual(github.cmd_github_setup(args, lines.append), 0, lines)
                 self.assertEqual(fake.writes, [("PUT", "repos/acme/code/rulesets/7")])
 
     def test_8_doctor_reports_an_unpinned_workflow_and_update_replaces_it(self):
@@ -1876,7 +1893,7 @@ class HardeningTests(unittest.TestCase):
             workflow.write_text(old)
             lock_path = target / ".factory/lock.json"
             lock = json.loads(lock_path.read_text())
-            lock["files"][".github/workflows/guardrails.yml"] = factory.file_digest(workflow)
+            lock["files"][".github/workflows/guardrails.yml"] = integrity.file_digest(workflow)
             lock_path.write_text(json.dumps(lock))
             self.assertEqual(run("doctor", "--target", tmp)[0], 1)
             self.assertEqual(run("update", "--target", tmp)[0], 0)
@@ -1908,5 +1925,5 @@ class SkillTests(unittest.TestCase):
 
     def test_codeowners_cover_the_skill_folders(self):
         for tool, folder in (("claude-code", "/.claude/"), ("codex", "/.agents/")):
-            text = factory.codeowners_text({"codeowner": "@alice"}, tool)
+            text = render.codeowners_text({"codeowner": "@alice"}, tool)
             self.assertIn(folder, text)

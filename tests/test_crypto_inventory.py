@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from test_claude_harness import HarnessCase  # noqa: E402
 
-from soc_factory import factory, paths  # noqa: E402
+from soc_factory import harnesses, paths, render  # noqa: E402
 
 SOURCE = paths.ROOT / "assets/skills/crypto-inventory/SKILL.md"
 
@@ -90,12 +90,12 @@ class RuleTests(SkillCase):
 
 class InstallTests(HarnessCase):
     def test_every_agent_with_plan_change_gets_it(self):
-        for tool, folder in factory.SKILL_DIRS.items():
+        for tool, folder in harnesses.SKILL_DIRS.items():
             target = self.repo(tool)
             self.assertEqual(
                 (target / folder / "crypto-inventory/SKILL.md").read_bytes(), SOURCE.read_bytes(), tool
             )
-        self.assertNotIn("crypto-inventory", " ".join(factory.render({"tool": "genie-code", "no_ci": True})))
+        self.assertNotIn("crypto-inventory", " ".join(render.render({"tool": "genie-code", "no_ci": True})))
 
 
 class LifecycleTests(unittest.TestCase):

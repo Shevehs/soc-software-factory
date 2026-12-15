@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from test_claude_harness import HarnessCase, run_factory  # noqa: E402
 
-from soc_factory import factory, paths  # noqa: E402
+from soc_factory import harnesses, lockfile, paths  # noqa: E402
 
 SOURCE = paths.ROOT / "assets/skills/plan-change/SKILL.md"
 
@@ -30,7 +30,7 @@ class FormatTests(unittest.TestCase):
 
 class InstallTests(HarnessCase):
     def test_7_installed_where_each_agent_reads_it_and_owned(self):
-        for tool, folder in factory.SKILL_DIRS.items():
+        for tool, folder in harnesses.SKILL_DIRS.items():
             target = self.repo(tool)
             rel = folder + "/plan-change/SKILL.md"
             self.assertEqual((target / rel).read_text(), SOURCE.read_text(), tool)
@@ -39,8 +39,8 @@ class InstallTests(HarnessCase):
 
     def test_7_update_installs_it_and_doctor_reports_it_missing(self):
         target = self.repo("codex")
-        rel = factory.SKILL_DIRS["codex"] + "/plan-change/SKILL.md"
-        lock_path = target / factory.LOCK_PATH
+        rel = harnesses.SKILL_DIRS["codex"] + "/plan-change/SKILL.md"
+        lock_path = target / lockfile.LOCK_PATH
         lock = json.loads(lock_path.read_text())
         del lock["files"][rel]  # as an install made before the skill existed
         lock_path.write_text(json.dumps(lock))
