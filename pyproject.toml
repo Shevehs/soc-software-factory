@@ -31,6 +31,7 @@ bypass-selection = true            # everything in the wheel is listed below
 "scripts/check_protected_tests.py" = "soc_factory/data/scripts/check_protected_tests.py"
 "scripts/check_trailers.py" = "soc_factory/data/scripts/check_trailers.py"
 "scripts/check_unicode.py" = "soc_factory/data/scripts/check_unicode.py"
+"scripts/doctor.py" = "soc_factory/data/scripts/doctor.py"
 "scripts/local_check.py" = "soc_factory/data/scripts/local_check.py"
 "scripts/run_tests.py" = "soc_factory/data/scripts/run_tests.py"
 "scripts/sync_report.py" = "soc_factory/data/scripts/sync_report.py"
