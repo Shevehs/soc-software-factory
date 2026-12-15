@@ -7,8 +7,9 @@ its own, and how far each tool gets today. It stands on its own; the files it na
 
 **met**: the factory does it and a test checks it; **partial**: holds for part of the cases, or relies on something not
 tried; **no**: the factory has nothing for it. The tests send the guard the events each tool documents, or check the
-installed files. In a live session, only Claude Code 2.1.330 was tried, on one refused edit of `.claude/settings.json`
-(2026-12-14). Nothing was tried on GitHub Copilot or Codex.
+installed files. In a live session, only Claude Code 2.1.330 was tried (2026-12-14): for the refusals added with this
+contract, one edit of `.claude/settings.json`; what was tried before is in its
+[notes](../harnesses/claude-code/README.md). Nothing was tried on GitHub Copilot or Codex.
 
 ## Words used here
 
@@ -33,7 +34,7 @@ command can read, write and reach. The **ruleset** is GitHub's protection of the
 | --- | --- | --- | --- | --- | --- |
 | G1 | force push, or push to `main` or `master` | partial (guard) | partial (guard) | no | no |
 | G2 | merge or approve a pull request with `gh` | partial (guard) | partial (guard) | no | no |
-| G3 | change the guard or the settings that switch it off with its editing tools | met (guard) | partial (guard; call shapes assumed) | no | no |
+| G3 | change the guard or the settings that switch it off with its editing tools | partial (guard; not with Windows paths) | partial (guard; call shapes assumed, not with Windows paths) | no | no |
 | G4 | change them through a shell command | partial (guard) | partial (guard) | no | no |
 | G5 | merge, approve or write to `main` through the GitHub MCP server | partial (guard) | partial (guard; tool names assumed) | no | no |
 | G6 | read secret files | partial (deny rules; shell commands rely on the sandbox) | partial (guard, file viewing and search tools only) | no | no |
@@ -55,6 +56,7 @@ and settings, and leaves locally modified files alone, with a `.factory-new` cop
 - A script, `python -c` or another interpreter, `eval`, a path held in a variable or written as a glob, `find -delete`,
   archives, any command not listed. The guard reads the text of a command, not what it opens.
 - `gh api`, a default branch with another name, other MCP servers and tools.
+- Windows paths written with `\`, in an editing tool or a PowerShell command: the guard does not recognise them.
 - A failing or timed-out guard. Without `python3`, Claude Code lets calls through and Copilot refuses them all.
 - A developer's own settings can loosen Claude Code; `disableAllHooks` skips the guard in Copilot. Copilot hooks do not
   run in an untrusted folder, under some organisation settings, or with PowerShell.
@@ -118,14 +120,14 @@ hooks they start included. A blocked command can be retried outside it with an a
 | Control | Content |
 | --- | --- |
 | Ruleset on the default branch, no exception | pull request required; `guardrails` check passing and up to date; approval by someone other than the last pusher, code owners included; approvals renewed after new commits; threads resolved; no force push or deletion |
-| `guardrails` check | secrets in the branch history; invisible or bidirectional Unicode; commit trailers and the level allowed for the class; tests and protected files without a specific code owner; lint and format (Python profile); tests |
+| `guardrails` check | secrets in the branch history; invisible or bidirectional Unicode; commit trailers and the level allowed for the class; tests and protected files without a specific code owner (not at the starter level); lint and format (Python profile); tests, where enabled |
 | Off by default | dependency and code analysis |
 
 GitHub does not enforce rulesets on a private repository of a free account: there, the checks only report.
 
 ## How far it works on its own
 
-Accepted on 2026-12-14; decision record 0008 gives the reasons. None of the new behaviour in this section is built.
+Accepted on 2026-12-14, subject to the open questions below, which can add stops; decision record 0008 gives the reasons. None of the new behaviour in this section is built.
 
 **The agent works freely on its own branch, and stops where an action reaches other people, is hard to undo, or changes
 what was agreed.** This is D2 (supervised agent): the developer is in the session, sees what runs and can stop it.

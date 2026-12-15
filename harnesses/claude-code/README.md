@@ -22,7 +22,8 @@ under `.github/`, `.factory/` and `.claude/` asked first. Not tried: Linux, WSL2
 
 It cannot change the guard or a `settings.json` or `settings.local.json`, in the repository or in `~/.claude`: you do,
 including a permission rule, a status line or a theme there, and merging `settings.json.factory-new`. Copying or moving
-a file directly into a `.claude` folder, or removing one, is refused too, whichever project it is in. An installation
+a file directly into a `.claude`, `.github` or `.github/hooks` folder, or removing one, is refused too, whichever
+project it is in. An installation
 whose settings you changed keeps them: until you copy the factory's two `PreToolUse` matchers, `doctor` warns that the
 guard does not run before the editing and MCP tools. The [agent contract](../../docs/agent-contract.md) compares the
 tools.
