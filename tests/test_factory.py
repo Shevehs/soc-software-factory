@@ -893,6 +893,121 @@ class DoctorTests(unittest.TestCase):
         pinned = "      - uses: OWNER/soc-software-factory/.github/actions/deps@0123abcd\n"
         self.assertEqual(doctor.scans_on(factory, pinned), {"deps"})
 
+    def git_origin(self, url):
+        real_run(["git", "init", "-q", str(self.target)], check=True)
+        real_run(["git", "-C", str(self.target), "remote", "add", "origin", url], check=True)
+
+    def test_repository_from_origin_without_repo(self):
+        self.install("--codeowner", "@alice")
+        self.git_origin("git@github.com:acme/code.git")
+        factory.gh_api = FakeGitHub(json.loads((factory.ROOT / factory.RULESET_PATH).read_text()))
+        rc, lines = self.doctor()
+        self.assertEqual(rc, 0, lines)
+        self.assertIn("repository: acme/code (from origin; --offline to skip GitHub)", lines)
+        self.assertTrue(any("matches" in line for line in lines))
+        self.assertTrue(any("second reviewer" in line for line in lines))
+        self.assertEqual(lines[-1], "ready")
+
+    def test_offline_and_other_hosts_do_not_call_github(self):
+        self.install("--codeowner", "@alice")
+
+        def no_call(*a, **k):
+            raise AssertionError("GitHub was called")
+
+        factory.gh_api = no_call
+        self.git_origin("https://github.com/acme/code.git")
+        rc, lines = self.doctor("--offline")
+        self.assertEqual(rc, 0, lines)
+        self.assertTrue(any("not checked (--offline)" in line for line in lines))
+        real_run(
+            ["git", "-C", str(self.target), "remote", "set-url", "origin", "https://gitlab.com/acme/code"]
+        )
+        rc, lines = self.doctor()
+        self.assertEqual(rc, 0, lines)
+        self.assertTrue(any("not checked, nor whether C3" in line for line in lines))
+        with self.assertRaises(SystemExit):  # argparse: the two cannot go together
+            quiet_main(["doctor", "--repo", "acme/code", "--offline"])
+
+    def test_origin_check_failure_points_to_offline(self):
+        self.install("--codeowner", "@alice")
+        self.git_origin("https://github.com/acme/code")
+
+        def boom(*a, **k):
+            raise factory.FactoryError("gh: not logged in")
+
+        factory.gh_api = boom
+        rc, lines = self.doctor()
+        self.assertEqual(rc, 1)
+        self.assertTrue(any("Or run with --offline" in line for line in lines))
+
+    def test_origin_lookup_is_pinned_to_github_com(self):
+        self.install("--codeowner", "@alice")
+        self.git_origin("https://tok3n@github.com/acme/code.git")
+        fake = FakeGitHub(json.loads((factory.ROOT / factory.RULESET_PATH).read_text()))
+        hosts = []
+
+        def spy(args, body=None):
+            hosts.append(os.environ.get("GH_HOST"))
+            return fake(args, body)
+
+        factory.gh_api = spy
+        with mock.patch.dict(os.environ, {"GH_HOST": "ghe.example.com"}):
+            rc, lines = self.doctor()
+            self.assertEqual(os.environ["GH_HOST"], "ghe.example.com")  # put back afterwards
+            self.assertEqual(rc, 0, lines)
+            self.assertEqual(set(hosts), {"github.com"})
+            self.assertFalse(any("tok3n" in line for line in lines))  # the address is never printed
+            hosts.clear()
+            rc, lines = self.doctor("--repo", "other/name")  # explicit: gh's own host, no origin line
+            self.assertEqual(set(hosts), {"ghe.example.com"})
+            self.assertFalse(any("from origin" in line for line in lines))
+
+    def test_no_github_origin_is_not_checked(self):
+        self.install("--codeowner", "@alice")
+
+        def no_call(*a, **k):
+            raise AssertionError("GitHub was called")
+
+        factory.gh_api = no_call
+        real_run(["git", "init", "-q", str(self.target)], check=True)  # no origin at all
+        for url in (None, "git@github-work:acme/code.git", "https://ghe.example.com/acme/code"):
+            if url:
+                real_run(["git", "-C", str(self.target), "remote", "remove", "origin"], capture_output=True)
+                real_run(["git", "-C", str(self.target), "remote", "add", "origin", url], check=True)
+            rc, lines = self.doctor()
+            self.assertEqual(rc, 0, (url, lines))
+            self.assertTrue(any("not checked, nor whether C3" in line for line in lines), url)
+
+    def test_target_inside_another_repository_does_not_use_its_origin(self):
+        outer = Path(self._tmp.name) / "outer"
+        outer.mkdir()
+        real_run(["git", "init", "-q", str(outer)], check=True)
+        real_run(
+            ["git", "-C", str(outer), "remote", "add", "origin", "https://github.com/acme/outer"], check=True
+        )
+        self.target = outer / "sub"
+        self.target.mkdir()
+        self.install("--codeowner", "@alice")
+
+        def no_call(*a, **k):
+            raise AssertionError("GitHub was called")
+
+        factory.gh_api = no_call
+        rc, lines = self.doctor()
+        self.assertEqual(rc, 0, lines)
+        self.assertTrue(any("not checked, nor whether C3" in line for line in lines))
+
+    def test_starter_level_does_not_call_github_from_origin(self):
+        self.install("--level", "starter")
+        self.git_origin("https://github.com/acme/code")
+
+        def no_call(*a, **k):
+            raise AssertionError("GitHub was called")
+
+        factory.gh_api = no_call
+        rc, lines = self.doctor()
+        self.assertEqual(rc, 0, lines)
+
     def test_starter_level_does_not_need_codeowners(self):
         self.install("--level", "starter")
         rc, lines = self.doctor()

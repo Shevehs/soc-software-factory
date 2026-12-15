@@ -65,6 +65,55 @@ def two_reviewer_rule(rulesets):
     return False
 
 
+def check_github(f, repo, report, from_origin):
+    """Check the rulesets of `repo` on GitHub; return True when the factory ruleset was read."""
+    checked = False
+    try:
+        wanted = json.loads(f.read_source(f.RULESET_PATH))
+        listed = f.list_rulesets(repo)
+        found = next((r for r in listed if r.get("name") == wanted["name"]), None)
+        if found is None:
+            report(
+                "FAIL",
+                "no ruleset %s on %s" % (wanted["name"], repo),
+                "run: %s github-setup --repo %s --apply" % (f.cli(), repo),
+            )
+        else:
+            problems = f.ruleset_drift(wanted, f.gh_api(["repos/%s/rulesets/%s" % (repo, found["id"])]))
+            if problems:
+                report(
+                    "FAIL",
+                    "ruleset differs: %s" % "; ".join(problems),
+                    "run: %s github-setup --repo %s --apply" % (f.cli(), repo),
+                )
+            else:
+                report("ok", "ruleset %s matches" % wanted["name"])
+        checked = True
+    except f.FactoryError as exc:
+        report(
+            "FAIL",
+            "could not check the ruleset (%s)" % exc,
+            "is gh installed and logged in (gh auth login)?"
+            + (" Or run with --offline." if from_origin else ""),
+        )
+    if checked:
+        try:  # advisory: a ruleset it cannot read is a warning, never a failure
+            rulesets = [
+                f.gh_api(["repos/%s/rulesets/%s" % (repo, r["id"])]) or {}
+                for r in listed
+                if counts(r)  # the list carries enforcement and target, not the rules
+            ]
+            if not two_reviewer_rule(rulesets):
+                report(
+                    "WARN",
+                    "no ruleset requires a second reviewer: C3 changes rely on people to ask for one",
+                    "with an organisation team, require it on the C3 paths (the factory's ADR 0012)",
+                )
+        except f.FactoryError as exc:
+            report("WARN", "could not read the rulesets to look for a second reviewer (%s)" % exc)
+    return checked
+
+
 def run(f, args, log=print):
     """Report on --target, one line per finding; see the exit codes above."""
     target = f.target_dir(args.target)
@@ -251,56 +300,26 @@ def run(f, args, log=print):
                 report("ok", "CODEOWNERS has a specific owner for tests and protected files")
     if (target / ".git").exists() and not f.local_checks().hook_runs(target):
         report("WARN", "no pre-commit hook run by git in this clone (optional)", "%s hook install" % f.cli())
-    if args.repo:
-        if not f.REPO_RE.fullmatch(args.repo):
+    repo, from_origin = args.repo, False
+    if repo is None and not args.offline and params.get("level") != "starter" and (target / ".git").exists():
+        try:  # the repository's own origin: GitHub is called without --repo (ADR 0001)
+            repo, from_origin = f.origin_repository(target), True
+            log("repository: %s (from origin; --offline to skip GitHub)" % repo)
+        except f.FactoryError:
+            pass  # no origin on github.com: reported as not checked below
+    if repo:
+        if not f.REPO_RE.fullmatch(repo):
             raise f.FactoryError("--repo must look like OWNER/NAME")
-        try:
-            wanted = json.loads(f.read_source(f.RULESET_PATH))
-            listed = f.list_rulesets(args.repo)
-            found = next((r for r in listed if r.get("name") == wanted["name"]), None)
-            if found is None:
-                report(
-                    "FAIL",
-                    "no ruleset %s on %s" % (wanted["name"], args.repo),
-                    "run: %s github-setup --repo %s --apply" % (f.cli(), args.repo),
-                )
-            else:
-                problems = f.ruleset_drift(
-                    wanted, f.gh_api(["repos/%s/rulesets/%s" % (args.repo, found["id"])])
-                )
-                if problems:
-                    report(
-                        "FAIL",
-                        "ruleset differs: %s" % "; ".join(problems),
-                        "run: %s github-setup --repo %s --apply" % (f.cli(), args.repo),
-                    )
-                else:
-                    report("ok", "ruleset %s matches" % wanted["name"])
-            ruleset_checked = True
-        except f.FactoryError as exc:
-            report(
-                "FAIL",
-                "could not check the ruleset (%s)" % exc,
-                "is gh installed and logged in (gh auth login)?",
-            )
-        if ruleset_checked:
-            try:  # advisory: a ruleset it cannot read is a warning, never a failure
-                rulesets = [
-                    f.gh_api(["repos/%s/rulesets/%s" % (args.repo, r["id"])]) or {}
-                    for r in listed
-                    if counts(r)  # the list carries enforcement and target, not the rules
-                ]
-                if not two_reviewer_rule(rulesets):
-                    report(
-                        "WARN",
-                        "no ruleset requires a second reviewer: C3 changes rely on people to ask for one",
-                        "with an organisation team, require it on the C3 paths (the factory's ADR 0012)",
-                    )
-            except f.FactoryError as exc:
-                report("WARN", "could not read the rulesets to look for a second reviewer (%s)" % exc)
+        # a github.com origin is looked up on github.com, whatever GH_HOST says
+        with f.github_com(from_origin):
+            ruleset_checked = check_github(f, repo, report, from_origin)
     elif params.get("level") != "starter":
         report(
-            "WARN", "GitHub ruleset not checked", "add --repo OWNER/NAME (the ruleset is what blocks merging)"
+            "WARN",
+            "GitHub ruleset not checked%s, nor whether C3 gets a second reviewer"
+            % (" (--offline)" if args.offline else ""),
+            "without --offline, in a clone whose origin is on github.com, or with --repo OWNER/NAME "
+            "(the ruleset is what blocks merging)",
         )
     if failures:
         log("not ready: fix the FAIL lines above")

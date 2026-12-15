@@ -51,7 +51,7 @@ Rules:
    yes, and commit what the user accepts, with the trailers, before you ask to push.
 4. After a yes, push the branch and open the pull request. In a repository whose GitHub side is empty, push the base
    branch first, and say so when you ask; never push it otherwise. Then wait for the user to review and merge it.
-5. After the merge, run `soc-factory doctor --repo OWNER/NAME`, then `soc-factory github-setup --repo OWNER/NAME`,
+5. After the merge, run `soc-factory doctor` (it reads the GitHub repository from `origin`), then `soc-factory github-setup --repo OWNER/NAME`,
    which only compares. Explain what `--apply` would change (the rules that block merging; with a single code owner,
    pull requests of that owner cannot be merged) and run it only after a yes. At the starter level there is no
    ruleset.
@@ -61,9 +61,13 @@ Rules:
 ## doctor: check
 
 ```bash
-soc-factory doctor --repo OWNER/NAME
+soc-factory doctor
 soc-factory verify
 ```
+
+`doctor` checks the ruleset of the repository of `origin` when it is on github.com, through `gh`; `--repo OWNER/NAME`
+names another one. Without `gh` or a login it fails: say so, and use `--offline` only when the user agrees that the
+ruleset goes unchecked.
 
 Report each `FAIL` and `WARN` line with its hint. `verify` lists installed files that are missing or modified.
 

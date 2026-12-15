@@ -6,7 +6,7 @@
     factory.py verify  --target ../repo
     factory.py update  --target ../repo [--sha <new commit>]
     factory.py init    --target ../repo --harness codex [--commit|--push --assisted none]
-    factory.py doctor  --target ../repo [--repo OWNER/NAME]
+    factory.py doctor  --target ../repo [--repo OWNER/NAME | --offline]
     factory.py sync    --target ../repo
     factory.py github-setup --repo OWNER/NAME [--apply]
 
@@ -1278,14 +1278,14 @@ def ruleset_drift(wanted, actual):
     return problems
 
 
-def origin_repository():
-    """OWNER/NAME of `origin` in the current repository, only when it is exactly on github.com.
+def origin_repository(where=None):
+    """OWNER/NAME of `origin` in `where` (default: the current directory), only when exactly on github.com.
 
     The URL is never printed: it can carry a token.
     """
     ask = "no GitHub repository found from `origin` here: pass --repo OWNER/NAME"
     try:
-        url = git(Path.cwd(), "remote", "get-url", "origin")
+        url = git(Path.cwd() if where is None else where, "remote", "get-url", "origin")
     except FactoryError:
         raise FactoryError(ask) from None
     if "://" in url:
@@ -1845,7 +1845,13 @@ def build_parser():
 
     doctor = sub.add_parser("doctor", help="say what is missing in an installed repository")
     doctor.add_argument("--target", help=TARGET_HELP)
-    doctor.add_argument("--repo", help="OWNER/NAME on GitHub: also check the ruleset")
+    online = doctor.add_mutually_exclusive_group()
+    online.add_argument(
+        "--repo", help="OWNER/NAME on GitHub whose ruleset to check (default: from origin, on github.com)"
+    )
+    online.add_argument(
+        "--offline", action="store_true", help="do not call GitHub: the ruleset is not checked"
+    )
     doctor.set_defaults(func=cmd_doctor)
 
     setup = sub.add_parser("github-setup", help="check or apply the GitHub ruleset of a repository")
