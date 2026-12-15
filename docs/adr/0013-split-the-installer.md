@@ -1,7 +1,7 @@
 # 0013. Split the installer into a package
 
-Status: accepted (2026-12-15). Built so far: nothing. The choices the proposal left open are settled at the
-end.
+Status: accepted (2026-12-15). Built so far: steps 1 to 4 (pull requests 63 to 66). The choices the proposal
+left open are settled at the end.
 
 ## Context
 
@@ -99,7 +99,8 @@ step 2: the first text asked an editable install to read the clone.)
 **3. The shipped folder is renamed `toolkit/`.** Inside the wheel, `soc_factory/data/` becomes
 `soc_factory/toolkit/`: it holds what the command copies or runs, not data the command keeps. The `PACKAGED`
 test, `hatch_build.py` and the table of the wheel's files in `tests/test_build.py` change with it. Nothing
-outside the wheel uses the name.
+outside the wheel uses the name, and installed repositories hold no path into the package, so nothing
+migrates. (Built in step 4.)
 
 **4. In steps, each a pull request that changes no behaviour:**
 
