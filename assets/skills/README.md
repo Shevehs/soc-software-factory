@@ -1,11 +1,14 @@
 # assets/skills
 
 Skills follow the open `SKILL.md` format (folder with `SKILL.md`, a `name` matching the folder, a one-line `description`).
-The installer copies every skill folder (only its `SKILL.md`) into the skill folder of the chosen agent
-(`.claude/skills/`, `.agents/skills/` for Codex, `.github/skills/`; none for Genie Code).
+The installer copies every skill folder, each file but `TRIAL.md` (the trial record stays here), into the skill folder
+of the chosen agent (`.claude/skills/`, `.agents/skills/` for Codex, `.github/skills/`; none for Genie Code). A file
+that leaves a skill, or a skill that is dropped, is removed by `update` unless it was edited ([ADR
+0013](../../docs/adr/0013-split-the-installer.md)). A script in a skill follows the rules of the checks: standard library
+only, run as `python3 -I`, tested in `tests/`.
 
-**Adding a skill ships it to every target repository.** In the same pull request, add it to the table below and add its
-`SKILL.md` path to the list in `test_install_claude_code` (`tests/test_factory.py`). The test fails until you do, on
+**Adding a skill ships it to every target repository.** In the same pull request, add it to the table below and add the
+paths of its files to the list in `test_install_claude_code` (`tests/test_factory.py`). The test fails until you do, on
 purpose: it keeps a stray or unfinished folder from being shipped unnoticed.
 
 | Skill | Used where | Purpose |
