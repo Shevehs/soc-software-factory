@@ -9,10 +9,12 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
-import factory  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from test_claude_harness import HarnessCase  # noqa: E402
 
-SOURCE = factory.ROOT / "assets/skills/crypto-inventory/SKILL.md"
+from soc_factory import factory, paths  # noqa: E402
+
+SOURCE = paths.ROOT / "assets/skills/crypto-inventory/SKILL.md"
 
 
 class SkillCase(unittest.TestCase):
@@ -98,7 +100,7 @@ class InstallTests(HarnessCase):
 
 class LifecycleTests(unittest.TestCase):
     def test_step_8_names_it(self):
-        text = (factory.ROOT / "docs/lifecycle.md").read_text(encoding="utf-8")
+        text = (paths.ROOT / "docs/lifecycle.md").read_text(encoding="utf-8")
         self.assertIn("crypto-inventory", re.search(r"(?m)^\| 8\. Operate .*$", text).group(0))
 
 

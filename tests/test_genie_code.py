@@ -12,7 +12,9 @@ from pathlib import Path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
 
 import check_trailers  # noqa: E402
-import factory  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+from soc_factory import factory  # noqa: E402
 
 
 class GenieCodeTests(unittest.TestCase):

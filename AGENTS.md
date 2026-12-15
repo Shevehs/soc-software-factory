@@ -16,7 +16,7 @@ Index for coding agents working in this repository (soc-software-factory).
 ## Commands
 
 ```bash
-python3 -m unittest discover -s tests -v      # unit tests of scripts/
+python3 -m unittest discover -s tests -v      # unit tests of scripts/ and src/soc_factory/
 python3 scripts/check_unicode.py              # invisible / bidi Unicode in tracked files
 python3 scripts/factory.py --help             # init, install, update, upgrade, verify, doctor, sync, check, hook, github-setup
 uv build                                       # the soc-factory package (pyproject.toml, hatch_build.py)
@@ -25,7 +25,8 @@ ruff check . && ruff format --check .         # ruff 0.17.7, as in CI
 
 ## Layout
 
-- `scripts/` guardrail checks and the installer; `tests/` their tests
+- `src/soc_factory/` the installer (`soc-factory`); `scripts/` guardrail checks, and `factory.py`, which runs the
+  installer from a clone; `tests/` their tests
 - `.github/actions/` composite actions called by code repositories; `.github/workflows/ci.yml` this repository's CI
 - `guardrails/github/` how GitHub enforces the security baseline (workflow, CODEOWNERS, ruleset); `guardrails/agents/` the
   command guard run by coding agents; `harnesses/` per coding

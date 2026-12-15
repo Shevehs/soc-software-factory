@@ -12,8 +12,10 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
 
-import factory  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 import sync_report  # noqa: E402
+
+from soc_factory import factory  # noqa: E402
 
 WORKFLOW = ".github/workflows/guardrails.yml"
 CHECK = ".github/scripts/check_unicode.py"

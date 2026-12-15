@@ -12,8 +12,10 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
-import factory  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from test_claude_harness import SETTINGS, HarnessCase, run_factory  # noqa: E402
+
+from soc_factory import factory, paths  # noqa: E402
 
 
 class CredentialTests(unittest.TestCase):
@@ -39,7 +41,7 @@ class CredentialTests(unittest.TestCase):
             failed = mock.Mock(returncode=1, stdout="FAKE-TOKEN-123", stderr="FAKE-TOKEN-123")
             args = factory.build_parser().parse_args(["upgrade", "--to", "a" * 40])
             with (
-                mock.patch.object(factory, "PACKAGED", True),
+                mock.patch.object(paths, "PACKAGED", True),
                 mock.patch.object(factory, "install_record", return_value=(url, "d" * 40)),
                 mock.patch.object(factory.subprocess, "run", return_value=failed) as ran,
                 self.assertRaises(factory.FactoryError) as caught,
