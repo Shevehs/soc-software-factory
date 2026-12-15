@@ -88,9 +88,8 @@ clone root: a test checks that `paths.PACKAGED` is false and `paths.ROOT` is the
 
 **3. The shipped folder is renamed `toolkit/`.** Inside the wheel, `soc_factory/data/` becomes
 `soc_factory/toolkit/`: it holds what the command copies or runs, not data the command keeps. The `PACKAGED`
-test, `hatch_build.py` and the test of the shipped scripts' mappings
-(`test_every_shipped_script_is_in_the_package`) change with it. Nothing outside the wheel uses the
-name.
+test, `hatch_build.py` and the table of the wheel's files in `tests/test_build.py` change with it. Nothing
+outside the wheel uses the name.
 
 **4. In steps, each a pull request that changes no behaviour:**
 
