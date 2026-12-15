@@ -8,6 +8,8 @@ from soc_factory.harnesses import claude_code, copilot
 PACKAGE_RE = re.compile(r"^[a-z_][a-z0-9_]*$")
 TARGET_RE = re.compile(r"^py3\d{1,2}$")
 PROFILES = {"python": {"dir": "assets/profiles/python", "protect": "ruff.toml Makefile"}}
+# The pins below are in code, so a bump is a code change. Not decided: moving them to a data file in the
+# profile's folder (assets/profiles/python/), so a bump changes data only; to weigh with a second profile.
 RUFF_VERSION = "0.17.7"  # pinned; bump with a reviewed change
 PYTEST_VERSION = "9.2.0"  # pinned; bump with a reviewed change
 OLD_PYTEST_VERSION = "8.4.2"  # the last to support Python 3.9

@@ -21,5 +21,8 @@ Install: `soc-factory init --profile python [--scaffold mypkg] [--python-target 
   `lint-python/action.yml` (in `.github/factory/actions/` of the target, or in the factory with `--pinned-actions`)
   and the Makefile; the interface (`make check`) stays the same. `doctor` then fails on a copied action, and there is no
   way yet to accept the edit ([known limits](../../../guardrails/github/README.md)).
+- Pins (ruff, pytest, `actions/setup-python`) are constants in `src/soc_factory/profiles.py`, so a bump is a code
+  change. Not decided: moving them to a data file in this folder, so that a bump changes data only; to weigh when a
+  second profile is added.
 
 Source files end in `.tmpl` so tools do not parse unrendered templates; `__PACKAGE__` in a path is replaced by the package name.
