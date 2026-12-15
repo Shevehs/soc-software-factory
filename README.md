@@ -34,7 +34,8 @@ Further skills and sub-agents, settings for Codex and the guardrail test bench a
 - **Delegation level**: D0 completion, D1 assistant, D2 supervised agent, D3 background agent (C1-C2 only),
   D4 scheduled loop (C1 only). The agent never approves or merges.
 - **Commit trailers** on every commit: `Factory-Assisted: <tool>/<D0..D4>`, or `Factory-Assisted: none`. Agent-assisted
-  commits also carry `Change-Class: C1|C2|C3`. `Ticket: ABC-123` is optional. All of them go in the last paragraph.
+  commits also carry `Change-Class: C1|C2|C3`, and so does every commit of a pull request that touches a path of a
+  minimum class (`.factory/policy.json` and the factory's own: the files that steer agents and checks are C3). `Ticket: ABC-123` is optional. All of them go in the last paragraph.
   In commit lines, write the code only: `C3`, not `C3 (sensitive)`.
 
 ## Lifecycle
@@ -95,7 +96,8 @@ the branch checked out. `init` only writes the files, unless you add a flag:
 | `--push` | commits, pushes and opens the pull request | review and merge it |
 
 Choose the flag before the real run: it cannot be added by running `init` again. With `--commit` or `--push`, add
-`--assisted` to declare in the commit who wrote it: `none` if no agent helped, or the agent and its level (`codex/D2`).
+`--assisted` to declare in the commit who wrote it: `none` if no agent helped, or the agent and its level, D0 to D2
+(`codex/D2`). The commit also carries `Change-Class: C3`: installing guardrails is sensitive.
 `--push` needs a remote named `origin`. In a repository that was empty, push the default branch first (`--push` does it
 for you). The command prints the next steps.
 
@@ -114,7 +116,7 @@ It adds these files:
 | `.github/agents/review-change.agent.md`, `.github/hooks/` | for Copilot: the same reviewer, and a command guard run before each tool call |
 | `.claude/settings.json`, `.claude/hooks/guard.py` | for Claude Code: [sandbox, denied secrets and a command guard](harnesses/claude-code/README.md) |
 | `.factory/lock.json` | what was installed, used by `update` and `doctor` |
-| `.factory/policy.json` | the paths of yours that raise the class of a change, on top of the factory's |
+| `.factory/policy.json` | the paths of yours that raise the class of a change, on top of the factory's (not with `--no-ci`) |
 
 A language profile (`--profile python`) adds its own configuration, such as `ruff.toml` and `Makefile`.
 
@@ -164,6 +166,7 @@ The `guardrails` check fails on:
 - invisible or bidirectional Unicode characters;
 - a commit with missing or invalid trailers (`Factory-Assisted`, plus `Change-Class` when an agent helped), or a
   delegation level not allowed for its change class;
+- a commit that declares a class below the minimum of a path the pull request touches, or none at all;
 - a change to existing tests or protected files that have no specific code owner;
 - lint or format errors, with the Python profile;
 - failing Python tests, when the repository has a `tests/` folder (`--no-tests` turns this off).

@@ -10,7 +10,7 @@
 | [target-architecture.svg](target-architecture.svg) | Drawing of the target architecture ([ADR 0011](adr/0011-target-architecture.md)) |
 | [factory-lane.md](factory-lane.md) | The software-factory lane (planned, design only) |
 | [research/ai-software-factory.md](research/ai-software-factory.md) | AI software factories: architectures, feedback, security incidents, metrics |
-| [research/codebase-map-test.md](research/codebase-map-test.md) | Measured: does a codebase map help an agent plan a change (not the two tried, on six repositories) |
+| [research/codebase-map-test.md](research/codebase-map-test.md) | Measured: does a codebase map help an agent plan a change (no: neither of the two maps tried helped, on six repositories) |
 | [research/irritants-frameworks.md](research/irritants-frameworks.md) | Pain points of existing frameworks, behind the design choices |
 | [research/open-factory-spec.md](research/open-factory-spec.md) | Comparison with Warp's open factory specification (second-hand reading, to verify) |
 | [research/agentic-sdlc-practices.md](research/agentic-sdlc-practices.md) | What Anthropic, Netflix, Uber and others do, and the directions for us |

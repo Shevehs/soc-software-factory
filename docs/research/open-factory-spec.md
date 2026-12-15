@@ -2,6 +2,8 @@
 
 > Research note, 2026-12-12. Subject: <https://github.com/warpdotdev/open-factory-spec> (branch `main`, spec v0.1).
 > Dated state of the art: re-verify before drawing a decision from it.
+> Checked 2026-12-14: the repository is now at spec v0.2.0 (4 commits), with v0.1 kept as a historical snapshot. The
+> re-read this note asks for at v0.2 is due; the claims below describe v0.1.
 
 ## Method and quality of evidence
 
@@ -47,12 +49,15 @@ product implements it; wider governance is announced "over time" without a date.
    can enforce it for ours.
 3. **Pinned starting points for benchmarks** (exact commit SHA per task) for reproducibility, as the bench needs.
 4. **Judge separate from producer.** Scorer defaults are separate from production worker defaults; scorers
-   map labels to scores (`approve`, `insufficient_evidence`, `block`) with a pass threshold and a sampling rate.
-   The three-label shape with an "insufficient evidence" case fits the `revue-securite` idea of publishing
+   map labels to scores with a pass threshold and a sampling rate. The labels are free: at least two, each scored 0
+   to 1; `approve`, `insufficient_evidence`, `block` is only the example in `docs/scorers.md` (checked 2026-12-14).
+   A three-label shape with an "insufficient evidence" case fits the `revue-securite` idea of publishing
    only verified blockers.
 5. **Network deny-by-default expressed as data** (`networkPolicy`), reviewable in a PR.
 6. **Inheritance rules written down**: factory defaults, then worker, then automation; lists and maps replace,
-   not merge; `model` and `harness` exclusive.
+   not merge; `model` and `harness` exclusive. Checked 2026-12-14: true of v0.1; v0.2.0 adds factory-level `hooks`,
+   always appended after the worker's own, and a later commit adds `extends`, under which `harness` merges field by
+   field and `model` replaces the base's `harness`. The rule for `secrets` and `mcpServers` is unchanged.
 
 ## Gaps against this repository's needs
 

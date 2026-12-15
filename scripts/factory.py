@@ -1417,11 +1417,12 @@ def clean(text):
 
 
 def init_trailers(assisted):
-    """Trailer paragraphs of the commits made by init: unassisted, or the agent and its level."""
+    """Trailer paragraphs of the commits made by init: unassisted or the agent and its level, always C3.
+
+    The install touches /.github/ and /.factory/, which the factory's policy puts at C3 for every commit.
+    """
     if not ASSISTED_RE.fullmatch(assisted):
         raise FactoryError("--assisted must be `none` or <tool>/D0..D2 (installing guardrails is C3)")
-    if assisted == "none":
-        return ["Factory-Assisted: none"]
     return ["Factory-Assisted: %s" % assisted, "Change-Class: C3"]
 
 
@@ -1619,8 +1620,8 @@ def cmd_init(args, log=print):
     else:
         base, push_base = print_commit_steps(args, target, message, log)
         if args.assisted is None:
-            log("     replace TOOL/Dn with none, or with your agent and level (codex/D2) and, on the next")
-            log("     line of the same -m, Change-Class: C3")
+            log("     replace TOOL/Dn with none, or with your agent and level (codex/D2); in both cases add,")
+            log("     on the next line of the same -m, Change-Class: C3")
     log("next:")
     if not args.push:
         quoted = shlex.quote(args.target)

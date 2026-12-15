@@ -46,12 +46,12 @@ What it serves: detection engineering, SOC automation, security integrations, th
 
 | Part | Today |
 | --- | --- |
-| Policy, one source | the rules are spread over documents, scripts and settings |
-| `soc-factory` | built; `doctor` does not say when the dependency and code scans are off |
+| Policy, one source | the rules are spread over documents, scripts and settings; the trailer rules and the paths that raise the class are in `scripts/policy.json` and `.factory/policy.json` ([ADR 0012](0012-policy-source.md)) |
+| `soc-factory` | built; `doctor` warns when the dependency and code scans are off |
 | Workflow coordinator | [design only](../factory-lane.md); its order is unchanged: threat model and agent identity first, after the pilot review |
 | Roles | specification: `specify-change`; planning: `plan-change`; review: the `review-change` sub-agent; security: `check-dependency`, `fix-finding`, `crypto-inventory`; implementation and testing: nothing of their own |
 | Harness layer | Claude Code: guard and sandbox; Copilot: guard; Codex: planned; Genie Code: `AGENTS.md` only |
-| CI and ruleset | secrets, Unicode, trailers, protected tests, Python tests and lint; scans commented out (they need GitHub Advanced Security on a private repository); the class is what the author declares; the C3 second reviewer is not required |
+| CI and ruleset | secrets, Unicode, trailers, protected tests, Python tests and lint; scans commented out (they need GitHub Advanced Security on a private repository); the class is what the author declares, at least the minimum of the paths touched ([ADR 0012](0012-policy-source.md)); the C3 second reviewer is not required |
 | Knowledge | the factory's assets; the registry of third-party assets is empty; the semantic layer is planned |
 | Evidence | the `review-change` bench, run by hand; no approval record ([ADR 0010](0010-validated-test-cases.md) proposes one for C3) |
 
@@ -65,8 +65,8 @@ What it serves: detection engineering, SOC automation, security integrations, th
 
 Whether each part belongs is decided; how to build it is not:
 
-1. The format of the policy source, and what is generated from it first.
-2. Which paths raise the class of a change.
+1. The format of the policy source, and what is generated from it first (format settled by ADR 0012).
+2. Which paths raise the class of a change (settled by ADR 0012).
 3. How to require the second C3 reviewer: the ruleset counts approvals for every change alike.
 4. Which open-source scanners run where GitHub Advanced Security is not available.
 5. Where approval records and the audit trail are kept.

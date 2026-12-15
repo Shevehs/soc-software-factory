@@ -68,6 +68,10 @@ Fewer stops move the control to the pull request. It holds only if:
 A push publishes what it holds, and CI runs the branch's code before anyone reads it. `git push` also runs outside
 Claude Code's sandbox, repository hooks included. Hence the last row.
 
+Claude Code's documentation says its sandbox "isn't a security boundary" (checked 2026-12-14): it narrows what a
+command reaches, and since v2.1.341 hides common credential folders from sandboxed commands by default (the Read tool
+and unsandboxed retries still reach them), but it does not replace the other rows.
+
 So the table of stops would apply to Claude Code; to Copilot only once its guard has been tried and a sandbox set; not to
 Codex or Genie Code. Where a condition is missing, or the agent cannot tell (`soc-factory doctor --repo` reports the
 ruleset; only an administrator sees who can bypass it), it keeps asking before it runs code without a sandbox and before
@@ -85,8 +89,8 @@ it pushes. A private repository on a free GitHub account has no enforced ruleset
 - A person reviews larger, finished changes instead of following each step. A wrong plan costs more.
 - A push and a pull request reach other people before anyone has reviewed them: on a public repository, a committed
   secret or internal data is published at once, and the pre-commit hook is optional.
-- The agent chooses the class, nothing checks it against the files touched, and C1 (minor) has no stop: a wrong class
-  goes unnoticed until review.
+- The agent chooses the class, and C1 (minor) has no stop: a wrong class goes unnoticed until review, except on the
+  paths of a minimum class, which the trailer check enforces since [ADR 0012](0012-policy-source.md).
 - The ruleset does not require the second reviewer of C3 (sensitive).
 - Nothing checks that the result matches the specification: today only the reviewer does.
 

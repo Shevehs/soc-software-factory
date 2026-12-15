@@ -92,7 +92,7 @@ not tried).
 
 - Whether `init` should later read a team's existing conventions from the repository.
 - Whether CI should check titles later, and whether it then blocks or warns.
-- English names for the assets, replacing the French ones planned so far (the repository language is English).
+- English names for the assets, replacing the French ones planned so far (settled: every asset has an English name).
 - Where the trial cases of an asset come from (`review-change` has its own in `bench/review_change/`).
 
 ## Alternatives considered

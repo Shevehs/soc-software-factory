@@ -16,7 +16,7 @@ index (Artifactory, Nexus), so this restriction has no security benefit and limi
   actions), never hard-coded. The default is pip's own configuration.
 - Kept as rules: no telemetry, and no network access the user did not configure, except `doctor`, which
   calls GitHub for a repository whose `origin` is on github.com (below). `install`, `update` and `verify`
-  make none; `init --push`, `github-setup`, `doctor --repo` and `upgrade` use it only when asked.
+  make none; `init --push`, `github-setup`, `sync` and `upgrade` use it only when asked.
   `doctor` calls GitHub, through `gh` and on github.com only, when `origin` is on github.com and the level
   is not starter, unless `--offline` is given. A `doctor` that cannot reach GitHub then fails rather than
   passing quietly; with `--offline` it says the ruleset was not checked. This changes `doctor` for

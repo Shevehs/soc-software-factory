@@ -2,8 +2,7 @@
 
 Status: proposed (2026-12-14). Built so far: the shared file, `scripts/policy.json`, with the
 shared minimum paths, and the repository's `.factory/policy.json`, both read by the trailer check.
-It settles what [ADR 0011](0011-target-architecture.md) leaves open on the policy, before the checks that read it are
-written.
+It settles what [ADR 0011](0011-target-architecture.md) leaves open on the policy.
 
 ## Context
 
@@ -73,7 +72,7 @@ class on any of its commits, and every commit declares one, `Factory-Assisted: n
 2026-12-14: `none` otherwise declares no class, which would let any commit step around the floor). A renamed
 file counts under its old and its new path. The list is not a classifier: a
 C3 change by its content, in a path nobody listed, is caught only by the reviewer.
-[lifecycle.md](../lifecycle.md) will say so.
+[lifecycle.md](../lifecycle.md) says so.
 
 **Patterns.** The CODEOWNERS dialect (`*`, `**`, a leading `/` anchors at the root, case-sensitive), already read
 by `check_protected_tests.py`. Unlike CODEOWNERS, where the last match wins, a path that matches several entries
@@ -87,8 +86,8 @@ copied `policy.json`, which is head content too, so a pull request that empties 
 list. `verify` reports a copy that no longer matches what was installed, but it is a local command, not run in CI.
 
 **Versions.** Each file carries `policy_version`. The check accepts the version of the repository file it was built
-for and the one before; it fails on any other and says which `soc-factory` to use. `doctor` reports a repository
-file older than the command ships. A test runs `soc-factory update` on a repository that has the previous version.
+for and the one before; it fails on any other and says which `soc-factory` to use. `doctor` will report a repository
+file older than the command ships (planned; today it reports a file it cannot read). A test runs `soc-factory update` on a repository that has the previous version.
 
 **What is generated from it, first.** Only the checks read it at first. The [agent contract](../agent-contract.md)
 states the classes in a table and which class each level may take in one sentence; a test fails when either differs

@@ -1329,8 +1329,22 @@ class InitTests(unittest.TestCase):
         self.assertEqual(self.git("log", "--format=%s", "main"), "chore: initial commit")
         self.assertEqual(self.git("rev-list", "--count", "main..HEAD"), "1")
         message = self.git("log", "-1", "--format=%B")
-        self.assertIn("Factory-Assisted: none", message)
+        self.assertIn("Factory-Assisted: none\nChange-Class: C3", message)
         self.assertEqual(self.git("status", "--porcelain"), "")  # everything installed is committed
+        check = real_run(  # the factory's own check accepts what init committed
+            [
+                sys.executable,
+                "-I",
+                str(factory.ROOT / "scripts/check_trailers.py"),
+                "--range",
+                "main..HEAD",
+                "--require",
+            ],
+            cwd=self.target,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
         self.assertIn(".factory/lock.json", self.git("ls-files"))
 
     def test_commit_branches_from_the_current_branch(self):
