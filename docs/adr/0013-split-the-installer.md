@@ -81,10 +81,12 @@ scripts/               the standalone checks, and factory.py as a short entry fo
 - **Modules short enough to read whole**, about 400 lines as a guideline; no test enforces it.
 
 **2. The packaging follows.** The command becomes `soc_factory.cli:main`. `pyproject.toml` maps
-`src/soc_factory` into the wheel and lists the three scripts that moved out of `scripts/`. An editable install
-(`pip install -e .`, for development) must import `soc_factory` from `src/` and find the shipped files at the
-clone root: a test checks that `paths.PACKAGED` is false and `paths.ROOT` is the clone root.
-`scripts/factory.py` puts `src/` on the import path and calls `cli.main`.
+`src/soc_factory` into the wheel and lists the three scripts that moved out of `scripts/`. `scripts/factory.py`
+puts `src/` on the import path and calls `cli.main`; run from the clone, `paths.PACKAGED` is false and
+`paths.ROOT` is the clone root, which a test checks. An editable install (`pip install -e .`) keeps copying the
+package, as it did before: hatchling replaces an empty editable mapping with the wheel's, and only a build hook
+could change that. Development runs `python3 scripts/factory.py`. (Amended 2026-12-15, step 2: the first text
+asked an editable install to read the clone.)
 
 **3. The shipped folder is renamed `toolkit/`.** Inside the wheel, `soc_factory/data/` becomes
 `soc_factory/toolkit/`: it holds what the command copies or runs, not data the command keeps. The `PACKAGED`
@@ -96,8 +98,8 @@ outside the wheel uses the name.
 1. Two tests first: the wheel holds the expected files (the test reads `pyproject.toml` as text, since
    `tomllib` needs Python 3.11), and nothing in `scripts/` imports `soc_factory` except the
    entry for the clone.
-2. The skeleton: `src/soc_factory/` with `paths.py` and `cli.py`, the entry script, the command name, the
-   editable install. The code still sits in one module.
+2. The skeleton: `src/soc_factory/` with `paths.py` and `cli.py`, the entry script, the command name. The code
+   still sits in one module.
 3. The moves, module by module in the order of the layout above, `diagnostics/` last; each test's replacement
    moves to the module that owns the name.
 4. The rename to `toolkit/`.
