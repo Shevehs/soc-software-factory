@@ -35,8 +35,9 @@ stricter than those approved (and say so).
 installs (adding or upgrading a dependency the approved plan named, as below, is not one); a change to what steers an
 agent (`AGENTS.md`, `CLAUDE.md`, a skill, a sub-agent) that the approved plan did not name; a new or upgraded
 dependency, unless the approved plan named it with its `check-dependency` result; a commit or push whose git hook runs
-the project's tests or scripts; a change of scope; removing, weakening or changing an existing or approved test;
-anything outside the repository and its branch (a message, a ticket, a deployment, a cloud resource).
+the project's tests or scripts (the factory's own checks, unchanged, are not those); a change of scope; removing,
+weakening or changing an existing or approved test; anything outside the repository and its branch (a message, a
+ticket, a deployment, a cloud resource).
 
 **Never, approval or not:** approve or merge; push to the default branch; read secrets; change its own guard or
 settings itself; change the ruleset or the repository's settings; edit a check, the CI workflow or `.factory/` to make
