@@ -14,7 +14,7 @@ The ADR template and the `rediger-adr` skill are still to write.
 | [0007](0007-codebase-map.md) | A map of the codebase for coding agents | proposed |
 | [0008](0008-autonomy.md) | Autonomy: where a coding agent stops | accepted |
 | [0009](0009-cryptography-inventory.md) | An inventory of the cryptography a repository uses | proposed |
-| [0010](0010-validated-test-cases.md) | Keep the validated test cases in the repository | proposed |
+| [0010](0010-validated-test-cases.md) | Keep the validated test cases in the repository | accepted |
 | [0011](0011-target-architecture.md) | Target architecture | accepted |
 | [0012](0012-policy-source.md) | The policy source: format, where each part lives, who can change it | proposed |
 | [0013](0013-split-the-installer.md) | Split the installer into a package | accepted |

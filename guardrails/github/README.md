@@ -101,6 +101,7 @@ default install copies the actions and scripts into the repository. When it is n
   pass on a clean install and fail on seeded defects (invisible character, rule 6 violation, unused import, existing
   test edited without a specific owner, fake token). `deps` and `sast` need GHAS (below). Not exercised: private
   index (`index-url`), organisation-level rulesets, fork pull requests.
+- `cases` has not been run on GitHub yet; it reports only (its `strict` input is off).
 - `actions/checkout` must be v6.0.3 or later in SHA-256 repositories (v4 fails to fetch the pull request commit).
 - `secrets` does not scan branches that have no pull request: rely on GitHub push protection or a scheduled scan
   of all refs for those.
