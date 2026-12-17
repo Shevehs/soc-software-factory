@@ -53,7 +53,7 @@ What it serves: detection engineering, SOC automation, security integrations, th
 | Harness layer | Claude Code: guard and sandbox; Copilot: guard; Codex: planned; Genie Code: `AGENTS.md` only |
 | CI and ruleset | secrets, Unicode, trailers, protected tests, Python tests and lint; scans commented out (they need GitHub Advanced Security on a private repository); the class is what the author declares, at least the minimum of the paths touched ([ADR 0012](0012-policy-source.md)); the C3 second reviewer is not required |
 | Knowledge | the factory's assets; the registry of third-party assets is empty; the semantic layer is planned |
-| Evidence | the `review-change` bench, run by hand; no approval record ([ADR 0010](0010-validated-test-cases.md) proposes one for C3) |
+| Evidence | the `review-change` bench, run by hand; for C3, the approved cases kept in `docs/cases/`, as the author declares them ([ADR 0010](0010-validated-test-cases.md)) |
 
 ## Left out
 
@@ -69,6 +69,6 @@ Whether each part belongs is decided; how to build it is not:
 2. Which paths raise the class of a change (settled by ADR 0012).
 3. How to require the second C3 reviewer: the ruleset counts approvals for every change alike.
 4. Which open-source scanners run where GitHub Advanced Security is not available.
-5. Where approval records and the audit trail are kept.
+5. Where approval records and the audit trail are kept (ADR 0010 keeps the C3 cases in the repository).
 6. How agents are evaluated beyond the bench.
 7. Whether delivery is the factory's job.

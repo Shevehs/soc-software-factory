@@ -24,6 +24,8 @@ Installed by soc-software-factory ({{TOOL}} adapter). Edit freely; `soc-factory 
 
   Security-team code is C3 (sensitive) by default. D3 (background agent) allows C1 (minor) and C2 (standard) only, D4
   (scheduled loop) allows C1 only.
+- For a C3 change, keep the approved cases in `docs/cases/<YYYY-MM-DD>-<name>.md`; each test names its case:
+  `case: <file name>#<number>` (the `cases` check compares them, where the workflow runs it).
 - In commit lines, write the code only (`C3`, `agent/D2`). When you tell a person a class or a level, add its name:
   C1 (minor), C2 (standard), C3 (sensitive); D0 (completion), D1 (assistant), D2 (supervised agent), D3 (background
   agent), D4 (scheduled loop).

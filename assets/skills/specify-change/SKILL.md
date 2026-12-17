@@ -52,5 +52,6 @@ this or to implement, say so and still wait.
 
 ## 5. Hand over
 
-After the yes, follow `plan-change`. Each test case names the scenario it checks, and a scenario without a test case is
+After the yes, follow `plan-change`. Each test case names the scenario it checks (for C3, the scenario goes under its
+case in `docs/cases/`, as `plan-change` says), and a scenario without a test case is
 said. The specification goes in the pull request description. A new or changed requirement goes back to the person.

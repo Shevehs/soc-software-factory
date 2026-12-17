@@ -36,7 +36,8 @@ take the stricter one and say why.
 - **C1:** say the class and make the change.
 - **C2:** give a short plan: what changes, in which files, how it will be checked.
 - **C3:** give the same plan and a numbered list of test cases in plain words, including what must be refused or must
-  fail. Say which existing tests would have to change: their code owners must agree.
+  fail. Mark a case checked by hand `(manual)` and say who checks it and how. Say which existing tests would have to
+  change: their code owners must agree.
 
 For C2 and C3, end your answer by asking for a yes, and stop. Until it comes, create, edit and delete nothing, tests
 included, and run no command that changes something.
@@ -50,12 +51,12 @@ stop after the plan.
 
 For C3, write the approved cases first and commit that file alone, before any code:
 `docs/cases/<YYYY-MM-DD>-<short-name>.md`, with the lines `Change-Class: C3` and `Approved by: <handle or role>,
-<date>`, the approver as the person gives it (ask if you do not know it; never a name you chose), then `## Cases` and
-the cases numbered as approved, a scenario indented below a case when it has one, and `(manual)` at the end of a case
-checked by hand. Each test that covers a case says so in a comment: `case: <file name without .md>#<number>`. A case
-is never renumbered or reworded after the yes: a new one goes under `## Added after approval` and goes back to the
-person first, one no longer wanted is struck through (`~~...~~`). Where the workflow runs the `cases` check, it
-compares the file with the tests.
+<date>`, the approver as the person gives it (ask if you do not know it; never a name you chose; a placeholder in
+angle brackets counts as missing), then `## Cases` and the cases numbered as approved, a scenario indented below a
+case when it has one, and `(manual)` at the end of a case checked by hand. Each test that covers a case says so in a
+comment: `case: <file name without .md>#<number>`. A case is never renumbered or reworded after the yes: a new one
+goes under `## Added after approval` and goes back to the person first, one no longer wanted is struck through
+(`~~...~~`). Where the workflow runs the `cases` check, it compares the file with the tests.
 
 Make the approved change and nothing else. A new test case, a wider scope or a change to an existing test goes back to
 the person first; weakening or deleting a test also needs its code owners' agreement. A yes does not lift what

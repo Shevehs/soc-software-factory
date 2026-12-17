@@ -171,6 +171,10 @@ The `guardrails` check fails on:
 - lint or format errors, with the Python profile;
 - failing Python tests, when the repository has a `tests/` folder (`--no-tests` turns this off).
 
+It also reports, without failing until its `strict` input is set and not at `--level starter`, a C3 change with no
+case file in `docs/cases/`, or an approved case, not `(manual)`, that no test names
+([ADR 0010](docs/adr/0010-validated-test-cases.md)).
+
 `--level starter` runs the first three only, and the tests. Dependency and code analysis are off by default: see
 [guardrails/github](guardrails/github/README.md).
 
