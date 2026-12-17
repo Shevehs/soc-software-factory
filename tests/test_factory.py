@@ -730,6 +730,8 @@ class VendorAndLevelTests(unittest.TestCase):
                 "./.github/factory/actions/trailers",
                 "./.github/factory/actions/protected-tests",
                 "./.github/factory/actions/lint-python",
+                "./.github/factory/actions/deps",
+                "./.github/factory/actions/sast",
             ],
         )
         workflow = (self.target / ".github/workflows/guardrails.yml").read_text()
@@ -966,17 +968,20 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual(rc, 0, lines)
         self.assertTrue(any("matches" in line for line in lines))
 
-    def test_scans_off_are_reported(self):
+    def test_scans_are_on_and_a_removed_one_is_reported(self):
         self.install("--codeowner", "@alice")
-        _, lines = self.doctor()
-        self.assertTrue(any(line.startswith("WARN") and "no dependency scan" in line for line in lines))
-        self.assertTrue(any(line.startswith("WARN") and "no code scan" in line for line in lines))
-        workflow = self.target / copies.WORKFLOW_PATH
-        text = integrity.enable_step(integrity.enable_step(workflow.read_text(), "deps"), "sast")
-        workflow.write_text(text)
         rc, lines = self.doctor()
         self.assertEqual(rc, 0, lines)
-        self.assertFalse(any("scan in the workflow" in line for line in lines))
+        self.assertFalse(any("scan in the workflow" in line for line in lines))  # on by default (ADR 0014)
+        workflow = self.target / copies.WORKFLOW_PATH
+        kept = [line for line in workflow.read_text().split("\n") if "/actions/deps" not in line]
+        kept = [line for line in kept if "/actions/sast" not in line]
+        kept = [line for line in kept if "scope:" not in line and "bandit-version:" not in line]
+        workflow.write_text("\n".join(kept))
+        rc, lines = self.doctor()
+        self.assertEqual(rc, 1, lines)  # an edited check
+        self.assertTrue(any(line.startswith("WARN") and "no dependency scan" in line for line in lines))
+        self.assertTrue(any(line.startswith("WARN") and "no code scan" in line for line in lines))
 
     def test_second_reviewer_reported_from_the_rulesets(self):
         self.install("--codeowner", "@alice")
@@ -1559,23 +1564,13 @@ class DriftTests(unittest.TestCase):
         self.edit(self.WORKFLOW, "      - uses: ./.github/factory/actions/secrets", "      # - uses: x")
         self.failed(self.WORKFLOW)
 
-    def test_switching_on_the_optional_steps_is_accepted(self):
+    def test_switching_off_a_scan_is_an_edit(self):
         self.install("--codeowner", "@alice")
         self.edit(
             self.WORKFLOW,
-            "# - uses: ./.github/factory/actions/deps",
-            "- uses: ./.github/factory/actions/deps",
+            "      - uses: ./.github/factory/actions/deps",
+            "      # - uses: ./.github/factory/actions/deps",
         )
-        self.edit(
-            self.WORKFLOW,
-            "# - uses: ./.github/factory/actions/sast",
-            "- uses: ./.github/factory/actions/sast",
-        )
-        self.edit(self.WORKFLOW, "#   with:", "  with:")
-        self.edit(self.WORKFLOW, "#     languages: python", "    languages: go, python")
-        rc, lines = self.doctor()
-        self.assertEqual(rc, 0, lines)
-        self.edit(self.WORKFLOW, "languages: go, python", "languages: go\n        if: false")
         self.failed(self.WORKFLOW)
 
     def test_optional_trailers_are_a_warning(self):
@@ -1651,14 +1646,10 @@ class DriftTests(unittest.TestCase):
         path.write_text(json.dumps(lock))
         self.failed("newer or unknown factory version")
 
-    def test_keep_refuses_an_edited_check_and_accepts_an_enabled_step(self):
+    def test_keep_refuses_an_edited_check_and_accepts_optional_trailers(self):
         self.install("--codeowner", "@alice")
         keep = ("update", "--target", str(self.target), "--keep", self.WORKFLOW)
-        self.edit(
-            self.WORKFLOW,
-            "# - uses: ./.github/factory/actions/deps",
-            "- uses: ./.github/factory/actions/deps",
-        )
+        self.edit(self.WORKFLOW, 'require: "true"', 'require: "false"')
         self.assertEqual(run(*keep)[0], 0)
         self.assertEqual(run("verify", "--target", str(self.target))[0], 1)  # still differs from the factory
         self.edit(self.WORKFLOW, "fetch-depth: 0", "fetch-depth: 1")
@@ -1805,7 +1796,7 @@ class HardeningTests(unittest.TestCase):
                 seen += 1
                 self.assertRegex(ref, self.PINNED, path.name)
                 self.assertRegex(rest.strip(), r"^# v\d+\.\d+\.\d+$", "%s %s" % (path.name, ref))
-        self.assertGreater(seen, 8)
+        self.assertGreater(seen, 5)
 
     def test_2_generated_workflows_and_copied_actions_are_pinned(self):
         for extra in (

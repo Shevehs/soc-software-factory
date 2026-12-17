@@ -13,6 +13,7 @@ PROFILES = {"python": {"dir": "assets/profiles/python", "protect": "ruff.toml Ma
 RUFF_VERSION = "0.17.7"  # pinned; bump with a reviewed change
 PYTEST_VERSION = "9.2.0"  # pinned; bump with a reviewed change
 OLD_PYTEST_VERSION = "8.4.2"  # the last to support Python 3.9
+BANDIT_VERSION = "1.9.4"  # pinned; bump with a reviewed change (the sast step, ADR 0014)
 SETUP_PYTHON = "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0"
 PYTHON_RE = re.compile(r"^3\.\d{1,2}(\.\d{1,3})?$")
 
@@ -134,7 +135,5 @@ def add_tests_job(workflow, params):
         "        run: exit 1",
     ]
     workflow = workflow.replace("  guardrails:", "\n".join(job), 1)
-    # after the last step, before the commented-out ones, so that every other check still reports
-    lines = workflow.rstrip("\n").split("\n")
-    end = next((i for i, line in enumerate(lines) if line.strip().startswith("# deps:")), len(lines))
-    return "\n".join(lines[:end] + result + lines[end:]) + "\n"
+    # after the last step, so that every other check still reports
+    return workflow.rstrip("\n") + "\n" + "\n".join(result) + "\n"

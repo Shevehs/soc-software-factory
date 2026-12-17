@@ -437,25 +437,16 @@ class PinnedTests(SyncCase):
         lock["params"]["sha"] = self.first
         self.save_lock(lock)
 
-    def switch_on_deps(self):
-        path = self.repo / WORKFLOW
-        path.write_text(integrity.enable_step(path.read_text(), "deps"))
-        self.push("deps on")
-
     def moved(self):
         self.command = (str(self.factory_repo), self.commit(self.factory_repo, "a", "2"), True)
         return mock.patch.object(git, "default_factory_repo", return_value="acme/factory")
 
-    def test_a_switched_on_step_is_not_an_edit_when_the_factory_moves(self):
-        self.switch_on_deps()
-        with self.moved():
-            self.expect(1, "next: update", "update --keep %s" % WORKFLOW, absent=("edited",))
-
-    def test_a_real_edit_next_to_a_switched_on_step_is_still_reported(self):
-        self.switch_on_deps()
+    def test_a_removed_scan_is_an_edit_when_the_factory_moves(self):
         path = self.repo / WORKFLOW
-        path.write_text(path.read_text() + "      - run: exit 0\n")
-        self.push("edit")
+        path.write_text(
+            "\n".join(line for line in path.read_text().split("\n") if "/actions/deps" not in line)
+        )
+        self.push("deps off")
         with self.moved():
             self.expect(1, "edited", absent=("next: update",))
 
@@ -466,24 +457,9 @@ class PinnedTests(SyncCase):
 
     def test_optional_trailers_are_not_an_edit_when_the_factory_moves(self):
         keep = "update --keep %s --target %s" % (WORKFLOW, self.repo)
-        for deps in (False, True):
-            with self.subTest(deps=deps):
-                if deps:
-                    self.switch_on_deps()
-                else:
-                    self.relax_trailers()
-                with self.moved():
-                    self.expect(1, "next: update", keep, "does not require trailers", absent=("edited",))
-                self.command = (str(self.factory_repo), self.first, True)
-                self.git(self.factory_repo, "reset", "-q", "--hard", self.first)
-
-    def test_a_languages_value_doctor_rejects_is_an_edit(self):
-        path = self.repo / WORKFLOW
-        switched = integrity.enable_step(path.read_text(), "sast")
-        path.write_text(switched.replace("languages: python", "languages: ${{ github.head_ref }}"))
-        self.push("odd languages")
-        with mock.patch.object(git, "default_factory_repo", return_value="acme/factory"):
-            self.expect(1, "edited")
+        self.relax_trailers()
+        with self.moved():
+            self.expect(1, "next: update", keep, "does not require trailers", absent=("edited",))
 
     def test_the_advised_update_moves_the_pin(self):
         second = self.commit(self.factory_repo, "a", "2")

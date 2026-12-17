@@ -1,12 +1,35 @@
 name: guardrail-deps
-description: Socle rule 3 - vulnerable or disallowed dependencies introduced by a PR (default tool dependency-review, swappable).
+description: Socle rule 3 - known vulnerabilities in the declared dependencies (default tool OSV-Scanner, swappable; ADR 0014).
 inputs:
-  fail-on-severity:
-    description: Minimum severity that fails the check
-    default: high
+  osv-scanner-version:
+    description: OSV-Scanner image as tag@digest; to change it, give both (the digest is what is run)
+    default: v2.7.1@sha256:a70ffffc2bfd33482953e5d6b64c6fcdb30239717a07b0f0d3ab2859ce3e4cde
+  exceptions:
+    description: The repository's exceptions file (ADR 0014)
+    default: .factory/scan-exceptions.json
 runs:
   using: composite
   steps:
-    - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
-      with:
-        fail-on-severity: ${{ inputs.fail-on-severity }}
+    - shell: bash
+      env:
+        VERSION: ${{ inputs.osv-scanner-version }}
+        EXCEPTIONS: ${{ inputs.exceptions }}
+        SCRIPT: ${{ github.action_path }}/../../../scripts/check_scan.py
+      # The repository is mounted read-only. Unlike `secrets`, the scan needs the network: OSV-Scanner asks
+      # api.osv.dev about each package it finds. Exit 1 = vulnerabilities found, read by check_scan.py;
+      # 128 = no lock file or manifest it reads. A lock file it cannot parse is only a line on stderr,
+      # so that line fails the step too: never a silent pass.
+      run: |
+        out="$RUNNER_TEMP/osv.json"
+        err="$RUNNER_TEMP/osv.err"
+        set +e
+        docker run --rm -v "$PWD:/src:ro" -w /src "ghcr.io/google/osv-scanner:${VERSION}" \
+          scan source --recursive --format json . > "$out" 2> "$err"
+        rc=$?
+        set -e
+        cat "$err"
+        if [ "$rc" = 128 ]; then echo "deps: no lock file or manifest to scan"; exit 0; fi
+        if [ "$rc" != 0 ] && [ "$rc" != 1 ]; then echo "deps: OSV-Scanner failed (exit $rc)"; exit 1; fi
+        # the wording of OSV-Scanner v2.7.1, the pinned image: check it again when the pin moves
+        if grep -q "Error during extraction" "$err"; then echo "deps: a file could not be read (above)"; exit 1; fi
+        python3 -I "$SCRIPT" --scanner deps --results "$out" --exceptions "$EXCEPTIONS" --root /src
