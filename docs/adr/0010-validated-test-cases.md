@@ -1,6 +1,6 @@
 # ADR 0010: Keep the validated test cases in the repository
 
-Status: proposed. Nothing is built.
+Status: accepted (2026-12-17), with the decisions below. Being built: the check, then `plan-change` writing the file.
 
 ## Context
 
@@ -45,8 +45,28 @@ Only C3 changes need the file.
 - **A lasting set of specifications for the whole product:** more to keep current. To reconsider if the per-change files
   are used.
 
-## To decide (maintainers)
+## Decisions (2026-12-17)
 
-1. Whether the files are kept or removed after the merge.
-2. Cases that are not automated tests (a manual check): how they are marked so the CI check accepts them.
-3. Whether the two failing conditions block from the start, or only report at first.
+The maintainers asked for these points to be settled so the record can be built; they can be changed in review.
+
+1. **The files stay after the merge.** They are the record of what was approved; deleting them would leave only the
+   pull request on GitHub, which a repository moved to another host loses.
+2. **A case that is not an automated test** ends with `(manual)`, says who checks it and how, and needs no test
+   naming it. The reviewer checks it was done.
+3. **The check only reports at first.** Every C3 change of this repository would fail on the day it starts blocking,
+   including the ones that build it. It blocks once the maintainers switch it on (`strict: "true"` in the workflow),
+   after a few C3 changes have used it.
+
+How it is written, so the check can read it:
+
+- The file: `docs/cases/<YYYY-MM-DD>-<short-name>.md`, with a `## Cases` section of numbered lines (`1. ...`), an
+  optional `## Added after approval` section numbered on from the last case, and a line `Approved by: <handle or
+  role>, <date>`.
+- A test names a case in a comment: `# case: <file name without .md>#<number>`, for example
+  `# case: 2026-12-17-scan-exceptions#3`, in any tracked file but the case file.
+- The check, `scripts/check_cases.py`, runs in CI on the pull request's commits, standard library only like the other
+  checks. It reports:
+  - a commit with `Change-Class: C3` in a pull request that adds or changes no case file;
+  - a case without `(manual)` that no file names, and a name whose number the file does not have;
+  - a case of the file's first version, in this pull request, that was removed or reworded later;
+  - a case file without `Approved by:`.
