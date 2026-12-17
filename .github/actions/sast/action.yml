@@ -1,13 +1,57 @@
 name: guardrail-sast
-description: Socle rule 3 - static analysis (default tool CodeQL, swappable). The calling job needs security-events write.
+description: Socle rule 3 - static analysis of Python code (default tool Bandit, swappable; ADR 0014).
 inputs:
-  languages:
-    description: Comma-separated CodeQL languages, e.g. python,javascript-typescript
+  scope:
+    description: "'changed' = only .py files changed by the pull request (existing repositories); 'all' = whole repository"
+    default: changed
+  bandit-version:
+    description: Exact Bandit version to install
     required: true
+  index-url:
+    description: Package index to install Bandit from (internal mirror such as Artifactory or Nexus). Empty = pip's own configuration (PIP_INDEX_URL, pip.conf), then PyPI.
+    default: ""
+  exceptions:
+    description: The repository's exceptions file (ADR 0014)
+    default: .factory/scan-exceptions.json
+  base:
+    description: Base commit of the pull request
+    default: ${{ github.event.pull_request.base.sha }}
+  head:
+    description: Head commit of the pull request
+    default: ${{ github.event.pull_request.head.sha }}
 runs:
   using: composite
   steps:
-    - uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
-      with:
-        languages: ${{ inputs.languages }}
-    - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+    - shell: bash
+      env:
+        SCOPE: ${{ inputs.scope }}
+        BANDIT_VERSION: ${{ inputs.bandit-version }}
+        INDEX_URL: ${{ inputs.index-url }}
+        EXCEPTIONS: ${{ inputs.exceptions }}
+        BASE: ${{ inputs.base }}
+        HEAD: ${{ inputs.head }}
+        SCRIPT: ${{ github.action_path }}/../../../scripts/check_scan.py
+      # --ignore-nosec: a finding is accepted in the exceptions file, not by a comment in the code.
+      # Bandit exits 1 when it reports anything, low findings included: check_scan.py applies the threshold.
+      run: |
+        python3 -I -m venv "$RUNNER_TEMP/bandit-venv"
+        index_args=()
+        if [ -n "$INDEX_URL" ]; then index_args=(--index-url "$INDEX_URL"); fi
+        "$RUNNER_TEMP/bandit-venv/bin/pip" install --quiet "${index_args[@]}" "bandit==${BANDIT_VERSION}"
+        BANDIT="$RUNNER_TEMP/bandit-venv/bin/bandit"
+        out="$RUNNER_TEMP/bandit.json"
+        flags=(--format json --output "$out" --quiet --ignore-nosec)
+        set +e
+        if [ "$SCOPE" = "all" ]; then
+          "$BANDIT" "${flags[@]}" --recursive --exclude ./.venv,./venv,./.tox,./node_modules .
+        else
+          list="$RUNNER_TEMP/changed-python-files"
+          git diff --name-only -z --diff-filter=ACMR "$BASE...$HEAD" -- '*.py' > "$list"
+          if [ ! -s "$list" ]; then echo "sast: no Python file changed"; exit 0; fi
+          mapfile -d '' files < "$list"  # one run, so one results file
+          "$BANDIT" "${flags[@]}" -- "${files[@]}"
+        fi
+        rc=$?
+        set -e
+        if [ "$rc" != 0 ] && [ "$rc" != 1 ]; then echo "sast: Bandit failed (exit $rc)"; exit 1; fi
+        python3 -I "$SCRIPT" --scanner sast --results "$out" --exceptions "$EXCEPTIONS" --root "$PWD"

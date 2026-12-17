@@ -13,7 +13,7 @@ STARTER_SCRIPTS = (
 )  # policy.json: read by check_trailers
 
 
-ALL_SCRIPTS = (*STARTER_SCRIPTS, "check_protected_tests.py")
+ALL_SCRIPTS = (*STARTER_SCRIPTS, "check_protected_tests.py", "check_scan.py")
 TEST_SCRIPT = "run_tests.py"  # copied only when CI runs the project's tests
 
 

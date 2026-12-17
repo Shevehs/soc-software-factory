@@ -52,43 +52,26 @@ def is_check_file(rel):
 
 
 def significant_lines(text):
-    """Workflow lines that matter: no blank or comment-only lines, any CodeQL `languages` value."""
+    """Workflow lines that matter: no blank or comment-only lines."""
     lines = []
     for line in re.split(r"\r\n|\r|\n", text):  # YAML's line breaks; splitlines() knows more
         line = line.rstrip(" \t")  # YAML's white space; other blanks are content
         if not line or line.lstrip(" \t").startswith("#"):
             continue
-        lines.append(re.sub(r"^(\s*languages:)\s*[A-Za-z, -]+?(\s+#.*)?$", r"\1 *", line))
+        lines.append(line)
     return lines
-
-
-def enable_step(text, name):
-    """The shipped workflow with its commented-out `deps` or `sast` step switched on."""
-    out, inside = [], False
-    for line in text.split("\n"):
-        body = line.lstrip()
-        if body.startswith("# - uses:") and re.search(r"/%s(@|$)" % name, body):
-            inside = True
-        elif inside and not body.startswith("#   "):
-            inside = False
-        out.append(line.replace("# ", "", 1) if inside else line)
-    return "\n".join(out)
 
 
 def workflow_state(found, shipped):
     """Compare a workflow with the shipped one: "same", "optional-trailers" or "different".
 
-    "same" allows what the shipped file invites: switching on the deps and sast steps. Turning
-    `require` off for the trailers is documented too, but it weakens rule 8, so it is named apart.
+    Comments and blank lines do not count. Turning `require` off for the trailers is documented, but it
+    weakens rule 8, so it is named apart. Switching a scan off is a change like any other (ADR 0014).
     """
-    variants = [shipped]
-    for name in ("deps", "sast"):
-        variants += [enable_step(text, name) for text in variants]
     lines = significant_lines(found)
-    if any(lines == significant_lines(text) for text in variants):
+    if lines == significant_lines(shipped):
         return "same"
-    relaxed = [text.replace('require: "true"', 'require: "false"') for text in variants]
-    if any(lines == significant_lines(text) for text in relaxed):
+    if lines == significant_lines(shipped.replace('require: "true"', 'require: "false"')):
         return "optional-trailers"
     return "different"
 

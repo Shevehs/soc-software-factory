@@ -21,8 +21,8 @@ from soc_factory.integrations import git, github
 
 SCAN_STEP_RE = re.compile(r"^\s*-?\s*uses:\s*\S*/actions/(deps|sast)(@\S*)?\s*(#.*)?$")
 SCANS = (
-    ("deps", "no dependency scan in the workflow (the deps step is off)"),
-    ("sast", "no code scan in the workflow (the sast step is off)"),
+    ("deps", "no dependency scan in the workflow (the deps step was removed)"),
+    ("sast", "no code scan in the workflow (the sast step was removed)"),
 )
 
 
@@ -262,15 +262,15 @@ def run(args, log=print):
             "no .github/workflows/guardrails.yml",
             "run: %s update --target %s --restore" % (paths.cli(), shlex.quote(str(target))),
         )
-    elif params.get("level") != "starter":  # the starter workflow has no scan step to switch on
+    elif params.get("level") != "starter":  # the starter workflow runs no scan
         on = scans_on((target / copies.WORKFLOW_PATH).read_text(encoding="utf-8", errors="replace"))
         for name, text in SCANS:
             if name not in on:
                 report(
                     "WARN",
                     text,
-                    "uncomment it where GitHub Advanced Security is available; another scanner does not "
-                    "silence this warning (guardrails/github/README.md)",
+                    "run: %s update --target %s --restore; another scanner does not silence this warning "
+                    "(ADR 0014)" % (paths.cli(), shlex.quote(str(target))),
                 )
     policy_file = target / render.REPO_POLICY
     if render.REPO_POLICY in lock["files"] and policy_file.is_file():

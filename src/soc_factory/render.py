@@ -15,10 +15,8 @@ def finish_workflow(text, params):
     out = []
     for line in text.split("\n"):
         marker = line.strip()
-        if starter and marker.startswith("# deps: disabled"):
-            break  # starter level: nothing after the three checks (deps and sast notes included)
-        if starter and re.match(r"(security-events|actions|pull-requests): ", marker):
-            continue  # permissions only the deps and sast steps need
+        if starter and marker.startswith("# deps and sast:"):
+            break  # starter level: nothing after the three checks (the scans and their note included)
         if starter and marker.startswith("- uses:"):
             match = re.search(r"/actions/([a-z-]+)(?:@|$)", line)
             if match and match.group(1) not in copies.STARTER_ACTIONS and match.group(1) != "checkout":
@@ -34,6 +32,13 @@ def finish_workflow(text, params):
                     "          scope: %s" % ("all" if params.get("scaffold") else "changed"),
                     '          ruff-version: "%s"' % profiles.RUFF_VERSION,
                 ]
+        elif marker == "# {{SAST}}":
+            out += [
+                "      - uses: %s" % copies.action_ref(params, "sast"),
+                "        with:",
+                "          scope: %s" % ("all" if params.get("scaffold") else "changed"),
+                '          bandit-version: "%s"' % profiles.BANDIT_VERSION,
+            ]
         else:
             out.append(line)
     return "\n".join(out)

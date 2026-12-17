@@ -8,7 +8,6 @@ Exit codes: 0 nothing to do, 1 a step is left, 2 something could not be checked.
 
 import json
 import os
-import re
 import shlex
 import subprocess
 import tempfile
@@ -21,7 +20,6 @@ from soc_factory.integrations import git, github
 
 UPDATE_BRANCH = "chore/update-factory"  # fixed: how an update pull request is found again
 # the `languages:` line of the CodeQL step: the value is the repository's to choose
-LANGUAGES_RE = re.compile(r"languages:\s*[A-Za-z, -]+?(\s+#.*)?")
 NO_RULESET = "Upgrade to GitHub Pro"  # GitHub's answer on a private repository of a free account
 
 
@@ -109,37 +107,15 @@ def check_upgrade(history, commit, upgradable, log):
     return True, False
 
 
-def switch_off(text, name, shipped):
-    """The workflow with its `name` step commented out again: the reverse of `enable_step`."""
-    languages = re.search(r"#\s+(languages:.*)", shipped)
-    out, column = [], None
-    for line in text.split("\n"):
-        body = line.lstrip()
-        indent = len(line) - len(body)
-        if body.startswith("- uses:") and re.search(r"/%s(@|$)" % name, body):
-            column = indent
-        elif column is not None and (not body or indent <= column):
-            column = None
-        if column is not None:
-            if name == "sast" and languages and LANGUAGES_RE.fullmatch(body):  # as `doctor` accepts it
-                line = line[:indent] + languages.group(1)  # the value is the repository's to choose
-            line = line[:column] + "# " + line[column:]
-        out.append(line)
-    return "\n".join(out)
-
-
-def only_documented_changes(path, shipped, installed):
+def only_documented_changes(path, installed):
     """True when the workflow is the installed one with only what the factory documents as allowed.
 
-    That is `deps` or `sast` switched on, and trailers made optional.
+    That is trailers made optional.
     """
     if not path.is_file() or path.is_symlink():
         return False
-    variants = [path.read_bytes().replace(b"\r\n", b"\n").decode("utf-8", "replace")]
-    for name in ("deps", "sast"):
-        variants += [switch_off(text, name, shipped) for text in variants]
-    variants += [text.replace('require: "false"', 'require: "true"') for text in variants]
-    return any(integrity.digest(text) == installed for text in variants[1:])
+    text = path.read_bytes().replace(b"\r\n", b"\n").decode("utf-8", "replace")
+    return integrity.digest(text.replace('require: "false"', 'require: "true"')) == installed
 
 
 def github_setup_command(repo, apply=False):
@@ -195,7 +171,7 @@ def check_files(clone, lock, commit, repo, target, log):
     documented = (
         workflow in shipped
         and workflow in locked
-        and only_documented_changes(clone / workflow, shipped[workflow], locked[workflow])
+        and only_documented_changes(clone / workflow, locked[workflow])
     )
     edited = [
         rel
