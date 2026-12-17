@@ -1,6 +1,7 @@
 # 0008. Autonomy: where a coding agent stops
 
-Status: accepted (2026-12-14). None of the new behaviour is built.
+Status: accepted (2026-12-14), amended 2026-12-17 (how the specification is read, below). None of the new behaviour
+is built.
 
 ## Context
 
@@ -26,6 +27,18 @@ what was agreed.**
 Where the agent cannot tell whether the second reviewer is required, it stops before it pushes a C3 (sensitive) change.
 
 A need too vague to plan still gets its questions first, all at once.
+
+**How the specification is read** (amended 2026-12-17, decided by the maintainer). A long read gets approved by habit,
+which is what the stops are meant to prevent, so the "one" stop in the table can become two:
+
+- `AGENTS.md` says once, for the team, whether the specification is shown with the plan (the default) or approved on
+  its own before the plan is written (two stops every time). The agent does not ask each time; a person may ask for the
+  other way in a request.
+- With the plan, the specification opens it and stays short, about five lines: what changes, when it acts, what it does
+  not do.
+- Under the default, the specification is approved on its own, before the plan is written, only when it needs more
+  than that or the agent had to fill real gaps after its questions.
+- A plan that is too long to read at once is a sign the change should be split.
 
 **Without asking:** read the repository; after the approval above, or at once for C1 (minor), which has none, run its
 tests and linter **inside a sandbox** (they run code, the agent's own included), fix its own failures, add a test case
