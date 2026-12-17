@@ -12,7 +12,7 @@
 | [research/ai-software-factory.md](research/ai-software-factory.md) | AI software factories: architectures, feedback, security incidents, metrics |
 | [research/codebase-map-test.md](research/codebase-map-test.md) | Measured: does a codebase map help an agent plan a change (no: neither of the two maps tried helped, on six repositories) |
 | [research/irritants-frameworks.md](research/irritants-frameworks.md) | Pain points of existing frameworks, behind the design choices |
-| [research/open-factory-spec.md](research/open-factory-spec.md) | Comparison with Warp's open factory specification, v0.2.0 read first-hand: what to learn, gaps, proposals |
+| [research/open-factory-spec.md](research/open-factory-spec.md) | Warp's Open Factory Spec, its Warp Factories product and examples, compared with this factory: what to learn, gaps, proposals |
 | [research/agentic-sdlc-practices.md](research/agentic-sdlc-practices.md) | What Anthropic, Netflix, Uber and others do, and the directions for us |
 | [research/outils-agents-artefacts-soc.md](research/outils-agents-artefacts-soc.md) | Published agent tools for SOC artefacts |
 | [research/review-change-trial.md](research/review-change-trial.md) | Trial of the `review-change` sub-agent |
