@@ -91,6 +91,27 @@ its output differs, a reader in that script.
 - The exceptions file is trusted as reviewed: the check reads what the pull request contains. Its protection is the
   code owner of `/.factory/` and the C3 class, not the check.
 
+## Open for the maintainers
+
+Raised by the architecture review of the build; the record does not settle them.
+
+1. **Who may accept a finding.** The exceptions file is read from the pull request, while the policy of
+   [ADR 0012](0012-policy-source.md) is read from the base. So one pull request can add a vulnerability and the entry
+   that accepts it, with one approval, while the second C3 reviewer is not required (point 3 of ADR 0011). Read it from
+   the base, which means an entry helps only the next pull request, or keep the head and wait for the second reviewer?
+2. **How wide an entry is.** A `deps` entry names an advisory and covers it in every package and lock file, later ones
+   included. Add a package or a lock file to it, as `sast` entries name a file?
+3. **Who the owner is.** `owner` is free text that nothing checks. Check it against `CODEOWNERS`, or call it
+   information only?
+4. **Adoption.** Every vulnerability fails, so installing the factory, or a new advisory against an existing package,
+   turns every open pull request red. A period where the scans only report, or is the exceptions file enough?
+5. **The factory's own files.** With `scope: all`, Bandit also reads the checks the factory copies into
+   `.github/scripts/` and its hook; today it lists only low findings there. Leave them out of the scan?
+6. **Pins and their tools.** Who moves the OSV-Scanner digest and the Bandit version, and how often; Bandit's own
+   dependencies are not pinned. And should the thresholds move to `scripts/policy.json` with the other shared rules?
+7. **Closed networks.** `deps` needs `api.osv.dev` and the image registry. Offline mode, with a downloaded database, as
+   the default for some organisations?
+
 ## Rejected for now
 
 - **pip-audit** for dependencies: Python only, when the dependency scan should not depend on the profile.
@@ -105,7 +126,7 @@ its output differs, a reader in that script.
 
 - Rule 3 is covered by default without GHAS, for Python code and for every ecosystem OSV-Scanner reads.
 - Installing the factory on a repository with known vulnerable dependencies turns `guardrails` red until they are
-  fixed or excepted. `init` says so.
+  fixed or excepted. `init` should say so; it does not yet.
 - Two more pins to keep current (the image digest, the Bandit version), reviewed like the others.
 - `doctor` stops warning that the scans are off, and warns if a repository switches one off.
 - The workflow no longer needs the permissions of CodeQL and dependency review (`security-events: write`,
