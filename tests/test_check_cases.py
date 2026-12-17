@@ -44,7 +44,7 @@ class ParseTests(unittest.TestCase):
         section, text = found["cases"][1]
         self.assertEqual(section, "cases")
         self.assertIn("Scenario: given an entry", text)  # an indented line belongs to its case
-        self.assertTrue(cc.is_manual(found["cases"][3][1]))
+        self.assertEqual(found["manual"], {3})
 
     def test_missing_lines_and_placeholders(self):
         text = GOOD.replace("Change-Class: C3\n", "").replace(
@@ -66,12 +66,33 @@ class ParseTests(unittest.TestCase):
 
     def test_no_case(self):
         self.assertIn(
-            "no case under ## Cases", cc.parse_cases("Change-Class: C3\nApproved by: @a, x\n")["problems"]
+            "no case under ## Cases or ## Added after approval",
+            cc.parse_cases("Change-Class: C3\nApproved by: @a, x\n")["problems"],
         )
 
     def test_a_numbered_line_outside_the_sections_is_not_a_case(self):
         found = cc.parse_cases("1. intro\n\n" + GOOD + "\n## Notes\n\n9. not a case\n")
         self.assertEqual(sorted(found["cases"]), [1, 2, 3])
+
+    def test_a_manual_case_with_a_scenario(self):
+        text = GOOD.replace(
+            "3. The summary lists unused entries (manual)",
+            "3. The summary lists unused entries (manual)\n"
+            "   Scenario: run it, read the summary.\n"
+            "  # not a heading",
+        )
+        found = cc.parse_cases(text)
+        self.assertEqual(found["manual"], {3})
+        self.assertIn("# not a heading", found["cases"][3][1])  # an indented `#` line is text
+        old = cc.parse_cases(text)
+        new = cc.parse_cases(text.replace(" (manual)\n", "\n"))
+        self.assertEqual(cc.changes(old, new), ["case 3 was (manual) added or removed"])
+
+    def test_headings_in_any_letter_case_and_cases_only_added(self):
+        found = cc.parse_cases(GOOD.replace("## Cases", "## CASES"))
+        self.assertEqual(sorted(found["cases"]), [1, 2, 3])
+        only_added = GOOD[: GOOD.index("## Cases")] + "## Added After Approval\n\n1. Later.\n"
+        self.assertEqual(cc.parse_cases(only_added)["problems"], [])
 
     def test_changes_since_the_first_version(self):
         old = cc.parse_cases(GOOD)
@@ -186,7 +207,8 @@ class RepoTests(unittest.TestCase):
 
     def test_5_a_test_names_a_case_that_does_not_exist(self):
         self.write(CASE_FILE, GOOD)
-        self.write("tests/test_scan.py", TEST + "# case: %s#9\n# case: 2026-01-01-gone#1\n" % NAME)
+        gone = "case" + ": 2026-01-01-gone#1"  # built here: this file must name no missing case itself
+        self.write("tests/test_scan.py", TEST + "# case: %s#9\n# %s\n" % (NAME, gone))
         self.commit("feat: x" + trailers())
         _, out = self.run_check()
         self.assertIn("names case 9 of %s, which has no such case" % NAME, out)
@@ -257,6 +279,30 @@ class RepoTests(unittest.TestCase):
         summary.unlink()
         self.assertTrue(text.startswith("### cases: 1 to fix, reported (strict is off); 0 to review\n"))
         self.assertIn("- warning: a commit declares Change-Class: C3", text)
+
+    def test_14_a_deleted_case_file_a_test_still_names(self):
+        self.write(CASE_FILE, GOOD)
+        self.write("tests/test_scan.py", TEST)
+        self.commit("feat: plan" + trailers())
+        self.base = self.git("rev-parse", "HEAD").strip()
+        self.git("rm", "-q", CASE_FILE)
+        self.commit("chore: drop" + trailers("C2"))
+        _, out = self.run_check()
+        self.assertIn("note: %s was deleted or renamed" % CASE_FILE, out)
+        self.assertIn("tests/test_scan.py:1 names %s, which is not a case file" % NAME, out)
+
+    def test_15_the_folder_readme_and_subfolders_are_not_case_files(self):
+        self.write("docs/cases/README.md", "How to write a case file.\n")
+        self.write("docs/cases/old/2020-01-01-x.md", "no cases\n")
+        self.commit("docs: cases" + trailers("C2"))
+        self.assertEqual(self.run_check("--strict")[0], 0)
+
+    def test_16_odd_characters_in_a_test_file(self):
+        self.write(CASE_FILE, GOOD)
+        self.write("tests/test_scan.py", "# case: %s#1 \x0c\u2028 # case: %s#2\n" % (NAME, NAME))
+        self.commit("feat: x" + trailers())
+        rc, out = self.run_check("--strict")
+        self.assertEqual(rc, 0, out)
 
     def test_13_runs_isolated_as_in_ci(self):
         self.write(".github/x.yml", "a: 1\n")

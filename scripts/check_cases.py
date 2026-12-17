@@ -104,15 +104,19 @@ def declares_c3(message):
 
 
 def parse_cases(text):
-    """{"class", "approved", "cases": {number: (section, text)}, "problems": [...]} for one case file."""
-    found = {"class": None, "approved": None, "cases": {}, "problems": []}
-    section, current, numbers = None, None, []
+    """{"class", "approved", "cases": {number: (section, text)}, "manual": {numbers}, "problems": [...]}.
+
+    A case's text is its line and the indented lines below it, blanks collapsed. It is manual when the text
+    before its `Scenario:` line ends with `(manual)`.
+    """
+    found = {"class": None, "approved": None, "cases": {}, "manual": set(), "problems": []}
+    section, current, numbers, own = None, None, [], {}
     for line in text.splitlines():
         stripped = line.strip()
         if stripped.lower() in SECTIONS:
             section, current = SECTIONS[stripped.lower()], None
             continue
-        if stripped.startswith("#"):
+        if line.startswith("#"):  # a heading; an indented `#` line is text
             section, current = None, None
             continue
         if line.startswith("Change-Class:") and found["class"] is None:
@@ -124,20 +128,26 @@ def parse_cases(text):
             current = int(match.group(1))
             numbers.append(current)
             found["cases"][current] = [section, match.group(2)]
+            own[current] = [match.group(2), True]  # the case's own text, still open
         elif current is not None and line.startswith("  ") and stripped:
             found["cases"][current][1] += " " + stripped
+            if stripped.startswith("Scenario:"):
+                own[current][1] = False
+            elif own[current][1]:
+                own[current][0] += " " + stripped
         elif not stripped:
             pass
         else:
             current = None
     for number, (sect, words) in found["cases"].items():
         found["cases"][number] = (sect, " ".join(words.split()))
+    found["manual"] = {number for number, (words, _) in own.items() if is_manual(words)}
     for field, label in (("class", "Change-Class:"), ("approved", "Approved by:")):
         value = found[field]
         if not value or PLACEHOLDER_RE.search(value):
             found["problems"].append("no %s line" % label)
     if not numbers:
-        found["problems"].append("no case under ## Cases")
+        found["problems"].append("no case under ## Cases or ## Added after approval")
     elif numbers != list(range(1, len(numbers) + 1)):
         found["problems"].append(
             "case numbers must run 1, 2, 3... with no gap or repeat (found %s)" % numbers
@@ -160,9 +170,9 @@ def changes(old, new):
         new_section, new_text = new["cases"][number]
         if new_section != section:
             out.append("case %d moved to another section" % number)
-        if new_text != text:
+        if new_text != text or (number in new["manual"]) != (number in old["manual"]):
             what = "struck through" if new_text.startswith("~~") and not text.startswith("~~") else "reworded"
-            if is_manual(new_text) != is_manual(text):
+            if (number in new["manual"]) != (number in old["manual"]):
                 what = "(manual) added or removed"
             out.append("case %d was %s" % (number, what))
     return out
@@ -191,10 +201,11 @@ def first_version(base, head, path):
 def check(base, head):
     """(blocking, reported) findings for the range BASE..HEAD."""
     blocking, reported = [], []
-    changed = git("diff", "--name-status", "--no-renames", "%s...%s" % (base, head)).splitlines()
+    fields = git("diff", "--name-status", "-z", "--no-renames", "%s...%s" % (base, head)).split("\0")
     case_files, gone = [], []
-    for line in changed:
-        status, _, path = line.partition("\t")
+    for status, path in zip(fields[0::2], fields[1::2]):
+        if path == CASES_DIR + "README.md":  # the folder's own explanation, not a case file
+            continue
         if not (path.startswith(CASES_DIR) and path.endswith(".md") and "/" not in path[len(CASES_DIR) :]):
             continue
         (gone if status.startswith("D") else case_files).append(path)
@@ -219,9 +230,13 @@ def check(base, head):
                 "%s: %s since the first version" % (path, c) for c in changes(parse_cases(first), found)
             ]
     named = set()
-    for line in git(
-        "grep", "-z", "-n", "-I", "-E", REF_RE.pattern, head, "--", quiet_codes=(0, 1)
-    ).splitlines():
+    for line in git("grep", "-z", "-n", "-I", "-E", REF_RE.pattern, head, "--", quiet_codes=(0, 1)).split(
+        "\n"
+    ):  # only a newline ends a line: a file's text may hold other line breaks
+        if not line:
+            continue
+        if line.count("\0") < 2:
+            continue  # the rest of a line cut by a newline in a file name
         where, number, rest = line.split("\0", 2)
         path = where[len(head) + 1 :]  # "<head>:<path>", the path kept whole
         if not is_test_file(path):
@@ -237,7 +252,7 @@ def check(base, head):
                 )
     for name, found in sorted(parsed.items()):
         for number, (_, text) in sorted(found["cases"].items()):
-            if not is_manual(text) and not text.startswith("~~") and (name, number) not in named:
+            if number not in found["manual"] and not text.startswith("~~") and (name, number) not in named:
                 blocking.append("%s%s.md: case %d is named by no test file" % (CASES_DIR, name, number))
     return blocking, reported
 
