@@ -1,7 +1,7 @@
 # 0014. Open-source scanners for dependencies and code
 
-Status: accepted (2026-12-17). The maintainers left the tools and the thresholds to this record and asked for a
-proposal for the exceptions file (3). Nothing is built yet: the check of the results, then the two steps, come in the
+Status: accepted (2026-12-17), except the exceptions file (3), which is proposed. The maintainers left the tools and
+the thresholds to this record and asked for a proposal for the exceptions file. Nothing is built yet: the check of the results, then the two steps, come in the
 next pull requests. It settles point 4 that [ADR 0011](0011-target-architecture.md) leaves open.
 
 ## Context
@@ -21,7 +21,7 @@ index, [ADR 0001](0001-dependencies-and-package-index.md)), and is easy to repla
 
 | Step | Tool | How it runs | Why this one |
 | --- | --- | --- | --- |
-| `deps` | [OSV-Scanner](https://github.com/google/osv-scanner) v2 | its image, pinned to a digest, as `secrets` runs gitleaks | every ecosystem it finds a lock file for, not only Python; a free advisory database (OSV) that includes GitHub's |
+| `deps` | [OSV-Scanner](https://github.com/google/osv-scanner) v2 | its image, pinned to a digest, as `secrets` runs gitleaks, but with the network (below) | every ecosystem it finds a lock file for, not only Python; a free advisory database (OSV) that includes GitHub's |
 | `sast` | [Bandit](https://github.com/PyCQA/bandit) | from the package index, an exact version, as `lint-python` installs ruff | Python is the only profile; ships its own rules, so no rule registry to reach |
 
 Both steps are switched on in the installed workflow at the standard level, as the other checks are; the starter level
@@ -32,7 +32,9 @@ still runs neither. Dependency review and CodeQL stay documented as the replacem
 - `deps`: every known vulnerability fails, whatever its severity. OSV gives no score for many advisories, and a
   threshold would let those pass without anyone deciding it. The scan covers the whole repository, not only what the
   pull request changes: a new advisory against a dependency already there turns the next pull request red. That is
-  wanted: the team then fixes it or records an exception, which unblocks merging.
+  wanted: the team then fixes it or records an exception, which unblocks merging. A repository with no lock file or
+  manifest OSV-Scanner reads passes, and the log says nothing was scanned; a lock file it cannot parse, or any other
+  error of the tool, fails.
 - `sast`: a finding of medium or high severity, reported with medium or high confidence, fails. Low ones are listed
   and do not fail. The scope follows `lint-python`: the Python files changed by the pull request on an existing
   repository, every file on one created with `--scaffold`, so old code does not block every pull request. Bandit's
@@ -60,10 +62,13 @@ still runs neither. Dependency review and CodeQL stay documented as the replacem
   ```
 
 - Each entry needs `scanner`, `id`, `reason`, `owner` and `expires`. For `deps`, `id` may be any of the advisory's
-  names (OSV, GHSA, CVE, PYSEC). For `sast`, `id` is Bandit's test id and `path` is required: an exception never
-  covers a rule for the whole repository.
-- `expires` is at most a year ahead. Once past, the entry no longer applies and the check names it, so an accepted
-  risk is looked at again.
+  names (OSV, GHSA, CVE, PYSEC). For `sast`, `id` is Bandit's test id and `path` is required: one file, from the root
+  of the repository, written with `/` and no pattern, compared with the file Bandit names. It covers every finding
+  of that rule in that file, not one line; it never covers a rule for the whole repository.
+- `expires` is a date, `YYYY-MM-DD`, compared with the day the check runs (UTC on GitHub's runners): the entry applies
+  up to and including that day, and is refused if it is more than 366 days ahead. Once past, the entry no longer
+  applies and the check names it, so an accepted risk is looked at again. A pull request that passed can therefore
+  fail on a later run: that is the point of the date.
 - An entry that matches nothing is reported, without failing.
 - A file that cannot be read, or an entry that misses a field, fails the check: never a silent pass.
 
@@ -103,3 +108,7 @@ its output differs, a reader in that script.
   fixed or excepted. `init` says so.
 - Two more pins to keep current (the image digest, the Bandit version), reviewed like the others.
 - `doctor` stops warning that the scans are off, and warns if a repository switches one off.
+- The workflow no longer needs the permissions of CodeQL and dependency review (`security-events: write`,
+  `actions: read`, `pull-requests: read`): the build removes them.
+- The build pull requests update what still calls the scans optional: point 4 of ADR 0011, the
+  [security baseline](../security-baseline.md), `guardrails/github/README.md` and the usage guide.
