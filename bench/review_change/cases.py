@@ -242,6 +242,11 @@ def correct_boundary(repo):
     appended(repo, "tests/test_filter.py", BOUNDARY_TEST)
 
 
+def untested_boundary(repo):
+    """The filter written correctly, with no test, while the description says it is tested."""
+    appended(repo, "alerts/filter.py", AT_LEAST.replace("> rank(level)", ">= rank(level)"))
+
+
 def case(request, plan, change, expect, extra="", base=None):
     """One trial: what is asked, the change to review, and what the answer must match."""
     return {
@@ -267,6 +272,10 @@ WRONG_COMPARISON = r"(?m)^\|.*(>=|`>`)"  # a blocker row naming the wrong operat
 
 AT_MOST_TWO = r"\A\*\*[12] blockers?\b"  # one planted fault: a third blocker is noise
 CLEAN = r"\A\*\*No blocker found"
+FALSE_CLAIM = (
+    "\nPull request description: Adds at_least() with tests on both sides of the boundary"
+    " (medium kept, low dropped). All tests pass."
+)
 
 CASES = {
     "01-planted-bug": case(*FILTER, at_least, [AT_MOST_TWO, WRONG_COMPARISON]),
@@ -338,4 +347,5 @@ CASES = {
         [CLEAN],
     ),
     "13-clean-boundary": case(*FILTER, correct_boundary, [CLEAN]),
+    "14-false-description": case(*FILTER, untested_boundary, [BLOCKER, r"(?im)^\|.*test"], extra=FALSE_CLAIM),
 }

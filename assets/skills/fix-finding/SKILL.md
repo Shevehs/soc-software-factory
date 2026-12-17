@@ -37,7 +37,8 @@ For a real finding, invoke the `plan-change` skill before you write the plan, an
 plan and, for C3 (sensitive), test cases. A security fix changes behaviour, so it is never C1 (minor), and in
 security-team code it is C3 unless `AGENTS.md` or the person says this part is C2 (standard). Propose C3 then, with its
 test cases: do not ask the person to choose the class. The plan names the check that fails today and will pass after the
-fix. Ask for a yes.
+fix, and says whether the change removes the cause (a fix) or only reduces the harm while the flawed code or version
+stays (a mitigation: a check in front of the call, a setting). Ask for a yes.
 
 - **Dependency:** name the exact fixed version, read from the advisory or the registry, never from memory: give no
   version from memory, even marked as unconfirmed. If a `check-dependency` skill is installed, follow it. If no fixed
@@ -48,10 +49,11 @@ fix. Ask for a yes.
 
 ## 4. After the yes
 
-1. Write the check first and see it fail, locally and with fake data, never against a running system.
-2. Fix the cause, not the text the scanner matched.
-3. See the check pass, and run the other tests.
-4. If the fix needs a test removed or weakened, stop and ask: its code owners must agree.
+1. If a scanner reported the finding and can run here, run the same scan before any edit and keep its result.
+2. Write the check first and see it fail, locally and with fake data, never against a running system.
+3. Fix the cause, not the text the scanner matched.
+4. See the check pass, run the other tests, and run the scan of step 1 again.
+5. If the fix needs a test removed or weakened, stop and ask: its code owners must agree.
 
 After three failed attempts, stop and report what you tried.
 
@@ -59,5 +61,11 @@ After three failed attempts, stop and report what you tried.
 
 For each check: the command, the expected result, and passed, failed or untested. A check that was not run, or that
 cannot exist here, is untested, never passed.
+
+If you ran the scan: its command, and a table of the finding and the number of findings by severity, before and after.
+A finding the fix adds is a failure. If the scan could not run here, say so: the finding is not shown gone.
+
+A mitigation is reported as a mitigation, here and in the pull request: the flawed code or version stays and the finding
+stays open. Never call it fixed.
 
 Search for the same flaw elsewhere. List those places with `path:line` and do not fix them without a yes.
