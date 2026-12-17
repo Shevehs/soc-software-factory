@@ -11,6 +11,7 @@ calls from one `guardrails` job. Scripts live in `scripts/`, with tests in `test
 | `unicode` | 3 (invisible / bidi Unicode) | `scripts/check_unicode.py` | — |
 | `protected-tests` | 4 (precondition: a specific CODEOWNERS rule, read at the base revision, covers every touched existing test) | `scripts/check_protected_tests.py` | — |
 | `trailers` | 6 (D3/D4 matrix) and 8 (trailers) | `scripts/check_trailers.py`, which reads the allowed pairs and the factory's minimum class per path from `scripts/policy.json`, and the repository's from `.factory/policy.json` at the base | — |
+| `cases` | ADR 0010 (the validated test cases of a C3 change); reports only until `strict: "true"` | `scripts/check_cases.py` | — |
 | `lint-python` | uniform lint (profile `python`, not a socle rule) | ruff, exact version pinned | yes |
 | `tests` | the project's Python tests (not a socle rule), in their own read-only job | `scripts/run_tests.py`: pytest (pinned) or unittest | yes |
 

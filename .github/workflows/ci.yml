@@ -74,3 +74,5 @@ jobs:
           require: "true"
       - if: github.event_name == 'pull_request'
         uses: ./.github/actions/protected-tests
+      - if: github.event_name == 'pull_request'
+        uses: ./.github/actions/cases   # ADR 0010: reports only until the maintainers set strict: "true"
