@@ -16,6 +16,7 @@ Further skills and sub-agents, settings for Codex and the guardrail test bench a
 
 - [Concepts](#concepts)
 - [Lifecycle](#lifecycle)
+- [Target architecture](#target-architecture)
 - [Install the command](#install-the-command)
 - [Use it in a repository (new or existing)](#use-it-in-a-repository-new-or-existing)
   - [Step 1: install the files](#step-1-install-the-files)
@@ -47,6 +48,14 @@ change skips specification and planning.
 
 Today the factory is strongest at verification and review; specification and planning are asked of the agent, not
 enforced, and it has nothing yet for delivery and operations. Step by step, with what enforces it: [docs/lifecycle.md](docs/lifecycle.md).
+
+## Target architecture
+
+![Target architecture of the factory: a control plane (policy, soc-factory, workflow coordinator) above an execution plane (agent execution, engineering and verification), with knowledge and assets, and evaluation and evidence. Delivery is marked not decided.](docs/target-architecture.svg)
+
+Where the factory is going, not what is built today: most of it is not built, and delivery is not decided. The control
+plane decides and applies; the execution plane cannot change it. A person reviews and merges, never the agent. What
+exists today, part by part: [ADR 0011](docs/adr/0011-target-architecture.md).
 
 ## Install the command
 
