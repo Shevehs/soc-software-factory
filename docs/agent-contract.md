@@ -138,8 +138,14 @@ what was agreed.** This is D2 (supervised agent): the developer is in the sessio
 | C2 (standard) | one: specification and plan together | the same |
 | C3 (sensitive) | one: specification, plan and test cases together | the same where the team requires the second reviewer; otherwise it also stops before it pushes |
 
-A need too vague to plan still gets its questions first, all at once. Where the agent cannot tell
-whether the second reviewer is required, it stops before it pushes a C3 (sensitive) change.
+A need too vague to plan still gets its questions first, all at once. Where the agent cannot tell whether the second
+reviewer is required, it stops before it pushes a C3 (sensitive) change.
+
+The one stop can become two (amended 2026-12-17; decision record 0008 gives the details). The specification opens the
+plan with at most five scenarios (C3 test cases are not counted), unless `AGENTS.md` says to approve it on its own
+first; under the default (with the plan), it is approved on its own only when it has more than five or the agent had to
+fill real gaps. The agent does not ask which way each time, a person may ask for the other way in a request, and a plan
+too long to read at once means the change should be split.
 
 - **Without asking:** read the repository; after the approval, or at once for C1 (minor), which has none, run its tests
   and linter inside a sandbox (they run code, the agent's own included), fix its own failures, add a test case stricter
