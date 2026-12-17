@@ -1,4 +1,4 @@
-"""Build hook: record the commit the package is built from, as soc_factory/data/COMMIT."""
+"""Build hook: record the commit the package is built from, as soc_factory/toolkit/COMMIT."""
 
 import os
 import subprocess
@@ -37,5 +37,5 @@ class CustomBuildHook(BuildHookInterface):
             handle, recorded = tempfile.mkstemp(prefix="soc-factory-commit-")
             with os.fdopen(handle, "w") as out:
                 out.write(commit + "\n")
-        target = "COMMIT" if self.target_name == "sdist" else "soc_factory/data/COMMIT"
+        target = "COMMIT" if self.target_name == "sdist" else "soc_factory/toolkit/COMMIT"
         build_data["force_include"][recorded] = target

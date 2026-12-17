@@ -13,8 +13,8 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-PACKAGED = (HERE / "data" / "VERSION").is_file()  # installed as `soc-factory`, not run from a clone
-ROOT = HERE / "data" if PACKAGED else HERE.parent.parent  # src/soc_factory -> the clone
+PACKAGED = (HERE / "toolkit" / "VERSION").is_file()  # installed as `soc-factory`, not run from a clone
+ROOT = HERE / "toolkit" if PACKAGED else HERE.parent.parent  # src/soc_factory -> the clone
 
 
 def read_source(relative):
