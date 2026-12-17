@@ -26,7 +26,7 @@ jobs:
           require: "true"   # rule 8: every commit carries Factory-Assisted ("none" is valid); "false" only validates present trailers
       - uses: OWNER/soc-software-factory/.github/actions/protected-tests@<SHA>
         # {{PROTECT}}
-      # cases (ADR 0010): reports until the maintainers add  with: strict: "true"
+      # cases (ADR 0010): reports until the maintainers add with: strict: "true"
       - uses: OWNER/soc-software-factory/.github/actions/cases@<SHA>
       # {{PROFILE_STEPS}}
       # deps: disabled by default. dependency-review needs the dependency graph and, on a private repository,

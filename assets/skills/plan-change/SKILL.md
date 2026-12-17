@@ -48,12 +48,14 @@ stop after the plan.
 
 ## 4. After the yes
 
-For C3, write the approved cases first, in the same pull request: `docs/cases/<YYYY-MM-DD>-<short-name>.md`, with
-the lines `Change-Class: C3` and `Approved by: <who said yes>, <date>`, then `## Cases` and the cases numbered as
-approved, a scenario indented below a case when it has one, and `(manual)` at the end of a case checked by hand. Each
-test that covers a case says so in a comment: `case: <file name without .md>#<number>`. A case is never renumbered
-or reworded after the yes: a new one goes under `## Added after approval` and goes back to the person first, one no
-longer wanted is struck through (`~~...~~`). The `cases` check compares the file with the tests.
+For C3, write the approved cases first and commit that file alone, before any code:
+`docs/cases/<YYYY-MM-DD>-<short-name>.md`, with the lines `Change-Class: C3` and `Approved by: <handle or role>,
+<date>`, the approver as the person gives it (ask if you do not know it; never a name you chose), then `## Cases` and
+the cases numbered as approved, a scenario indented below a case when it has one, and `(manual)` at the end of a case
+checked by hand. Each test that covers a case says so in a comment: `case: <file name without .md>#<number>`. A case
+is never renumbered or reworded after the yes: a new one goes under `## Added after approval` and goes back to the
+person first, one no longer wanted is struck through (`~~...~~`). Where the workflow runs the `cases` check, it
+compares the file with the tests.
 
 Make the approved change and nothing else. A new test case, a wider scope or a change to an existing test goes back to
 the person first; weakening or deleting a test also needs its code owners' agreement. A yes does not lift what
