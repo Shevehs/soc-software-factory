@@ -169,10 +169,11 @@ The `guardrails` check fails on:
 - a commit that declares a class below the minimum of a path the pull request touches, or none at all;
 - a change to existing tests or protected files that have no specific code owner;
 - lint or format errors, with the Python profile;
-- failing Python tests, when the repository has a `tests/` folder (`--no-tests` turns this off).
+- failing Python tests, when the repository has a `tests/` folder (`--no-tests` turns this off);
+- a known vulnerability in a locked dependency (OSV-Scanner), or a medium or high finding of Bandit in the Python
+  code.
 
-`--level starter` runs the first three only, and the tests. Dependency and code analysis are off by default: see
-[guardrails/github](guardrails/github/README.md).
+`--level starter` runs the first three only, and the tests. Details: [guardrails/github](guardrails/github/README.md).
 
 Without the ruleset the checks only report. GitHub does not enforce rulesets on a private repository of a free account.
 A single code owner cannot merge their own pull requests.
@@ -215,8 +216,8 @@ The only rules imposed on a team that uses a coding agent.
    one on every commit, `none` included).
 
 **Not all eight are enforced yet.** At the standard level with the ruleset applied, rules 2, 4, 6 and 8 are enforced
-on GitHub (6 and 8 on the trailers the author declares). Rule 3 only in part: dependency and SAST scans are off by
-default and the check before the commit is only an optional hook; rules 5 and 7 in part; rule 1 is planned. Details: [docs/security-baseline.md](docs/security-baseline.md).
+on GitHub (6 and 8 on the trailers the author declares). Rule 3 only in part: the code scan reads Python only, and the
+check before the commit is only an optional hook; rules 5 and 7 in part; rule 1 is planned. Details: [docs/security-baseline.md](docs/security-baseline.md).
 
 ## Documentation
 

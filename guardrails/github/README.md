@@ -55,9 +55,9 @@ default install copies the actions and scripts into the repository. When it is n
 
 ## Known limits
 
-- `soc-factory doctor` accepts only switching on `deps` and `sast` (and their `languages`) in the installed workflow.
-  The other edits this page suggests (fork guard, pinning third-party actions, another tool in an `action.yml`) make
-  it fail: there is no way yet to accept a reviewed variant.
+- `soc-factory doctor` accepts no edit of the installed workflow but `require: "false"` for the trailers (a warning).
+  Removing `deps` or `sast`, and the other edits this page suggests (pinning third-party actions, another tool in an
+  `action.yml`), make it fail: there is no way yet to accept a reviewed variant.
 - `tests` is installed when `tests/` holds Python test files, and `guardrails` then fails unless it passed. It stops
   after 15 minutes. It installs
   `requirements.txt`, and the package (or, without a build system, the dependencies) of `pyproject.toml`, on the
@@ -68,8 +68,6 @@ default install copies the actions and scripts into the repository. When it is n
   groups, lock files) fail: turn it off with `--no-tests`. A pull request can still weaken the run through the
   project's own test settings (which files pytest collects, for instance); a pytest run where every test is skipped
   passes. Turning it back on after `--no-tests` needs a new install.
-  Guard it with `github.event.pull_request.head.repo.fork == false`. `sast` has no build step,
-  so compiled languages are not supported as is.
 - The guardrails workflow can itself be edited by a PR. Protection relies on CODEOWNERS entries for
   `/.github/` (and `scripts/` in this repository) and on the owning team existing; an organisation-level
   required workflow is stronger.
@@ -98,8 +96,8 @@ default install copies the actions and scripts into the repository. When it is n
 - Run on a private test repository (2026-12-12): `secrets`, `unicode`, `trailers`, `protected-tests` and `lint-python`
   pass on a clean install and fail on seeded defects (invisible character, rule 6 violation, unused import, existing
   test edited without a specific owner, fake token). `deps` and `sast` were tried on a public test repository on
-  2026-12-17; they need nothing a private one lacks (a clean change, a vulnerable `requests`, `shell=True` behind `#
-  nosec`). Not exercised: private index (`index-url`), organisation-level rulesets, fork pull requests.
+  2026-12-17 (a clean change, a vulnerable `requests`, `shell=True` behind `# nosec`); they use no feature of GitHub
+  Advanced Security. Not exercised: private index (`index-url`), organisation-level rulesets, fork pull requests.
 - `actions/checkout` must be v6.0.3 or later in SHA-256 repositories (v4 fails to fetch the pull request commit).
 - `secrets` does not scan branches that have no pull request: rely on GitHub push protection or a scheduled scan
   of all refs for those.
@@ -121,4 +119,5 @@ default install copies the actions and scripts into the repository. When it is n
   api.osv.dev about each package, so a closed network needs a mirror of it. A finding is accepted only in
   `.factory/scan-exceptions.json`, with a reason, an owner and an expiry date (the file's format is proposed, not yet
   approved); `# nosec` is ignored. `deps` fails when a lock file cannot be read and passes, with a note, when there is
-  none. `sast` reads Python only.
+  none. `sast` reads Python only. Where GHAS is available, dependency review and CodeQL can replace them in their
+  `action.yml`, as any tool can (the table above).
