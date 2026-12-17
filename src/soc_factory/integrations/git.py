@@ -85,6 +85,7 @@ def current_repository():
 
 
 def target_dir(arg):
+    """The target repository: the given directory, else the repository of the current one."""
     if arg is None:
         return current_repository()
     target = Path(arg).resolve()

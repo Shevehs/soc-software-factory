@@ -300,6 +300,7 @@ def check_message(message, require=False, floor=None):
 
 
 def commits_in_range(rev_range):
+    """[(sha, message)] of a revision range, merges left out; exits when git cannot list them."""
     result = subprocess.run(
         ["git", "log", "--no-merges", "--format=%H%x1f%B%x1e", rev_range, "--"],
         capture_output=True,
@@ -322,6 +323,7 @@ def commits_in_range(rev_range):
 
 
 def main(argv=None):
+    """Check every commit of --range; exit code 1 when a trailer is missing, invalid or too low."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--range", required=True, help="git revision range, e.g. base..head")
     parser.add_argument(

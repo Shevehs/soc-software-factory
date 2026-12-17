@@ -15,6 +15,7 @@ LEVELS = ("standard", "starter")
 
 
 def validate(params):
+    """Refuse install parameters the factory cannot honour (tool, level, profile, options)."""
     check_without_type(params.get("without") or [])
     if params["tool"] not in harnesses.TOOLS:
         raise errors.FactoryError(
@@ -60,6 +61,7 @@ def validate(params):
 
 
 def check_without(names):
+    """Refuse a --without name that is not one of the factory's skills or sub-agents."""
     unknown = sorted(set(names) - set(harnesses.asset_names()))
     if unknown:
         raise errors.FactoryError(
@@ -69,6 +71,7 @@ def check_without(names):
 
 
 def check_without_type(names):
+    """Refuse a `without` value of the lock file that is not a list of names."""
     if not isinstance(names, (list, tuple)) or not all(isinstance(name, str) for name in names):
         raise errors.FactoryError("`without` in the lock file must be a list of names")
 

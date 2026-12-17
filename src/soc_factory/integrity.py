@@ -107,6 +107,7 @@ def check_file_state(path, rel, shipped):
 
 
 def write(target, rel, content, dry_run):
+    """Write a file of the target atomically, keeping its mode; nothing with dry_run."""
     if dry_run:
         return
     check_dest(target, rel)

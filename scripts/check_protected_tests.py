@@ -140,6 +140,7 @@ def read_codeowners(base):
 
 
 def main(argv=None):
+    """Check BASE..HEAD; exit code 1 when a touched test or protected file has no specific owner."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--base", required=True)
     parser.add_argument("--head", required=True)
