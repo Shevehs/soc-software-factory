@@ -9,7 +9,7 @@ Installed by soc-software-factory ({{TOOL}} adapter). Edit freely; `soc-factory 
 - No production data in your context. Use aggregates, analyses, or masked data only.
 - Never read or print secrets. Do not weaken or delete existing tests without the agreement of their code owners.
 - When a check fails, fix the code. Never edit a check, the CI workflow or `.factory/` to make it pass, and never
-  silence a finding (`gitleaks:allow`, `.gitleaks.toml`, `.gitleaksignore`, `.gitattributes`, `# noqa`): if it looks wrong, say so
+  silence a finding (`gitleaks:allow`, `.gitleaks.toml`, `.gitleaksignore`, `.gitattributes`, `# noqa`, `# nosec`): if it looks wrong, say so
   and let a person decide.
 - Every commit ends with trailers, together in the last paragraph (git reads only that one). Without an agent,
   write `Factory-Assisted: none`, plus a `Change-Class` when the pull request touches a path of a minimum class:

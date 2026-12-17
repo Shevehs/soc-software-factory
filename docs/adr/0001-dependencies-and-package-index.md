@@ -28,7 +28,7 @@ index (Artifactory, Nexus), so this restriction has no security benefit and limi
 ## Consequences
 
 - `lint-python` can run in a closed network through an internal mirror.
-- Third-party actions (gitleaks, CodeQL, `actions/*`) still need GitHub and the container registry,
+- Third-party actions and images (gitleaks, OSV-Scanner, `actions/*`) still need GitHub and the container registry,
   or a mirror of them. Not solved here.
 - Every new dependency is a reviewed change (rule 3 applies to this repository too).
 - Amendment (2026-12-14): the ruleset and the second C3 reviewer live only on GitHub, and a `doctor` that

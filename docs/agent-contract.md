@@ -120,8 +120,7 @@ hooks they start included. A blocked command can be retried outside it with an a
 | Control | Content |
 | --- | --- |
 | Ruleset on the default branch, no exception | pull request required; `guardrails` check passing and up to date; approval by someone other than the last pusher, code owners included; approvals renewed after new commits; threads resolved; no force push or deletion |
-| `guardrails` check | secrets in the branch history; invisible or bidirectional Unicode; commit trailers and the level allowed for the class; tests and protected files without a specific code owner (not at the starter level); lint and format (Python profile); tests, where enabled |
-| Off by default | dependency and code analysis |
+| `guardrails` check | secrets in the branch history; invisible or bidirectional Unicode; known vulnerabilities in locked dependencies; code analysis (Python); commit trailers and the level allowed for the class; tests and protected files without a specific code owner (not at the starter level); lint and format (Python profile); tests, where enabled |
 
 GitHub does not enforce rulesets on a private repository of a free account: there, the checks only report.
 

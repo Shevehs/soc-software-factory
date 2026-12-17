@@ -55,8 +55,7 @@ Rules:
    which only compares. Explain what `--apply` would change (the rules that block merging; with a single code owner,
    pull requests of that owner cannot be merged) and run it only after a yes. At the starter level there is no
    ruleset.
-6. List what stays manual: the `TODO` sections of `AGENTS.md` left open, the owners and teams, and `deps` / `sast`, which need
-   GitHub Advanced Security on private repositories.
+6. List what stays manual: the `TODO` sections of `AGENTS.md` left open, and the owners and teams.
 
 ## doctor: check
 

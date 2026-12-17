@@ -39,7 +39,7 @@ covers the history, so a secret committed and then removed is still found.
 | Commit trailers | yes, on the commits already made | nothing more |
 | Protected tests | yes, with CODEOWNERS read at the default branch as last fetched, as CI reads it at the base | nothing more |
 | Python lint and format | yes, with the Python profile, on the files CI would lint | `ruff`, at the version the factory pins |
-| Dependency scan, SAST | **no** | GitHub services |
+| Dependency scan, SAST | **no** | GitHub services when this was decided; OSV-Scanner and Bandit since ADR 0014, not yet run by `check` |
 
 The level and the profile come from `.factory/lock.json`, the options of each check (trailers required, lint scope,
 extra protected files) from the installed workflow. The repository can edit both, so they are not trusted to hide
