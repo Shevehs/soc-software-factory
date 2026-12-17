@@ -90,6 +90,7 @@ def wheel_mapping():
 # What the wheel holds (ADR 0013): the split may move these, never drop or add one unnoticed.
 WHEEL = {
     "src/soc_factory": "soc_factory",
+    "scripts/check_cases.py": "soc_factory/toolkit/scripts/check_cases.py",
     "scripts/check_protected_tests.py": "soc_factory/toolkit/scripts/check_protected_tests.py",
     "scripts/check_trailers.py": "soc_factory/toolkit/scripts/check_trailers.py",
     "scripts/check_unicode.py": "soc_factory/toolkit/scripts/check_unicode.py",
