@@ -58,7 +58,7 @@ def git(*args, quiet_codes=(0,)):
 
 
 def pattern_to_regex(pattern):
-    """A gitignore-style pattern as a regex, exactly as in check_protected_tests.py."""
+    """A gitignore-style pattern as a regex: a copy of check_protected_tests.py, kept equal by a test."""
     anchored = pattern.startswith("/") or "/" in pattern.rstrip("/")
     body = pattern.strip("/")
     out = ""

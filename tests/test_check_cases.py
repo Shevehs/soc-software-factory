@@ -1,5 +1,6 @@
 """check_cases.py: the validated test cases of a pull request against its tests (ADR 0010)."""
 
+import inspect
 import io
 import os
 import subprocess
@@ -13,6 +14,7 @@ SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 import check_cases as cc  # noqa: E402
 import check_protected_tests as pt  # noqa: E402
+import check_trailers as tr  # noqa: E402
 
 NAME = "2026-12-17-scan-exceptions"
 CASE_FILE = "docs/cases/%s.md" % NAME
@@ -125,6 +127,17 @@ class TestFileTests(unittest.TestCase):
         paths += ["src/app.py", "docs/testing.md", "conftest.py", "spec/a.rb", "FooTest.java", "README.md"]
         for path in paths:
             self.assertEqual(cc.is_test_file(path), pt.is_test_file(path), path)
+
+    def test_the_copied_matcher_is_the_same_code(self):
+        def body(function):  # the code without its docstring
+            lines = inspect.getsource(function).splitlines()
+            end = next(i for i, line in enumerate(lines) if line.rstrip().endswith('"""') and i > 0)
+            return lines[end + 1 :]
+
+        self.assertEqual(body(cc.pattern_to_regex), body(pt.pattern_to_regex))
+        keys = "(factory-assisted|change-class|ticket)"
+        self.assertEqual(cc.CLASS_LINE_RE.pattern, tr.FACTORY_LINE_RE.pattern.replace(keys, "change-class"))
+        self.assertEqual(cc.CLASS_LINE_RE.flags, tr.FACTORY_LINE_RE.flags)
 
     def test_c3_is_read_as_the_trailer_check_reads_it(self):
         self.assertTrue(cc.declares_c3("feat: x\n\nbody\n\nchange-class:  C3 \n"))
