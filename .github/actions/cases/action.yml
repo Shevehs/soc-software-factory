@@ -1,0 +1,30 @@
+name: guardrail-cases
+description: ADR 0010 - the validated test cases of a C3 pull request, in docs/cases/, against the tests that name them.
+inputs:
+  base:
+    description: Base commit of the pull request
+    default: ${{ github.event.pull_request.base.sha }}
+  head:
+    description: Head commit of the pull request
+    default: ${{ github.event.pull_request.head.sha }}
+  strict:
+    description: '"true" fails the step on a blocking finding; "false" (the default) only reports (ADR 0010, decision 3)'
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        BASE: ${{ inputs.base }}
+        HEAD: ${{ inputs.head }}
+        STRICT: ${{ inputs.strict }}
+        SCRIPT: ${{ github.action_path }}/../../../scripts/check_cases.py
+      run: |
+        if [ -z "$BASE" ] || [ -z "$HEAD" ]; then echo "cases: no base or head to compare"; exit 1; fi
+        args=()
+        case "$STRICT" in
+          true) args=(--strict) ;;
+          false) ;;
+          *) echo "cases: strict must be \"true\" or \"false\", not \"$STRICT\""; exit 1 ;;
+        esac
+        python3 -I "$SCRIPT" --range "$BASE..$HEAD" "${args[@]}"

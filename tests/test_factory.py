@@ -729,6 +729,7 @@ class VendorAndLevelTests(unittest.TestCase):
                 "./.github/factory/actions/unicode",
                 "./.github/factory/actions/trailers",
                 "./.github/factory/actions/protected-tests",
+                "./.github/factory/actions/cases",
                 "./.github/factory/actions/lint-python",
             ],
         )

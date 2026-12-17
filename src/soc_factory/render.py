@@ -19,6 +19,8 @@ def finish_workflow(text, params):
             break  # starter level: nothing after the three checks (deps and sast notes included)
         if starter and re.match(r"(security-events|actions|pull-requests): ", marker):
             continue  # permissions only the deps and sast steps need
+        if starter and marker.startswith("# cases (ADR 0010)"):
+            continue  # starter level: no cases step, so no note about it
         if starter and marker.startswith("- uses:"):
             match = re.search(r"/actions/([a-z-]+)(?:@|$)", line)
             if match and match.group(1) not in copies.STARTER_ACTIONS and match.group(1) != "checkout":
