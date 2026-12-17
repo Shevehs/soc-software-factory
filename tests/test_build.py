@@ -91,6 +91,7 @@ def wheel_mapping():
 WHEEL = {
     "src/soc_factory": "soc_factory",
     "scripts/check_protected_tests.py": "soc_factory/toolkit/scripts/check_protected_tests.py",
+    "scripts/check_scan.py": "soc_factory/toolkit/scripts/check_scan.py",
     "scripts/check_trailers.py": "soc_factory/toolkit/scripts/check_trailers.py",
     "scripts/check_unicode.py": "soc_factory/toolkit/scripts/check_unicode.py",
     "scripts/policy.json": "soc_factory/toolkit/scripts/policy.json",
