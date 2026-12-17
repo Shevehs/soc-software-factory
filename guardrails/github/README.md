@@ -6,8 +6,8 @@ calls from one `guardrails` job. Scripts live in `scripts/`, with tests in `test
 | Action | Socle rule | Default tool | Swappable |
 |---|---|---|---|
 | `secrets` | 3 (full history of the pull request and its base) | gitleaks | yes |
-| `deps` | 3 | dependency-review (**commented out in the template**, see limits) | yes |
-| `sast` | 3 | CodeQL (**commented out in the template**, see limits) | yes |
+| `deps` | 3 (every known vulnerability of a locked dependency, whole repository) | OSV-Scanner, image pinned by digest; results read by `scripts/check_scan.py` | yes |
+| `sast` | 3 (medium or high findings in the changed Python files; every file with `scope: all`) | Bandit, exact version pinned; results read by `scripts/check_scan.py` | yes |
 | `unicode` | 3 (invisible / bidi Unicode) | `scripts/check_unicode.py` | — |
 | `protected-tests` | 4 (precondition: a specific CODEOWNERS rule, read at the base revision, covers every touched existing test) | `scripts/check_protected_tests.py` | — |
 | `trailers` | 6 (D3/D4 matrix) and 8 (trailers) | `scripts/check_trailers.py`, which reads the allowed pairs and the factory's minimum class per path from `scripts/policy.json`, and the repository's from `.factory/policy.json` at the base | — |
@@ -68,7 +68,6 @@ default install copies the actions and scripts into the repository. When it is n
   groups, lock files) fail: turn it off with `--no-tests`. A pull request can still weaken the run through the
   project's own test settings (which files pytest collects, for instance); a pytest run where every test is skipped
   passes. Turning it back on after `--no-tests` needs a new install.
-- Fork and Dependabot pull requests get a read-only token: the CodeQL upload of `sast` fails there.
   Guard it with `github.event.pull_request.head.repo.fork == false`. `sast` has no build step,
   so compiled languages are not supported as is.
 - The guardrails workflow can itself be edited by a PR. Protection relies on CODEOWNERS entries for
@@ -98,8 +97,9 @@ default install copies the actions and scripts into the repository. When it is n
 
 - Run on a private test repository (2026-12-12): `secrets`, `unicode`, `trailers`, `protected-tests` and `lint-python`
   pass on a clean install and fail on seeded defects (invisible character, rule 6 violation, unused import, existing
-  test edited without a specific owner, fake token). `deps` and `sast` need GHAS (below). Not exercised: private
-  index (`index-url`), organisation-level rulesets, fork pull requests.
+  test edited without a specific owner, fake token). `deps` and `sast` were tried on a public test repository on
+  2026-12-17; they need nothing a private one lacks (a clean change, a vulnerable `requests`, `shell=True` behind `#
+  nosec`). Not exercised: private index (`index-url`), organisation-level rulesets, fork pull requests.
 - `actions/checkout` must be v6.0.3 or later in SHA-256 repositories (v4 fails to fetch the pull request commit).
 - `secrets` does not scan branches that have no pull request: rely on GitHub push protection or a scheduled scan
   of all refs for those.
@@ -108,7 +108,7 @@ default install copies the actions and scripts into the repository. When it is n
   `gitleaks:allow` comment. The CODEOWNERS template protects the two gitleaks files; review the rest.
 - The ruleset requires one approval for every change: the second reviewer of C3 (sensitive) is not enforced.
   `doctor` warns while no ruleset asks for it (it reads GitHub from `origin`, or `--repo`).
-- Third-party actions are pinned to a commit and the gitleaks image in `secrets` to a digest. The actions run on Node 24, which needs a
+- Third-party actions are pinned to a commit, the gitleaks image in `secrets` and the OSV-Scanner image in `deps` to a digest, and Bandit to an exact version. The actions run on Node 24, which needs a
   runner 2.327.1 or later on self-hosted runners. Nothing raises those pins by itself: review and update them here. In a repository, upgrade the command, run `update` (with
   `--sha <new commit>` if it was installed with `--pinned-actions`, or it keeps calling the old actions, and `doctor`
   does not report it), then `github-setup --apply` if the ruleset changed.
@@ -117,12 +117,8 @@ default install copies the actions and scripts into the repository. When it is n
   Server). The ruleset was applied to the test repositories (merge blocked without a second approver, `guardrails`
   accepted as required check; the `integration_id` was stored, rejection of another source was not tried); see the
   import limit above.
-- `deps` is commented out in the installed workflow. Seen on a private test repository (2026-12-12): the step fails with
-  "Dependency review is not supported on this repository. Please ensure that Dependency graph is enabled along with
-  GitHub Advanced Security", which turns the whole `guardrails` check red. Uncomment it where GHAS is available, or
-  replace it with another tool (open-source options such as pip-audit or OSV-Scanner, not written yet). Rule 3 is
-  therefore not covered for dependencies by default, and `doctor` warns while the step is off. On a public repository
-  with the dependency graph on, dependency review v5 passed a clean change and blocked a vulnerable package (2026-12-12).
-- `sast` (CodeQL) is commented out too, for the same reason. Seen on the same private test repository: the analysis runs, then the
-  upload fails with "Code scanning is not enabled for this repository" (GHAS); `doctor` warns while it is off. An `on.push` trigger is needed to see
-  alerts on the default branch. On a public repository, CodeQL v4 ran and uploaded its results (2026-12-12).
+- `deps` and `sast` need no GitHub Advanced Security (ADR 0014). `deps` needs the network: OSV-Scanner asks
+  api.osv.dev about each package, so a closed network needs a mirror of it. A finding is accepted only in
+  `.factory/scan-exceptions.json`, with a reason, an owner and an expiry date (the file's format is proposed, not yet
+  approved); `# nosec` is ignored. `deps` fails when a lock file cannot be read and passes, with a note, when there is
+  none. `sast` reads Python only.

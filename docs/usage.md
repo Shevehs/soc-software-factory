@@ -62,8 +62,8 @@ of it changes. `verify` still lists it as modified and `doctor` warns, because i
 ## What `doctor` fails on
 
 - The workflow, a copied check or the command guard differs from what the installed command ships. This does not rely on the lock file,
-  which a pull request could edit together with the check. Switching on the `deps` and `sast` steps, and choosing the
-  CodeQL `languages`, are accepted; `require: "false"` for the trailers is a warning. Every other edit fails, including
+  which a pull request could edit together with the check. `require: "false"` for the trailers is a
+  warning. Switching off the `deps` or `sast` step is an edit, and `doctor` also warns that the scan is missing. Every other edit fails, including
   ones [guardrails/github](../guardrails/github/README.md) describes (a guard on forks, another runner, actions pinned
   by SHA, another tool): there is no way yet to accept them. Put your own CI steps in another workflow. After `soc-factory upgrade`, run `soc-factory update` if the checks changed.
 - A `.factory-new` file is left, a file of the factory was never installed, or an installed file is missing.
@@ -201,8 +201,8 @@ With `--level starter`, skip `github-setup` and run `doctor` without `--repo`.
 
 Stays manual:
 - Decide who the code owners are, and create the teams for `--with-codeowners`.
-- `deps` (dependency review) and `sast` (CodeQL) need GitHub Advanced Security on private repositories. They are
-  **commented out** in the installed workflow; uncomment them where available, or use the organisation's tools.
+- Accept a scan finding, if it must be: an entry in `.factory/scan-exceptions.json` with a reason, an owner and an
+  expiry date, reviewed like any change to `.factory/` (ADR 0014).
 - Complete `AGENTS.md`.
 - With a ruleset and a single code owner, that owner's own pull requests cannot be merged: nobody else can give the
   code-owner review. Name a team or a second code owner, or have a second account author the pull requests.
