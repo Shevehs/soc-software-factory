@@ -19,7 +19,6 @@ from soc_factory.harnesses import claude_code, copilot
 from soc_factory.integrations import git, github
 
 UPDATE_BRANCH = "chore/update-factory"  # fixed: how an update pull request is found again
-# the `languages:` line of the CodeQL step: the value is the repository's to choose
 NO_RULESET = "Upgrade to GitHub Pro"  # GitHub's answer on a private repository of a free account
 
 

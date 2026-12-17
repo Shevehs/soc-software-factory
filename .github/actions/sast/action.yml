@@ -41,17 +41,22 @@ runs:
         BANDIT="$RUNNER_TEMP/bandit-venv/bin/bandit"
         out="$RUNNER_TEMP/bandit.json"
         flags=(--format json --output "$out" --quiet --ignore-nosec)
-        set +e
         if [ "$SCOPE" = "all" ]; then
+          set +e
           "$BANDIT" "${flags[@]}" --recursive --exclude ./.venv,./venv,./.tox,./node_modules .
+          rc=$?
+          set -e
         else
+          # outside set +e: a diff that fails (no base, no merge base) fails the step, never an empty list
+          if [ -z "$BASE" ] || [ -z "$HEAD" ]; then echo "sast: no base or head to compare"; exit 1; fi
           list="$RUNNER_TEMP/changed-python-files"
           git diff --name-only -z --diff-filter=ACMR "$BASE...$HEAD" -- '*.py' > "$list"
           if [ ! -s "$list" ]; then echo "sast: no Python file changed"; exit 0; fi
           mapfile -d '' files < "$list"  # one run, so one results file
+          set +e
           "$BANDIT" "${flags[@]}" -- "${files[@]}"
+          rc=$?
+          set -e
         fi
-        rc=$?
-        set -e
         if [ "$rc" != 0 ] && [ "$rc" != 1 ]; then echo "sast: Bandit failed (exit $rc)"; exit 1; fi
         python3 -I "$SCRIPT" --scanner sast --results "$out" --exceptions "$EXCEPTIONS" --root "$PWD"

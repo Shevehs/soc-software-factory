@@ -30,5 +30,6 @@ runs:
         cat "$err"
         if [ "$rc" = 128 ]; then echo "deps: no lock file or manifest to scan"; exit 0; fi
         if [ "$rc" != 0 ] && [ "$rc" != 1 ]; then echo "deps: OSV-Scanner failed (exit $rc)"; exit 1; fi
+        # the wording of OSV-Scanner v2.7.1, the pinned image: check it again when the pin moves
         if grep -q "Error during extraction" "$err"; then echo "deps: a file could not be read (above)"; exit 1; fi
         python3 -I "$SCRIPT" --scanner deps --results "$out" --exceptions "$EXCEPTIONS" --root /src
