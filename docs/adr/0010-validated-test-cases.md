@@ -1,6 +1,7 @@
 # ADR 0010: Keep the validated test cases in the repository
 
-Status: accepted (2026-12-17), with the decisions below. Being built: the check, then `plan-change` writing the file.
+Status: accepted (2026-12-17), with the decisions below. Being built: the check (`scripts/check_cases.py`, reporting
+only) and `plan-change` writing the file.
 
 ## Context
 
@@ -42,6 +43,22 @@ Only C3 changes need the file.
   what was approved: the proof stays the review on GitHub.
 - A new file is covered by no specific code owner, only by the review of the whole pull request.
 
+## Open for the maintainers
+
+Raised by the architecture review of the build; the record does not settle them.
+
+1. **A verifiable approver.** `Approved by` is what the author writes. Require it to match a reviewer who approved the
+   pull request (a later check), or is a declared record enough for C3?
+2. **The C3 floor.** Every change to `/.github/`, `AGENTS.md` or `.factory/` is C3 ([ADR 0012](0012-policy-source.md)),
+   so most case files will be for configuration changes, which can turn them into a ritual. An exemption for those, or
+   accept it?
+3. **One list of test files.** The check uses the protected tests check's default list, not the `--protect` or
+   `--pattern` options a repository gives that check, and misses layouts such as `*_test.rs` or detection-rule tests.
+   One list for both, in `scripts/policy.json` or `.factory/policy.json`?
+4. **A case edited later.** A later pull request that rewords an approved case is reported against the version on the
+   default branch, not the first approval. Enough, or keep the approval somewhere the change cannot reach?
+5. **Who sees a case file.** Should the second C3 reviewer, once required, cover `docs/cases/` too?
+
 ## Rejected for now
 
 - **A test management platform:** an outside service that receives requirements and findings, and needs a registry
@@ -53,13 +70,19 @@ Only C3 changes need the file.
 
 The maintainers asked for these points to be settled so the record can be built; they can be changed in review.
 
-1. **The files stay after the merge.** They are the record of what was approved; deleting them would leave only the
+1. **The files stay after the merge.** They are the record the author declares of what was
+   approved, evidence for the reviewer and not proof of who approved; deleting them would leave only the
    pull request on GitHub, which a repository moved to another host loses.
 2. **A case that is not an automated test** ends with `(manual)`, says who checks it and how, and needs no test
    naming it. The reviewer checks it was done.
 3. **The check only reports at first.** Every C3 change of this repository would fail on the day it starts blocking,
    including the ones that build it. It blocks once the maintainers switch it on, with the `strict` input of its
-   action (`.github/actions/cases`), after a few C3 changes have used it.
+   action (`.github/actions/cases`). Proposed before switching it on (the architecture review of the build):
+   - a few real C3 pull requests have used it, and its false findings are noted;
+   - `docs/cases/` has a specific code owner;
+   - the list of test files is settled for the repository's languages (open point 3 below);
+   - what a later pull request that edits an approved case is compared with is decided (open point 4);
+   - `strict` is set in the workflow, which only the code owner of `/.github/` can change.
 
 ### The case file
 
