@@ -63,7 +63,8 @@ of it changes. `verify` still lists it as modified and `doctor` warns, because i
 
 - The workflow, a copied check or the command guard differs from what the installed command ships. This does not rely on the lock file,
   which a pull request could edit together with the check. `require: "false"` for the trailers is a
-  warning. Switching off the `deps` or `sast` step is an edit, and `doctor` also warns that the scan is missing. Every other edit fails, including
+  warning. Removing the `deps` or `sast` step fails like
+  any other edit, and `doctor` also warns that the scan is missing. Every other edit fails, including
   ones [guardrails/github](../guardrails/github/README.md) describes (a guard on forks, another runner, actions pinned
   by SHA, another tool): there is no way yet to accept them. Put your own CI steps in another workflow. After `soc-factory upgrade`, run `soc-factory update` if the checks changed.
 - A `.factory-new` file is left, a file of the factory was never installed, or an installed file is missing.
@@ -74,8 +75,8 @@ of it changes. `verify` still lists it as modified and `doctor` warns, because i
 - When it checks GitHub: the ruleset is missing, differs or cannot be read. It checks the repository of `origin` when
   that is on github.com and the level is not starter, or the one given with `--repo`; `--offline` skips GitHub.
 
-It also warns, without failing, when the `deps` or `sast` step is off in the workflow (standard level with CI;
-the starter level has neither), and, when it checks GitHub, when no
+It also warns when the `deps` or `sast` step was removed from the workflow (standard level with CI; the starter level
+has neither; `soc-factory update --restore` puts it back), and, when it checks GitHub, when no
 ruleset on the default branch asks for a second reviewer (two approvals, or one approval plus a required reviewer team).
 
 It also warns, without failing, when files were modified locally, the workflow calls a pinned factory repository
@@ -202,7 +203,9 @@ With `--level starter`, skip `github-setup` and run `doctor` without `--repo`.
 Stays manual:
 - Decide who the code owners are, and create the teams for `--with-codeowners`.
 - Accept a scan finding, if it must be: an entry in `.factory/scan-exceptions.json` with a reason, an owner and an
-  expiry date, reviewed like any change to `.factory/` (ADR 0014).
+  expiry date, reviewed like any change to `.factory/` (ADR 0014; the file's format is proposed, not yet approved).
+  `check_scan.py` refuses an entry without them; see the `deps` and `sast` rows of
+  [guardrails/github](../guardrails/github/README.md).
 - Complete `AGENTS.md`.
 - With a ruleset and a single code owner, that owner's own pull requests cannot be merged: nobody else can give the
   code-owner review. Name a team or a second code owner, or have a second account author the pull requests.
