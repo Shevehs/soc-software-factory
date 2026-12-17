@@ -18,3 +18,4 @@ The ADR template and the `rediger-adr` skill are still to write.
 | [0011](0011-target-architecture.md) | Target architecture | accepted |
 | [0012](0012-policy-source.md) | The policy source: format, where each part lives, who can change it | proposed |
 | [0013](0013-split-the-installer.md) | Split the installer into a package | accepted |
+| [0015](0015-follow-pull-request.md) | A skill that follows a pull request until it is merged | proposed |
