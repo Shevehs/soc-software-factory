@@ -32,7 +32,8 @@ class CaseStepTests(unittest.TestCase):
 
     def test_2_the_starter_level_does_not(self):
         files = render.render({**BASE, "level": "starter", "vendor": True})
-        self.assertNotIn("cases", files[copies.WORKFLOW_PATH])
+        self.assertNotIn("/actions/cases", files[copies.WORKFLOW_PATH])
+        self.assertNotIn("# cases (ADR 0010)", files[copies.WORKFLOW_PATH])  # nor its note
         self.assertNotIn(".github/scripts/check_cases.py", files)
 
     def test_3_a_copied_install_copies_the_action_and_the_check(self):
