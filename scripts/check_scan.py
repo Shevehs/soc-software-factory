@@ -17,12 +17,14 @@ import argparse
 import datetime
 import json
 import os
+import re
 import sys
 
 SCANNERS = ("deps", "sast")
 FAILING_LEVELS = ("MEDIUM", "HIGH")  # sast: both severity and confidence must be one of these
 MAX_DAYS = 366  # an exception expires at most a year ahead
 FIELDS = ("scanner", "id", "reason", "owner", "expires")
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 class ScanError(Exception):
@@ -38,9 +40,12 @@ def load_json(path, what):
         raise ScanError("cannot read the %s %s: %s" % (what, path, error)) from None
 
 
-def normal_path(path):
-    """A repository path as the exceptions file writes it: forward slashes, no leading `./` or `/`."""
+def normal_path(path, root=""):
+    """A path as the exceptions file writes it: `/` only, without `root`, no leading `./` or `/`."""
     path = path.replace("\\", "/")
+    root = root.replace("\\", "/").rstrip("/")
+    if root and (path == root or path.startswith(root + "/")):
+        path = path[len(root) :]
     while path.startswith("./"):
         path = path[2:]
     return path.lstrip("/")
@@ -72,6 +77,8 @@ def load_exceptions(path, today):
         if entry["scanner"] == "sast" and not (isinstance(entry.get("path"), str) and entry["path"].strip()):
             raise ScanError("%s: a sast exception names the file it covers (path)" % where)
         try:
+            if not DATE_RE.match(entry["expires"]):
+                raise ValueError(entry["expires"])
             expires = datetime.date.fromisoformat(entry["expires"])
         except ValueError:
             raise ScanError("%s: expires must be a date, YYYY-MM-DD" % where) from None
@@ -85,13 +92,13 @@ def load_exceptions(path, today):
     return entries, problems
 
 
-def deps_findings(data):
-    """One finding per vulnerability of each package, from OSV-Scanner's JSON."""
+def deps_findings(data, root=""):
+    """One finding per vulnerability of each package, from OSV-Scanner's JSON; paths without `root`."""
     if not isinstance(data, dict) or not isinstance(data.get("results"), list):
         raise ScanError("not OSV-Scanner JSON: no results list")
     findings = []
     for result in data["results"]:
-        source = normal_path((result.get("source") or {}).get("path", ""))
+        source = normal_path((result.get("source") or {}).get("path", ""), root)
         for package in result.get("packages") or []:
             info = package.get("package") or {}
             name = "%s %s" % (info.get("name", "?"), info.get("version", "?"))
@@ -107,7 +114,6 @@ def deps_findings(data):
                     {
                         "key": ids[0] if ids else "?",
                         "names": names,
-                        "package": info.get("name", ""),
                         "where": "%s in %s" % (name, source or "?"),
                         "level": severity,
                         "fails": True,
@@ -116,18 +122,18 @@ def deps_findings(data):
     return findings
 
 
-def sast_findings(data):
-    """One finding per Bandit result; a file Bandit could not read is an error."""
+def sast_findings(data, root=""):
+    """One finding per Bandit result, paths without `root`; a file Bandit could not read is an error."""
     if not isinstance(data, dict) or not isinstance(data.get("results"), list):
         raise ScanError("not Bandit JSON: no results list")
     if data.get("errors"):
-        names = ", ".join(normal_path(str(error.get("filename", "?"))) for error in data["errors"])
+        names = ", ".join(normal_path(str(error.get("filename", "?")), root) for error in data["errors"])
         raise ScanError("Bandit could not read: %s" % names)
     findings = []
     for result in data["results"]:
         severity = str(result.get("issue_severity", "")).upper()
         confidence = str(result.get("issue_confidence", "")).upper()
-        path = normal_path(str(result.get("filename", "")))
+        path = normal_path(str(result.get("filename", "")), root)
         findings.append(
             {
                 "key": str(result.get("test_id", "?")),
@@ -145,10 +151,7 @@ def matches(entry, finding, scanner):
     """Whether an exception covers a finding of `scanner`."""
     if entry["scanner"] != scanner or entry["id"].strip().upper() not in finding["names"]:
         return False
-    if scanner == "sast":
-        return normal_path(entry["path"].strip()) == finding["path"]
-    package = entry.get("package")
-    return not package or package == finding["package"]
+    return scanner != "sast" or normal_path(entry["path"].strip()) == finding["path"]
 
 
 def evaluate(scanner, findings, entries):
@@ -194,32 +197,44 @@ def report(scanner, failing, accepted, listed, unused, problems):
     summary = ["### %s" % verdict, ""]
     if rows:
         summary += ["| Result | Id | Where | Level |", "| --- | --- | --- | --- |"]
-        summary += ["| %s |" % " | ".join(cell.replace("|", "\\|") for cell in row) for row in rows]
+        summary += [
+            "| %s |" % " | ".join(" ".join(cell.split()).replace("|", "\\|") for cell in row) for row in rows
+        ]
     summary += ["- %s" % line for line in lines if line.startswith(("warning:", "note:"))]
     return lines, "\n".join(summary) + "\n"
 
 
+def write_summary(text):
+    """Append to the job summary, under GitHub Actions only."""
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as handle:
+            handle.write(text)
+
+
 def main(argv=None):
+    """Run the check; the exit code is 1 when a finding fails or a file cannot be used, 0 otherwise."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--scanner", choices=SCANNERS, required=True)
     parser.add_argument("--results", required=True, help="the tool's JSON output")
     parser.add_argument("--exceptions", default=".factory/scan-exceptions.json")
+    parser.add_argument("--root", default="", help="prefix to strip from the paths the tool reports")
     parser.add_argument("--today", help=argparse.SUPPRESS)  # tests: the date the expiry is compared with
     args = parser.parse_args(argv)
-    today = datetime.date.fromisoformat(args.today) if args.today else datetime.date.today()
+    now = datetime.datetime.now(datetime.timezone.utc).date()  # the runners' day, wherever this runs
+    today = datetime.date.fromisoformat(args.today) if args.today else now
     try:
         entries, problems = load_exceptions(args.exceptions, today)
         data = load_json(args.results, "%s results" % args.scanner)
-        findings = deps_findings(data) if args.scanner == "deps" else sast_findings(data)
+        reader = deps_findings if args.scanner == "deps" else sast_findings
+        findings = reader(data, args.root)
     except ScanError as error:
         print("FAIL %s: %s" % (args.scanner, error))
+        write_summary("### %s: FAIL\n\n%s\n" % (args.scanner, error))
         return 1
     failing, accepted, listed, unused = evaluate(args.scanner, findings, entries)
     lines, summary = report(args.scanner, failing, accepted, listed, unused, problems)
     print("\n".join(lines))
-    if os.environ.get("GITHUB_STEP_SUMMARY"):
-        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as handle:
-            handle.write(summary)
+    write_summary(summary)
     return 1 if failing else 0
 
 

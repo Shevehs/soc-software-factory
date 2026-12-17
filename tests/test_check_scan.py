@@ -62,7 +62,7 @@ def entry(scanner="deps", id="GHSA-1", expires="2027-03-01", **extra):
 
 
 class CheckScanTests(unittest.TestCase):
-    def run_check(self, scanner, results, exceptions=None, raw_exceptions=None):
+    def run_check(self, scanner, results, exceptions=None, raw_exceptions=None, root=None):
         """(exit code, printed lines, summary) of one run in a temporary folder."""
         with tempfile.TemporaryDirectory() as tmp:
             results_path = os.path.join(tmp, "results.json")
@@ -76,6 +76,7 @@ class CheckScanTests(unittest.TestCase):
                     handle.write(raw_exceptions)
             summary = os.path.join(tmp, "summary.md")
             argv = ["--scanner", scanner, "--results", results_path, "--exceptions", exceptions_path]
+            argv += ["--root", root] if root else []
             out = io.StringIO()
             with (
                 contextlib.redirect_stdout(out),
@@ -110,12 +111,24 @@ class CheckScanTests(unittest.TestCase):
                 self.assertTrue(lines[0].startswith("accepted PYSEC-1 requests 1.0"), lines)
                 self.assertIn("(@alice, until 2027-03-01)", lines[0])
 
-    def test_an_exception_for_another_package_does_not_apply(self):
-        results = osv(("requests", [(["PYSEC-1"], ["GHSA-1"], "7.5")]))
-        rc, _, _ = self.run_check("deps", results, [entry(package="urllib3")])
+    def test_osv_results_without_groups_count_each_vulnerability(self):
+        results = {
+            "results": [
+                {
+                    "source": {"path": "/src/sub/poetry.lock"},
+                    "packages": [
+                        {
+                            "package": {"name": "jinja2", "version": "2.10"},
+                            "vulnerabilities": [{"id": "GHSA-2", "aliases": ["CVE-2"]}, {"id": "GHSA-3"}],
+                        }
+                    ],
+                }
+            ]
+        }
+        rc, lines, _ = self.run_check("deps", results, [entry(id="CVE-2")], root="/src")
         self.assertEqual(rc, 1)
-        rc, _, _ = self.run_check("deps", results, [entry(package="requests")])
-        self.assertEqual(rc, 0)
+        self.assertIn("FAIL GHSA-3 jinja2 2.10 in sub/poetry.lock (no score)", lines)
+        self.assertTrue(lines[1].startswith("accepted GHSA-2 jinja2 2.10 in sub/poetry.lock"), lines)
 
     def test_results_that_are_not_osv_json_fail(self):
         for results in ("not json", "{}", "[]"):
@@ -159,6 +172,15 @@ class CheckScanTests(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("FAIL B602 src/b.py:3 text (high severity, high confidence)", lines)
         self.assertTrue(any(line.startswith("accepted B602 src/a.py:3") for line in lines))
+
+    def test_paths_are_compared_from_the_root_of_the_repository(self):
+        results = bandit(("B602", "/home/runner/work/r/r/src/a.py", "HIGH", "HIGH"))
+        for path in ("src/a.py", "./src/a.py", "src\\a.py"):
+            with self.subTest(path=path):
+                rc, _, _ = self.run_check(
+                    "sast", results, [entry("sast", "B602", path=path)], root="/home/runner/work/r/r"
+                )
+                self.assertEqual(rc, 0)
 
     def test_a_sast_exception_without_a_path_is_refused(self):
         rc, lines, _ = self.run_check("sast", bandit(), [entry("sast", "B602")])
@@ -216,8 +238,19 @@ class CheckScanTests(unittest.TestCase):
                 self.assertEqual(rc, 1)
                 self.assertTrue(lines[0].startswith("FAIL deps:"), lines)
 
+    def test_a_file_that_cannot_be_read_is_in_the_summary(self):
+        rc, _, summary = self.run_check("sast", "not json")
+        self.assertEqual(rc, 1)
+        self.assertIn("### sast: FAIL", summary)
+
+    def test_a_cell_keeps_the_table_whole(self):
+        results = bandit(("B602", "src/a.py", "HIGH", "HIGH"))
+        results["results"][0]["issue_text"] = "two\nlines | and a bar"
+        _, _, summary = self.run_check("sast", results)
+        self.assertIn("src/a.py:3 two lines \\| and a bar", summary)
+
     def test_a_bad_date_or_scanner_fails(self):
-        for bad in (entry(expires="next year"), entry(scanner="secrets")):
+        for bad in (entry(expires="next year"), entry(expires="20270301"), entry(scanner="secrets")):
             with self.subTest(bad=bad):
                 rc, _, _ = self.run_check("deps", {"results": []}, [bad])
                 self.assertEqual(rc, 1)
