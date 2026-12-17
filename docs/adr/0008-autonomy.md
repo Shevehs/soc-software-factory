@@ -34,10 +34,12 @@ which is what the stops are meant to prevent, so the "one" stop in the table can
 - `AGENTS.md` says once, for the team, whether the specification is shown with the plan (the default) or approved on
   its own before the plan is written (two stops every time). The agent does not ask each time; a person may ask for the
   other way in a request.
-- With the plan, the specification opens it and stays short, about five lines: what changes, when it acts, what it does
-  not do.
-- Under the default, the specification is approved on its own, before the plan is written, only when it needs more
-  than that or the agent had to fill real gaps after its questions.
+- With the plan, the specification opens it with at most five scenarios (WHEN / THEN). Scenarios count the decisions
+  a person reads; lines would count only the wording. For C3 (sensitive), the test cases shown at the same stop are
+  not counted.
+- Under the default, the specification is approved on its own, before the plan is written, only when it has more than
+  five scenarios or the agent had to fill real gaps after its questions.
+- Five is a starting figure, not a measured one: it is revisited once teams have used it.
 - A plan that is too long to read at once is a sign the change should be split.
 
 **Without asking:** read the repository; after the approval above, or at once for C1 (minor), which has none, run its

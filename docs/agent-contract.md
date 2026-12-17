@@ -142,10 +142,10 @@ A need too vague to plan still gets its questions first, all at once. Where the 
 reviewer is required, it stops before it pushes a C3 (sensitive) change.
 
 The one stop can become two (amended 2026-12-17; decision record 0008 gives the details). The specification opens the
-plan in about five lines, unless `AGENTS.md` says to approve it on its own first; under the default (with the plan),
-it is approved on its own only when it needs more or the agent had to fill real gaps. The agent does not ask which way
-each time, a person may ask for the other way in a request, and a plan too long to read at once means the change should
-be split.
+plan with at most five scenarios (C3 test cases are not counted), unless `AGENTS.md` says to approve it on its own
+first; under the default (with the plan), it is approved on its own only when it has more than five or the agent had to
+fill real gaps. The agent does not ask which way each time, a person may ask for the other way in a request, and a plan
+too long to read at once means the change should be split.
 
 - **Without asking:** read the repository; after the approval, or at once for C1 (minor), which has none, run its tests
   and linter inside a sandbox (they run code, the agent's own included), fix its own failures, add a test case stricter
