@@ -49,6 +49,7 @@ def version_key(text):
 
 
 def save_lock(target, params, locked):
+    """Write `.factory/lock.json`: factory version and source, parameters, each file's hash."""
     integrity.check_dest(target, LOCK_PATH)
     data = {
         "schema": LOCK_SCHEMA,

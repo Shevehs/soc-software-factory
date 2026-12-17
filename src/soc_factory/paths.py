@@ -18,6 +18,7 @@ ROOT = HERE / "toolkit" if PACKAGED else HERE.parent.parent  # src/soc_factory -
 
 
 def read_source(relative):
+    """The text of a file of the factory, from the clone or from the installed package."""
     return (ROOT / relative).read_text(encoding="utf-8")
 
 

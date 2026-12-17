@@ -135,6 +135,7 @@ def version_line():
 
 
 def build_parser():
+    """The `soc-factory` command line: one subcommand per action, each bound to its function."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--version", action="version", version=version_line())
     sub = parser.add_subparsers(dest="command", required=True)
@@ -233,6 +234,7 @@ def build_parser():
 
 
 def main(argv=None):
+    """Run the command line; a FactoryError is printed as one line and gives exit code 1."""
     args = build_parser().parse_args(argv)
     try:
         return args.func(args)

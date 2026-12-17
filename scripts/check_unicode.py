@@ -122,6 +122,7 @@ def tracked_files():
 
 
 def main(argv=None):
+    """Scan the given or tracked files and their names; exit code 1 on a forbidden character."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("files", nargs="*", help="files to scan (default: all tracked files)")
     args = parser.parse_args(argv)
