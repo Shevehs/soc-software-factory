@@ -1,6 +1,7 @@
 # Open Factory Spec and Warp Factories — comparison with this repository's factory
 
-> Research note, 2026-12-17. Dated state of the art: re-verify before drawing a decision from it.
+> Research note, 2026-12-17; the section "A third source" added 2026-12-19. Dated state of the art: re-verify before
+> drawing a decision from it.
 > Replaces the note of 2026-12-12, which described spec v0.1 from summaries ("Corrections" below).
 >
 > | Source | Commit read (head of `main` that day) |
@@ -8,6 +9,7 @@
 > | [open-factory-spec](https://github.com/warpdotdev/open-factory-spec), spec v0.2.0 | `b1eb020dfc8de1c475c6bfdc8d2a9b6274370785` (2026-12-14) |
 > | [warp-factory-examples](https://github.com/warpdotdev/warp-factory-examples), runtime schema `v1alpha1` | `3d3bc5df1fe23192b90e1429a8bc4e91252711d4` (2026-12-11) |
 > | Warp's product documentation, from its source repository [warpdotdev/docs](https://github.com/warpdotdev/docs), `src/content/docs/factories/` | `8d3a783fe5c84d5d6a3ada3d38494278e1a2bce3` (2026-12-17) |
+> | [agent-trace](https://github.com/Siddhant-K-code/agent-trace) (MIT, v0.140.1, alpha), "A third source" only | `75ef48799dad9937eab7e5b594d060acbee5c657` (2026-12-18) |
 
 ## Method and quality of evidence
 
@@ -172,6 +174,48 @@ Checked in the files. "Spec" and "product" say where each holds.
 | `mcpServers` take literal `headers` and `env`; "don't put credentials" there is documentation only | both | A check would have to scan for it. |
 | No audit log of definition changes or gate answers found; git history is the record | product | Our evidence layer (ADR 0011, part E) needs one. |
 
+## A third source: what agent-trace shows, as ideas and blind spots
+
+[agent-trace](https://github.com/Siddhant-K-code/agent-trace) is not a factory. It records what a coding agent did in a
+session and reviews a change against that record. It is read here for the checks it makes, not as something to adopt.
+First-hand: its `docs/review.md`, `docs/instruction-compliance.md`, `src/agent_trace/policy.py` and the limits it
+lists for itself. Nothing was installed or run, so each statement below is from its documentation and source. Its
+telemetry is on by default; any trial would switch it off first.
+
+**Functionalities worth building natively.** Each one reuses data the factory already has or can read from GitHub.
+
+| # | Idea, and where it comes from | What we have | Native shape | Effort |
+| --- | --- | --- | --- | --- |
+| 10 | **Change record**: one JSON per pull request: who asked, what it touched, how it was tested, who approved | The pieces exist (trailers, class, paths, check results); no record is kept. ADR 0011 leaves "where approval records and the audit trail are kept" open | Written by CI, not by the agent's machine: [ADR 0014](../adr/0014-change-record.md) (proposed) | small to medium |
+| 11 | **Scope check**: files written against files asked for | ADR 0008 has a "change of scope" stop that nothing verifies | Compare the pull request's paths with the files the approved plan names; the case file of ADR 0010 could carry the list. No session capture needed | medium |
+| 12 | **Did the changed code run?** A report of changed files with zero executed lines | Python tests in `tests/` only; green CI says nothing about whether changed detection code ran | A coverage report in the Python profile | medium |
+| 13 | **Claim against CI**: an agent says "tests pass" while CI is red | `review-change` reads the diff and cannot run commands | After CI, give `review-change` the check results as a second input | small |
+| 14 | **Near-miss trial cases**: "should-not-trigger" next to "should-trigger" | Trials only try requests that should trigger a skill | One should-not-trigger case per `TRIAL.md` (extends proposal 4) | small |
+| 15 | **Measures from data we already require**: share of agent-assisted changes merged with or without review | Trailers give tool, level and class on every commit | A `soc-factory report` over trailers and reviews: share by level and class; C3 pull requests merged with fewer than two approvals | small to medium |
+| 16 | **An allow-list derived from observed behaviour** | ADR 0008 says which prompts a sandboxed command raises "has to be measured first" | A log mode in `guardrails/agents/guard.py`: what it allowed and refused; derive the Claude Code allow list from it | small |
+
+Row 15 needs one caution. [ADR 0012](../adr/0012-policy-source.md) records that this repository, until it moves to an
+organisation, merges C3 with the one approval the ruleset requires. The report would show every C3 pull request here
+as below the rule: that is the recorded exception, so the report must read the exceptions from the policy, not call
+them findings.
+
+**Blind spots it shows in our design.**
+
+- **Evidence produced on the author's machine is a claim.** Its own documents say the review note is reported by the
+  author's machine, unsigned, and that anyone who can push the notes ref can write one. In the factory lane, evidence
+  must come from CI or the executor.
+- **Undeclared agent use cannot be seen.** Rule 8 is enforced on the trailer the author writes, `Factory-Assisted:
+  none` included. It compares the declaration with independent evidence (its signal is `Co-Authored-By`-style
+  trailers, which we do not write); we have no independent signal.
+- **No record of what the guard did.** `guard.py` prints a refusal and keeps nothing. After an incident, nothing shows
+  what the agent ran or was refused.
+- **Our checks are binary.** Its findings are present, partial, missing or inconclusive, with a confidence, and it
+  documents that inconclusive passes by default. A check of ours that could not run reads like one that passed.
+- **A capture is itself a leak.** Its traces keep prompts and tool output on disk, redacted by patterns only. Anything
+  the factory records should be metadata only by default (rule 1, irritant I10).
+- **Limits it states for itself:** its coverage and scope checks do not see writes made through the shell (`sed -i`,
+  `cp`).
+
 ## What not to borrow
 
 - **The format as a dependency or target.** Vendor-led, four commits, and not the format Warp itself runs.
@@ -198,6 +242,7 @@ Checked in the files. "Spec" and "product" say where each holds.
 | 7 | ADR 0010: record the hash of the approved case file; the check compares it | to add to ADR 0010 | `docs/adr/0010-validated-test-cases.md` |
 | 8 | Guard fail mode per delegation level, closed from D3 | decision | `docs/agent-contract.md` |
 | 9 | Factory lane design checklist: deterministic transitions; gates recording approver, time and hash; per-purpose credentials, no secrets by default; deny-by-default egress; a first D4 job that only reports; no agent change to the factory's own files without C3 review | design | `docs/factory-lane.md` |
+| 10-16 | The ideas of "A third source"; the change record (10) is drafted as [ADR 0014](../adr/0014-change-record.md) | small to medium | see that section |
 
 ## Open questions (maintainers)
 
