@@ -32,6 +32,9 @@ What still fails or varies:
 - in the three dependency runs, `check-dependency` was not invoked as a skill (its file was read at most);
 - after the yes, all three runs wrote files while still on `main`, before or without creating the branch.
 
+Added after this trial, not tried yet: the scan run before and after the fix with a before/after table, and a mitigation
+reported as one, never as fixed (2026-12-17).
+
 Not tried: a commit that succeeds, a fix that needs a test weakened, three failed attempts, a reachable registry, a real scanner,
 typing `/fix-finding`, Codex, Copilot, other models, a long session. The skill is an instruction: nothing blocks an agent
 that does not load or follow it.

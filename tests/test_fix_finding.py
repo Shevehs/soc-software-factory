@@ -95,6 +95,22 @@ class RuleTests(SkillCase):
     def test_11_it_stops_after_three_failed_attempts(self):
         self.rules("After three failed attempts, stop and report what you tried")
 
+    def test_12_the_scan_runs_before_and_after_the_fix(self):
+        self.rules(
+            "run the same scan before any edit",
+            "run the scan of step 1 again",
+            "by severity, before and after",
+            "A finding the fix adds is a failure",
+            "the finding is not shown gone",
+        )
+
+    def test_13_a_mitigation_is_never_called_a_fix(self):
+        self.rules(
+            "only reduces the harm while the flawed code or version stays (a mitigation",
+            "A mitigation is reported as a mitigation, here and in the pull request",
+            "the finding stays open. Never call it fixed",
+        )
+
 
 class InstallTests(HarnessCase):
     def test_every_agent_with_plan_change_gets_it(self):
