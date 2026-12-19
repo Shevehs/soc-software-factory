@@ -1,7 +1,7 @@
 # Open Factory Spec and Warp Factories — comparison with this repository's factory
 
-> Research note, 2026-12-17; the section "A third source" added 2026-12-19. Dated state of the art: re-verify before
-> drawing a decision from it.
+> Research note, 2026-12-17; the sections "A third source" and "A fourth source" added 2026-12-19.
+> Dated state of the art: re-verify before drawing a decision from it.
 > Replaces the note of 2026-12-12, which described spec v0.1 from summaries ("Corrections" below).
 >
 > | Source | Commit read (head of `main` that day) |
@@ -10,6 +10,7 @@
 > | [warp-factory-examples](https://github.com/warpdotdev/warp-factory-examples), runtime schema `v1alpha1` | `3d3bc5df1fe23192b90e1429a8bc4e91252711d4` (2026-12-11) |
 > | Warp's product documentation, from its source repository [warpdotdev/docs](https://github.com/warpdotdev/docs), `src/content/docs/factories/` | `8d3a783fe5c84d5d6a3ada3d38494278e1a2bce3` (2026-12-17) |
 > | [agent-trace](https://github.com/Siddhant-K-code/agent-trace) (MIT, v0.140.1, alpha), "A third source" only | `75ef48799dad9937eab7e5b594d060acbee5c657` (2026-12-18) |
+> | Anthropic's article [The path to an AI-native SDLC](https://claude.com/fr/resources/articles/the-path-to-an-ai-native-sdlc-where-and-how-to-start) (dated 2026-12-17, French page, English text), "A fourth source" only | a web page, no commit; read 2026-12-19 |
 
 ## Method and quality of evidence
 
@@ -216,6 +217,48 @@ them findings.
 - **Limits it states for itself:** its coverage and scope checks do not see writes made through the shell (`sed -i`,
   `cp`).
 
+## A fourth source: Anthropic's "path to an AI-native SDLC", as ideas and blind spots
+
+An article, not a repository: [The path to an AI-native SDLC](https://claude.com/fr/resources/articles/the-path-to-an-ai-native-sdlc-where-and-how-to-start)
+(Anthropic, 2026-12-17). Its method: set a speed and a quality target and risk tiers, find the stage where work waits
+longest, fix that one with one team (by hand, then in shadow, then automated), compare after 30 days, repeat.
+**Read through a sub-agent**: the whole body came back verbatim, only the page footer was cut; its figures (a
+customer's 1,370 engineers, "84% fewer permission prompts", "PRs doubled") are the vendor's and were not checked.
+It is vendor material: several mechanics are Claude-only products in beta (Claude Ship, Approvals, PR Steward).
+
+**Functionalities worth building natively.**
+
+| # | Idea | What we have | Native shape | Effort |
+| --- | --- | --- | --- | --- |
+| 17 | **Shadow mode**: a reviewer or check runs without acting and is compared with the humans' decisions until it misses nothing serious; only then is it enforced | New checks and `review-change` go straight into use | A `report` or `block` mode per check in the policy; ADR 0014 is report-only on purpose | small to medium |
+| 18 | **Evaluation cases from real incidents**: past reverts and fix-forwards, confirmed by people who knew the code | The 14 bench cases are written by us | A bench section of cases drawn from this repository's own reverts, and a way for adopters to add theirs | medium |
+| 19 | **Re-run the evaluation when a rule, skill or model changes** | The bench is run by hand and costs model runs | A CI step limited to changes under `assets/agents/` and `assets/skills/` | small to medium |
+| 20 | **Back-test the risk tiers** against history | The class comes from paths and the author's declaration; nothing checks that the paths catch what broke | Run the path policy over past reverts and report those it would have left at C1 | small |
+| 21 | **One speed and one quality metric**, with a baseline | None; ADR 0011 part E says "delivery metrics" without defining them | Revert rate is computable from git alone: add it to the `soc-factory report` of row 15. Speed needs ticket data, so adopters choose | small |
+| 22 | **A 30-day decision grid** (faster or slower, reverts up or not) | The pilot review has no stated criteria | Use it as the pilot review's exit criteria | small, docs only |
+| 23 | **Readiness checks before autonomy**: tests and build in one command, a shared repo map | `doctor` checks some of it; ADR 0007 (codebase map) is proposed | `doctor` reports whether tests and lint run with one command and whether a map exists | small |
+
+**Blind spots it shows in our design.**
+
+- **We never defined what "the factory helps" means:** no baseline, metric or review date. ADR 0011 open question 6
+  ("how agents are evaluated beyond the bench") is the same hole.
+- **Our tiers were designed, not measured** (row 20). A tier that misses real incidents gives false confidence.
+- **No named owner for the process, nor for each shared skill.** The article asks for an accountable owner, a
+  security lead from the start, and two or three owners per shared plugin. Not checked whether our assets record an
+  owner; CODEOWNERS covers the guardrail paths.
+- **Wait time is invisible.** The article looks for the stage where work waits longest; we guard each stage and
+  measure none. It matters for adopters more than for this repository.
+- **No telemetry of agent use**, the same gap as the guard log in the third source.
+- **Data limits of hosted tools.** The article says Claude Ship is unavailable with zero data retention, the HIPAA
+  configuration or customer-managed keys. A SOC under rule 1 can meet the same limits with any hosted review product:
+  the registry of approved third-party tools should record them for each entry.
+
+**Not to borrow.** The goal of fewer human approvals over time, up to a model deciding who approves: our rule is that
+a person reviews and merges, never the agent, and C3 keeps two reviewers (their "most pull requests merge with one
+person" is our C1). The product names (our factory also serves Copilot and Codex): keep the method, shadow then
+automate then re-measure. Throughput figures as targets: our quality side is no new reverts, and nothing in the
+article is validated for security work.
+
 ## What not to borrow
 
 - **The format as a dependency or target.** Vendor-led, four commits, and not the format Warp itself runs.
@@ -243,6 +286,7 @@ them findings.
 | 8 | Guard fail mode per delegation level, closed from D3 | decision | `docs/agent-contract.md` |
 | 9 | Factory lane design checklist: deterministic transitions; gates recording approver, time and hash; per-purpose credentials, no secrets by default; deny-by-default egress; a first D4 job that only reports; no agent change to the factory's own files without C3 review | design | `docs/factory-lane.md` |
 | 10-16 | The ideas of "A third source"; the change record (10) is drafted as [ADR 0014](../adr/0014-change-record.md) | small to medium | see that section |
+| 17-23 | The ideas of "A fourth source": shadow mode, evaluation cases from incidents, back-test of the tiers, metrics | small to medium | see that section |
 
 ## Open questions (maintainers)
 
